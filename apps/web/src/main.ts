@@ -54,6 +54,7 @@ import { BallsView } from './render/balls-view';
 import { CameraRig, type CameraMode } from './render/cameras';
 import { physicsGroup, toPhysics, toWorld } from './render/coords';
 import { buildRoom, type Room, type RoomMood } from './render/venue/rooms';
+import { fontsReady } from './render/venue/brand';
 import type { RoomId } from './game/rooms';
 import { CueView } from './render/cue-view';
 import { Character, chooseTool, type StanceInput, type TableFrame, type Want } from './render/character';
@@ -265,6 +266,14 @@ function refreshRoom(): void {
   rig.orbit.maxDistance = mood.orbit;
   dirty = true;
 }
+
+// Room signs are drawn once, onto canvases: if the room went up before the display font arrived,
+// build it again with it.
+void fontsReady().then(() => {
+  if (!room) return;
+  roomKey = '';
+  refreshRoom();
+});
 
 const world = physicsGroup();
 scene.add(world);

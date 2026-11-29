@@ -82,6 +82,14 @@ export class RoomBuilder {
   sky = 0.2;
   /** How dark the floor is under the table. */
   shadow = 0.7;
+  /**
+   * How much the light falls away from the table (0 = evenly lit, 0.6 = the far walls get 40 % of
+   * the ambient), over `reach` metres from its edge. Keeps the eye on the table.
+   */
+  focus = 0;
+  reach = 6;
+  /** Spectators: how far their clothes fade to a dark neutral (0 … 1), and the share holding up a lit phone. */
+  crowd = { mute: 0, phones: 0 };
   private lamps: Lamp[] = [];
   private parts: Part[] = [];
   private frame = new Matrix4();
@@ -121,6 +129,20 @@ export class RoomBuilder {
     t.anisotropy = 4;
     this.textures.push(t);
     return t;
+  }
+
+  /**
+   * A canvas texture for a panel `wm` × `hm` metres: the canvas has the panel's proportions, so
+   * text and logos keep their shape on any length of board. `hpx` is the canvas height.
+   */
+  texFor(
+    wm: number,
+    hm: number,
+    hpx: number,
+    draw: (g: CanvasRenderingContext2D, w: number, h: number) => void,
+  ): Texture {
+    const w = Math.min(4096, Math.max(16, Math.round((hpx * wm) / hm)));
+    return this.tex(w, hpx, draw);
   }
 
   /** A repeating texture: `size` metres per tile. */
@@ -317,10 +339,20 @@ export class RoomBuilder {
       const s = Math.min(1, Math.max(0, inside / 0.45 + 0.55));
       shade = 1 - this.shadow * s;
     }
+    // Falling away from the table.
+    let f = 1;
+    if (this.focus > 0) {
+      const ex = Math.max(0, Math.abs(p.x) - t.hx);
+      const ey = Math.max(0, Math.abs(p.y) - t.hy);
+      const d = Math.min(1, Math.sqrt(ex * ex + ey * ey) / this.reach);
+      f = 1 - this.focus * d * d * (3 - 2 * d);
+    }
     const up = 1 + this.sky * nrm.z;
     // Walls darken a little towards the floor.
     const foot = Math.abs(nrm.z) < 0.5 ? 0.78 + 0.22 * Math.min(1, p.z / 0.6) : 1;
-    const k = up * foot * (0.55 + 0.45 * shade);
+    const k = up * foot * (0.55 + 0.45 * shade) * f;
+    // Lamps fall away by half as much, so wall lights still glow in the dark corners.
+    const lf = 0.5 + 0.5 * f;
     out.setRGB(this.ambient.r * k, this.ambient.g * k, this.ambient.b * k);
     for (const l of this.lamps) {
       dv.subVectors(l.p, p);
@@ -329,7 +361,7 @@ export class RoomBuilder {
       const ndl = nrm.dot(dv) / d;
       const w = Math.max(0, ndl * 0.85 + 0.15);
       if (w <= 0) continue;
-      const att = (w * shade * foot) / (1 + d2 / (l.range * l.range));
+      const att = (w * shade * foot * lf) / (1 + d2 / (l.range * l.range));
       out.r += l.c.r * att;
       out.g += l.c.g * att;
       out.b += l.c.b * att;

@@ -1,10 +1,12 @@
 import { Rng } from '@cuesports/shared';
 import type { RoomId } from '../../game/rooms';
 import * as art from './art';
+import { accentFor, BRAND, mix } from './brand';
 import { RoomBuilder, type BuiltRoom, type TableFootprint } from './builder';
 import {
   chairs,
   chandelier,
+  cornerTowers,
   otherTable,
   picture,
   sconce,
@@ -121,8 +123,12 @@ const pub: Make = (t, o) => {
   const name = o.name ?? PUB_NAMES[rng.int(PUB_NAMES.length)]!;
   b.ambient.setRGB(0.15, 0.1, 0.065);
   b.sky = 0.1;
+  b.focus = 0.3;
+  b.reach = 5;
+  // The carpet's pattern kept close to its ground: busy carpet shimmers on a phone.
+  const [cg, cl, cm] = p.carpet as [string, string, string];
   const carpet = b.texMat(
-    b.tile(b.tex(256, 256, art.carpet(p.carpet[0]!, p.carpet[1]!, p.carpet[2]!, rng, rng.int(2))), 0.9),
+    b.tile(b.tex(256, 256, art.carpet(cg, mix(cl, cg, 0.4), mix(cm, cg, 0.4), rng, rng.int(2))), 0.9),
   );
   const panels = b.texMat(b.tile(b.tex(256, 128, art.panelling(p.wood, 2)), 1.2, 1.0));
   const paper = b.texMat(b.tile(b.tex(128, 128, art.wallpaper(p.high, p.ink, rng.next() < 0.5)), 0.5));
@@ -205,7 +211,7 @@ const pub: Make = (t, o) => {
     } else {
       b.box(0.8, 0.6, 1.5, 0, 0.3, 0, { color: '#3a1a0a' });
       b.panel(0.66, 0.9, 0, 0.61, 0.95, HALF, {
-        mat: b.texMat(b.tex(128, 180, art.screen('Jukebox', '50p a song', 300))),
+        mat: b.texMat(b.tex(128, 180, art.screen('Jukebox', '50p a song', '#ff60c0'))),
         glow: true,
       });
       b.lamp(0, 0.9, 1.0, '#ff60c0', 0.4, 1.2);
@@ -266,6 +272,8 @@ const club: Make = (t, o) => {
   const b = new RoomBuilder(X, Y, 3.0, t, rng, o.detail);
   b.ambient.setRGB(0.06, 0.065, 0.075);
   b.sky = 0.1;
+  b.focus = 0.2;
+  b.reach = 6;
   const floor = b.texMat(b.tile(b.tex(128, 128, art.fleck('#2a3040', rng, 2500, 2)), 1));
   const low = b.texMat(b.tile(b.tex(128, 128, art.fleck('#1d2a24', rng, 1500)), 1));
   const high = b.texMat(b.tile(b.tex(128, 128, art.fleck('#3a4743', rng, 1500)), 1));
@@ -377,6 +385,8 @@ const social: Make = (t, o) => {
   const Y = Math.max(4.8, t.hy + 3.8);
   const b = new RoomBuilder(X, Y, 3.1, t, rng, o.detail);
   b.ambient.setRGB(0.11, 0.09, 0.065);
+  b.focus = 0.3;
+  b.reach = 5;
   const floor = b.texMat(b.tile(b.tex(256, 256, art.planks('#6b4423', rng, 8, true)), 1.2));
   const oak = b.texMat(b.tile(b.tex(256, 160, art.panelling('#4a2c16', 2)), 1.1, 1.3));
   const green = b.texMat(b.tile(b.tex(128, 128, art.fleck('#23382b', rng, 1200)), 1));
@@ -466,9 +476,12 @@ const cafe: Make = (t, o) => {
   const Y = Math.max(4.7, t.hy + 3.6);
   const b = new RoomBuilder(X, Y, 3.3, t, rng, o.detail);
   b.ambient.setRGB(0.15, 0.12, 0.09);
-  const floor = b.texMat(b.tile(b.tex(128, 128, art.checker('#e8e0cc', '#1a1a1a')), 1.2));
+  b.focus = 0.35;
+  b.reach = 5;
+  // Softer tiles than black and white: high-contrast checks flicker as the camera moves.
+  const floor = b.texMat(b.tile(b.tex(128, 128, art.checker('#b5aa91', '#4a4038')), 1.6));
   const low = b.texMat(b.tile(b.tex(256, 128, art.panelling('#3a1e10', 3)), 1.4, 1.0));
-  const high = b.texMat(b.tile(b.tex(128, 128, art.fleck('#e2d6b8', rng, 800)), 1));
+  const high = b.texMat(b.tile(b.tex(128, 128, art.fleck('#cdbf9f', rng, 800)), 1));
   shell(b, { floor, low, high, dado: 1.0, trim: '#2a1408', ceiling: '#d8ccb0' });
   for (const side of ['N', 'S', 'E', 'W'] as const)
     b.onWall(side, (len) => b.box(len, 0.14, 0.18, 0, 0.07, b.H - 0.18, { color: '#e8dcc0' }));
@@ -580,12 +593,16 @@ const sportshall: Make = (t, o) => {
   const X = Math.max(10.5, 3 * t.hx + 6.5);
   const Y = Math.max(8, t.hy + 7.3);
   const b = new RoomBuilder(X, Y, 7.5, t, rng, o.detail);
-  b.ambient.setRGB(0.36, 0.38, 0.41);
+  const accent = accentFor('sportshall', o.event) ?? BRAND.teal;
+  b.ambient.setRGB(0.32, 0.34, 0.37);
   b.sky = 0.15;
   b.shadow = 0.55;
+  b.focus = 0.35;
+  b.reach = 7;
+  b.crowd = { mute: 0.25, phones: 0 };
   b.flat(2 * X, 2 * Y, 0, 0, 0.002, { mat: b.texMat(b.tex(1024, 768, art.court(rng))) });
-  const low = b.texMat(b.tile(b.tex(128, 128, art.fleck('#2f4f86', rng, 1500, 4)), 1.6, 0.8));
-  const high = b.texMat(b.tile(b.tex(128, 128, art.fleck('#c9c6bd', rng, 1500, 4)), 1.6, 0.8));
+  const low = b.texMat(b.tile(b.tex(128, 128, art.fleck('#26406e', rng, 1500, 4)), 1.6, 0.8));
+  const high = b.texMat(b.tile(b.tex(128, 128, art.fleck('#aeaba3', rng, 1500, 4)), 1.6, 0.8));
   shell(b, { low, high, dado: 2.2, ceiling: '#8a8c92' });
   // Trusses and lights.
   for (let x = -X + 2; x < X; x += 3.5) {
@@ -609,7 +626,8 @@ const sportshall: Make = (t, o) => {
       b.box(0.15, 1.3, 0.15, 0, 0.65, 3.4, { color: '#444' });
       b.panel(1.8, 1.05, 0, 1.31, 3.5, HALF, { color: '#f4f4f4' });
       b.box(0.45, 0.45, 0.02, 0, 1.55, 3.05, { color: '#e06010' });
-      b.panel(3.2, 1.2, 0, 0.02, 1.2, HALF, { color: '#2a4a8a' });
+      // Wall mats, close to the wall's own blue: nothing loud behind the far rail.
+      b.panel(3.2, 1.2, 0, 0.02, 1.2, HALF, { color: '#22395f' });
     });
   // Wall bars.
   b.onWall('N', (len) => {
@@ -631,18 +649,19 @@ const sportshall: Make = (t, o) => {
   });
   chairs(b, 'S', { dist: t.hy + 2.9, len: 2 * t.hx + 3, rows: 3, color: '#2a3a6a', fill: 0.35 });
   // Boards round the playing area, and another match on the next table.
-  const boards = b.texMat(
-    b.tex(
-      512,
-      64,
-      art.sign(`${name.toUpperCase()}  ·  OPEN`, '#ffffff', '#1d3d7a', 'bold 40px Arial, sans-serif'),
-    ),
-  );
+  // Low boards round the playing area, the name repeated along them at its own size. The ends,
+  // seen over the far rail from the aim view, keep their middle plain.
+  const label = `${name.toUpperCase()}  ·  ${(o.event ?? 'Challenge Tour').toUpperCase()}`;
+  const bh = 0.55;
+  const endLen = 2 * t.hy + 4.6;
+  const sideLen = 2 * t.hx + 4.8;
+  const ends = b.texMat(b.texFor(endLen, bh, 64, art.board(label, accent, 0.5)));
+  const sides = b.texMat(b.texFor(sideLen, bh, 64, art.board(label, accent)));
   for (const s of [-1, 1]) {
-    b.panel(2 * t.hy + 4.6, 0.7, s * (t.hx + 2.4), 0, 0.35, s < 0 ? 0 : PI, { mat: boards });
-    b.panel(2 * t.hy + 4.6, 0.7, s * (t.hx + 2.4), 0, 0.35, s < 0 ? PI : 0, { mat: boards });
-    b.panel(2 * t.hx + 4.8, 0.7, 0, s * (t.hy + 2.3), 0.35, s < 0 ? HALF : -HALF, { mat: boards });
-    b.panel(2 * t.hx + 4.8, 0.7, 0, s * (t.hy + 2.3), 0.35, s < 0 ? -HALF : HALF, { mat: boards });
+    b.panel(endLen, bh, s * (t.hx + 2.4), 0, bh / 2, s < 0 ? 0 : PI, { mat: ends });
+    b.panel(endLen, bh, s * (t.hx + 2.4), 0, bh / 2, s < 0 ? PI : 0, { mat: ends });
+    b.panel(sideLen, bh, 0, s * (t.hy + 2.3), bh / 2, s < 0 ? HALF : -HALF, { mat: sides });
+    b.panel(sideLen, bh, 0, s * (t.hy + 2.3), bh / 2, s < 0 ? -HALF : HALF, { mat: sides });
     otherTable(b, s * second, 0, { cloth: '#1d6b3a', wood: '#2a1a10', lamp: 'canopy' });
     if (o.detail > 0.6) {
       standing(b, s * (second - t.hx - 0.5), 0.6, s < 0 ? 0 : PI);
@@ -656,7 +675,7 @@ const sportshall: Make = (t, o) => {
     }
   }
   tableLamp(b, 'canopy', { frame: '#1a1a1a' });
-  return { b, mood: { bg: '#1a1d22', fog: [16, 40], hemi: 0.3, light: '#f2f6ff', power: 2.8 } };
+  return { b, mood: { bg: '#15181e', fog: [16, 40], hemi: 0.3, light: '#f2f6ff', power: 2.8 } };
 };
 
 // -----------------------------------------------------------------------------------------------
@@ -668,6 +687,8 @@ const neva: Make = (t, o) => {
   const Y = Math.max(6, t.hy + 4.9);
   const b = new RoomBuilder(X, Y, 5.4, t, rng, o.detail);
   b.ambient.setRGB(0.12, 0.1, 0.075);
+  b.focus = 0.3;
+  b.reach = 6;
   const floor = b.texMat(b.tile(b.tex(256, 256, art.planks('#7a4e28', rng, 8, true)), 1.4));
   const low = b.texMat(b.tile(b.tex(128, 128, art.fleck('#1c3a2c', rng, 1500)), 1));
   const high = b.texMat(b.tile(b.tex(128, 128, art.wallpaper('#21463a', '#2b5646', true)), 0.9));
@@ -737,6 +758,8 @@ const manor: Make = (t, o) => {
   const Y = Math.max(5.6, t.hy + 4.9);
   const b = new RoomBuilder(X, Y, 3.9, t, rng, o.detail);
   b.ambient.setRGB(0.09, 0.07, 0.05);
+  b.focus = 0.3;
+  b.reach = 6;
   const floor = b.texMat(b.tile(b.tex(256, 256, art.planks('#3b2414', rng, 6)), 1.4));
   const oak = b.texMat(b.tile(b.tex(256, 256, art.panelling('#3f2614', 2)), 1.2, 2.3));
   const paper = b.texMat(b.tile(b.tex(128, 128, art.wallpaper('#3a1d1d', '#4a2626', true)), 0.7));
@@ -744,7 +767,16 @@ const manor: Make = (t, o) => {
   for (const side of ['N', 'S', 'E', 'W'] as const)
     b.onWall(side, (len) => b.box(len, 0.2, 0.25, 0, 0.1, b.H - 0.25, { color: '#e0d4b8' }));
   // The rug.
-  const rug = b.texMat(b.tile(b.tex(256, 256, art.carpet('#5a1618', '#c49a4a', '#1d2b4a', rng, 1)), 1.1));
+  const rug = b.texMat(
+    b.tile(
+      b.tex(
+        256,
+        256,
+        art.carpet('#5a1618', mix('#c49a4a', '#5a1618', 0.4), mix('#1d2b4a', '#5a1618', 0.3), rng, 1),
+      ),
+      1.1,
+    ),
+  );
   b.flat(2 * t.hx + 3.2, 2 * t.hy + 3.0, 0, 0, 0.006, { mat: rug });
   b.flat(2 * t.hx + 3.4, 2 * t.hy + 3.2, 0, 0, 0.005, { color: '#2a1a3a' });
   const gold = '#b8913e';
@@ -821,13 +853,17 @@ const exhibition: Make = (t, o) => {
   const X = Math.max(9, t.hx + 7.5);
   const Y = Math.max(8.5, t.hy + 3.0 + rows * depth + 0.9);
   const b = new RoomBuilder(X, Y, 8, t, rng, o.detail);
+  const accent = accentFor('exhibition', o.event) ?? BRAND.blue;
   b.ambient.setRGB(0.05, 0.05, 0.06);
   b.shadow = 0.8;
+  b.focus = 0.35;
+  b.reach = 8;
+  b.crowd = { mute: 0.45, phones: 0.02 };
   const concrete = b.texMat(b.tile(b.tex(128, 128, art.fleck('#2a2a2c', rng, 2500)), 2));
   const drapes = b.texMat(b.tile(b.tex(128, 64, art.drape('#141418')), 1.2, b.H));
   shell(b, { floor: concrete, high: drapes, ceiling: '#08080a' });
   b.flat(2 * t.hx + 4.6, 2 * t.hy + 4.0, 0, 0, 0.005, {
-    mat: b.texMat(b.tile(b.tex(128, 128, art.fleck('#1b2f5a', rng, 2500)), 1)),
+    mat: b.texMat(b.texFor(2 * t.hx + 4.6, 2 * t.hy + 4.0, 768, art.stageFloor(accent, 2 * t.hx + 4.6, rng))),
   });
   for (let x = -X + 1.5; x < X; x += 3)
     b.box(0.3, 2 * Y, 0.3, x, 0, b.H - 0.6, { color: '#202024', hang: true });
@@ -840,29 +876,33 @@ const exhibition: Make = (t, o) => {
       rise: 0.36,
       depth,
       base: 0.3,
-      seat: '#1c3d8a',
-      step: '#1a1a1e',
+      seat: '#1a2438',
+      step: '#121318',
       fill: 0.7,
-      fascia: { h: 0.7, mat: b.texMat(b.tex(512, 64, art.ledBoard(rng, 220))) },
+      fascia: {
+        h: 0.7,
+        make: (len, h) => b.texMat(b.texFor(len, h, 64, art.ledBoard(rng, accent))),
+        edge: accent,
+      },
     });
   b.onWall('E', () => {
     b.box(7, 1.2, 0.5, 0, 0.6, 0, { color: '#111' });
     b.panel(6.4, 3.0, 0, 0.05, 3.4, HALF, {
-      mat: b.texMat(b.tex(640, 300, art.screen(title, o.event ? (o.name ?? '') : 'Live', 220))),
+      mat: b.texMat(b.tex(640, 300, art.screen(title, o.event ? (o.name ?? '') : 'Live', accent))),
       glow: true,
     });
-    b.lamp(0, 2.5, 2.4, '#4a8aff', 0.6, 3.5);
+    b.lamp(0, 2.5, 2.4, accent, 0.5, 3.5);
   });
   b.onWall('W', () => {
     for (const s of [-1, 1]) b.box(0.15, 0.15, 3.6, s * 1.7, 1.2, 0, { color: '#2a2a2e' });
     b.panel(3.2, 1.8, 0, 1.3, 3.0, HALF, {
-      mat: b.texMat(b.tex(512, 288, art.scoreboard(title, rng))),
+      mat: b.texMat(b.tex(512, 288, art.scoreboard(title, rng, accent))),
       glow: true,
     });
     b.lamp(0, 3, 3, '#6aa0ff', 0.4, 3);
   });
   // Boards round the arena floor.
-  const led = b.texMat(b.tex(512, 64, art.ledBoard(rng, 210)));
+  const led = b.texMat(b.texFor(2 * t.hy + 3.6, 0.55, 64, art.ledBoard(rng, accent)));
   for (const s of [-1, 1]) {
     b.panel(2 * t.hy + 3.6, 0.55, s * (t.hx + 2.5), 0, 0.28, s < 0 ? 0 : PI, {
       mat: led,
@@ -876,9 +916,17 @@ const exhibition: Make = (t, o) => {
     [-1, 1],
     [1, 1],
   ] as const)
-    b.lamp(sx * (X - 1), sy * (Y - 1), 0.5, '#3050ff', 0.8, 3);
+    b.lamp(sx * (X - 1), sy * (Y - 1), 0.5, accent, 0.6, 3);
+  cornerTowers(b, {
+    x: t.hx + 3.4,
+    y: t.hy + 2.4,
+    h: 2.6,
+    accent,
+    size: 1.0,
+    mat: b.texMat(b.tex(280, 200, art.towerPanel(accent, title))),
+  });
   tableLamp(b, 'rig');
-  return { b, mood: { bg: '#040406', fog: [14, 34], hemi: 0.08, light: '#ffffff', power: 3.2 } };
+  return { b, mood: { bg: '#05070d', fog: [14, 34], hemi: 0.08, light: '#ffffff', power: 3.2 } };
 };
 
 // -----------------------------------------------------------------------------------------------
@@ -894,13 +942,22 @@ const theatre: Make = (t, o) => {
   const X = dx + rows * depth + 0.6;
   const Y = dy + rows * depth + 0.6;
   const b = new RoomBuilder(X, Y, 9, t, rng, o.detail);
+  const accent = accentFor('theatre', o.event) ?? BRAND.purple;
   b.ambient.setRGB(0.035, 0.035, 0.045);
   b.shadow = 0.85;
-  shell(b, { floor: '#0a0a0c', high: '#08080a', ceiling: '#050506' });
+  b.focus = 0.4;
+  b.reach = 8;
+  b.crowd = { mute: 0.5, phones: 0.025 };
+  const rimZ = 0.9 + rows * rise;
+  const wall = b.texMat(b.tex(16, 512, art.haze(accent, Math.min(0.92, (rimZ + 2.0) / b.H), '#06060a')));
+  shell(b, { floor: '#0a0a0c', high: wall, ceiling: '#050506' });
   b.flat(2 * dx, 2 * dy, 0, 0, 0.005, {
-    mat: b.texMat(b.tile(b.tex(128, 128, art.fleck('#1a2a52', rng, 2500)), 1)),
+    mat: b.texMat(b.texFor(2 * dx, 2 * dy, 768, art.stageFloor(accent, 2 * dx, rng))),
   });
-  const seat = '#1f4d5a';
+  // A thin line of light where the top rows meet the walls.
+  for (const side of ['N', 'S', 'W'] as const)
+    b.onWall(side, (len) => b.box(len, 0.04, 0.03, 0, 0.04, rimZ + 1.3, { color: accent, glow: true }));
+  const seat = '#2a2140';
   const wood = '#2e1a0e';
   const top = stand(b, 'N', {
     dist: dy,
@@ -912,7 +969,7 @@ const theatre: Make = (t, o) => {
     seat,
     step: '#141416',
     fill: 0.92,
-    fascia: { h: 1.0, color: wood },
+    fascia: { h: 1.0, color: wood, edge: accent },
   });
   stand(b, 'S', {
     dist: dy,
@@ -924,7 +981,7 @@ const theatre: Make = (t, o) => {
     seat,
     step: '#141416',
     fill: 0.92,
-    fascia: { h: 1.0, color: wood },
+    fascia: { h: 1.0, color: wood, edge: accent },
   });
   stand(b, 'W', {
     dist: dx,
@@ -936,7 +993,7 @@ const theatre: Make = (t, o) => {
     seat,
     step: '#141416',
     fill: 0.92,
-    fascia: { h: 1.0, color: wood },
+    fascia: { h: 1.0, color: wood, edge: accent },
   });
   // Fill the corners.
   for (const sy of [-1, 1])
@@ -944,16 +1001,31 @@ const theatre: Make = (t, o) => {
   // The east end: curtains, the way in and the scoreboard above.
   const title = o.event ?? o.name ?? 'The Forge Theatre';
   b.onWall('E', (len) => {
-    b.panel(len, 6, 0, 0.3, 3, HALF, { mat: b.texMat(b.tile(b.tex(128, 64, art.drape('#1a1f3a')), 1.0, 6)) });
+    b.panel(len, 6, 0, 0.3, 3, HALF, {
+      mat: b.texMat(b.tile(b.tex(128, 64, art.drape(mix('#2a3156', accent, 0.25))), 1.0, 6)),
+    });
     b.box(2.6, 0.4, 2.6, 0, 0.3, 0, { color: '#050505' });
     b.panel(2.4, 2.4, 0, 0.51, 1.2, HALF, { color: '#020202' });
     b.box(2.9, 0.42, 0.16, 0, 0.3, 2.6, { color: wood });
     b.panel(4.2, 1.6, 0, 0.6, 4.4, HALF, {
-      mat: b.texMat(b.tex(512, 200, art.scoreboard(title, rng, '#2a6a8a'))),
+      mat: b.texMat(b.tex(512, 200, art.scoreboard(title, rng, accent))),
       glow: true,
     });
     b.box(4.4, 0.2, 1.8, 0, 0.45, 3.5, { color: '#111' });
-    b.lamp(0, 2, 4, '#7ab0ff', 0.3, 3);
+    b.lamp(0, 2, 4, accent, 0.3, 3);
+    // A soft wash of the accent on the curtain: a calm, coloured backdrop over the far rail.
+    for (const s of [-1, 1]) b.lamp(s * len * 0.3, 1.6, 0.4, accent, 0.9, 3.2);
+  });
+  cornerTowers(b, {
+    x: dx + 0.9,
+    y: dy + 0.9,
+    h: 2.6,
+    accent,
+    mat: b.texMat(b.tex(280, 200, art.towerPanel(accent, title))),
+    only: [
+      [1, -1],
+      [1, 1],
+    ],
   });
   for (const [x, y] of [
     [0, Y - 1],
@@ -962,7 +1034,7 @@ const theatre: Make = (t, o) => {
   ] as const)
     b.lamp(x, y, top + 2, '#ffe8c8', 0.35, 3.5);
   tableLamp(b, 'rig');
-  return { b, mood: { bg: '#020203', fog: [12, 28], hemi: 0.06, light: '#ffffff', power: 3.3 } };
+  return { b, mood: { bg: '#05050b', fog: [12, 28], hemi: 0.06, light: '#ffffff', power: 3.3 } };
 };
 
 // -----------------------------------------------------------------------------------------------
@@ -978,14 +1050,18 @@ const palace: Make = (t, o) => {
   const Y = dy + rows * depth + 0.8;
   const spring = 9;
   const b = new RoomBuilder(X, Y, spring + Y, t, rng, o.detail);
+  const accent = accentFor('palace', o.event) ?? BRAND.purple;
   b.ambient.setRGB(0.045, 0.04, 0.06);
   b.shadow = 0.85;
-  const bricks = b.texMat(b.tile(b.tex(256, 256, art.brick('#7a4a32', '#4a3528', rng)), 1.0, 0.6));
+  b.focus = 0.3;
+  b.reach = 10;
+  b.crowd = { mute: 0.45, phones: 0.02 };
+  const bricks = b.texMat(b.tile(b.tex(256, 256, art.brick('#5e3a2a', '#3a2a22', rng)), 1.0, 0.6));
   b.flat(2 * X, 2 * Y, 0, 0, 0.002, {
     mat: b.texMat(b.tile(b.tex(256, 256, art.planks('#2a1c12', rng, 8)), 1.4)),
   });
   b.flat(2 * dx, 2 * dy, 0, 0, 0.005, {
-    mat: b.texMat(b.tile(b.tex(128, 128, art.fleck('#14204a', rng, 2500)), 1)),
+    mat: b.texMat(b.texFor(2 * dx, 2 * dy, 768, art.stageFloor(accent, 2 * dx, rng))),
   });
   for (const side of ['N', 'S'] as const)
     b.onWall(side, (len) => {
@@ -1015,9 +1091,13 @@ const palace: Make = (t, o) => {
   // Up-lights washing the brick in colour.
   for (const side of [-1, 1])
     for (let x = -X + 3; x < X; x += 4)
-      b.lamp(x, side * (Y - 0.6), 1.5, side < 0 ? '#6a3aff' : '#3a6aff', 1.0, 4.5);
-  for (const side of [-1, 1]) b.lamp(side * (X - 0.6), 0, 2, '#7a4aff', 1.4, 6);
-  const fascia = b.texMat(b.tex(512, 64, art.ledBoard(rng, 260)));
+      b.lamp(x, side * (Y - 0.6), 1.5, side < 0 ? '#5a3ae0' : '#3a5ae0', 0.7, 4.5);
+  for (const side of [-1, 1]) b.lamp(side * (X - 0.6), 0, 2, accent, 1.0, 6);
+  const fascia = {
+    h: 0.8,
+    make: (len: number, h: number) => b.texMat(b.texFor(len, h, 64, art.ledBoard(rng, accent))),
+    edge: accent,
+  };
   for (const side of ['N', 'S'] as const)
     stand(b, side, {
       dist: dy,
@@ -1029,19 +1109,22 @@ const palace: Make = (t, o) => {
       seat: '#2a1a5a',
       step: '#141418',
       fill: 0.85,
-      fascia: { h: 0.8, mat: fascia },
+      fascia,
     });
   stand(b, 'W', {
     dist: dx,
     len: 2 * dy,
     rows: 9,
+    fascia: {
+      ...fascia,
+      make: (len: number, h: number) => b.texMat(b.texFor(len, h, 64, art.ledBoard(rng, accent, 0.4))),
+    },
     rise: 0.42,
     depth,
     base: 0.6,
     seat: '#2a1a5a',
     step: '#141418',
     fill: 0.85,
-    fascia: { h: 0.8, mat: fascia },
   });
   for (const sy of [-1, 1])
     b.box(X - dx, Y - dy, 0.6 + rows * 0.42 + 1, -(dx + X) / 2, (sy * (dy + Y)) / 2, 0, { color: '#0c0c10' });
@@ -1050,19 +1133,33 @@ const palace: Make = (t, o) => {
   b.onWall('E', (len) => {
     b.box(Math.min(len - 2, 14), 2.6, 0.9, 0, 1.3, 0, { color: '#101014' });
     b.panel(8, 4, 0, 0.3, 5.0, HALF, {
-      mat: b.texMat(b.tex(800, 400, art.screen(title, o.event ? (o.name ?? '') : 'Live', 260))),
+      mat: b.texMat(b.tex(800, 400, art.screen(title, o.event ? (o.name ?? '') : 'Live', accent))),
       glow: true,
     });
+    // The walk-on arch: dark posts (no bright lines behind the table in the aim view), the light
+    // only along the lintel and from the floor.
     for (const s of [-1, 1]) {
-      b.box(0.12, 0.12, 3.2, s * 1.6, 2.4, 0.9, { color: '#9a7aff', glow: true });
-      b.lamp(s * 1.6, 2.8, 2, '#9a7aff', 0.8, 2.5);
+      b.box(0.14, 0.14, 3.2, s * 1.6, 2.4, 0.9, { color: '#1c1a28' });
+      b.lamp(s * 1.6, 2.8, 1.2, accent, 0.5, 2.0);
     }
-    b.box(3.32, 0.12, 0.12, 0, 2.4, 4.1, { color: '#9a7aff', glow: true });
+    b.box(3.34, 0.14, 0.14, 0, 2.4, 4.1, { color: '#1c1a28' });
+    b.box(3.0, 0.02, 0.04, 0, 2.32, 4.15, { color: accent, glow: true });
+  });
+  cornerTowers(b, {
+    x: dx + 0.9,
+    y: dy + 0.9,
+    h: 2.6,
+    accent,
+    mat: b.texMat(b.tex(280, 200, art.towerPanel(accent, title))),
+    only: [
+      [1, -1],
+      [1, 1],
+    ],
   });
   for (const sx of [-1, 1])
     for (const sy of [-1, 1]) chandelier(b, sx * (dx + 1.5), sy * (dy - 1), 10, 2.2, 1.2);
   tableLamp(b, 'rig');
-  return { b, mood: { bg: '#05040a', fog: [18, 56], hemi: 0.08, light: '#ffffff', power: 3.3 } };
+  return { b, mood: { bg: '#06050d', fog: [18, 56], hemi: 0.08, light: '#ffffff', power: 3.3 } };
 };
 
 // -----------------------------------------------------------------------------------------------
@@ -1073,54 +1170,86 @@ const arena: Make = (t, o) => {
   const rows = 12;
   const depth = 0.85;
   const rise = 0.45;
+  const base = 0.7;
   const dy = t.hy + 3.2;
   const dx = t.hx + 3.6;
   const X = dx + rows * depth + 0.8;
   const Y = dy + rows * depth + 0.8;
   const b = new RoomBuilder(X, Y, 18, t, rng, o.detail);
+  const accent = accentFor('arena', o.event) ?? BRAND.purple;
   b.ambient.setRGB(0.04, 0.04, 0.05);
   b.shadow = 0.85;
-  shell(b, { floor: '#0b0b0e', high: '#060608', ceiling: '#040405' });
+  b.focus = 0.45;
+  b.reach = 10;
+  b.crowd = { mute: 0.55, phones: 0.03 };
+  const topZ = base + rows * rise;
+  // Black walls with a haze of the accent where the bowl meets them.
+  // Above the stands' back walls (1.2 m over the top row), where it can be seen.
+  const wall = b.texMat(b.tex(16, 512, art.haze(accent, (topZ + 2.4) / b.H)));
+  shell(b, { floor: '#0b0b0e', high: wall, ceiling: '#040405' });
   b.flat(2 * dx, 2 * dy, 0, 0, 0.005, {
-    mat: b.texMat(b.tile(b.tex(128, 128, art.fleck('#0f2a66', rng, 2500)), 1)),
+    mat: b.texMat(b.texFor(2 * dx, 2 * dy, 768, art.stageFloor(accent, 2 * dx, rng))),
   });
-  const ribbon = b.texMat(b.tex(512, 64, art.ledBoard(rng, 0)));
   const title = o.event ?? o.name ?? 'Northgate Arena';
+  const board = (len: number, h: number) => b.texMat(b.texFor(len, h, 64, art.ledBoard(rng, accent)));
+  // The ends of the bowl, seen over the far rail from the aim view, keep the middle dark.
+  const endBoard = (len: number, h: number) => b.texMat(b.texFor(len, h, 64, art.ledBoard(rng, accent, 0.4)));
   const common = {
     rows,
     rise,
     depth,
-    base: 0.7,
-    seat: '#8a1a22',
-    step: '#121216',
+    base,
+    seat: '#1c2133',
+    step: '#0d0f14',
     fill: 0.88,
-    fascia: { h: 0.9, mat: ribbon },
+    fascia: { h: 0.9, make: board, edge: accent },
   };
-  const topZ = stand(b, 'N', { ...common, dist: dy, len: 2 * dx });
+  // The walk-on comes through the north stand, off towards a corner, so neither end of the table
+  // looks straight down a lit tunnel.
+  const gap = 3.2;
+  const gapAt = dx * 0.55;
+  stand(b, 'N', { ...common, dist: dy, len: 2 * dx, gap, gapAt });
   stand(b, 'S', { ...common, dist: dy, len: 2 * dx });
-  stand(b, 'W', { ...common, dist: dx, len: 2 * dy });
-  stand(b, 'E', { ...common, dist: dx, len: 2 * dy, gap: 3.2 });
+  const ends = { ...common, fascia: { ...common.fascia, make: endBoard } };
+  stand(b, 'W', { ...ends, dist: dx, len: 2 * dy });
+  stand(b, 'E', { ...ends, dist: dx, len: 2 * dy });
   // A ribbon of light round the top of the bowl.
   for (const side of ['N', 'S', 'E', 'W'] as const)
     b.onWall(side, (len) =>
-      b.panel(len, 0.8, 0, 0.02, topZ + 1.0, HALF, { mat: ribbon, glow: true, color: '#d0d0d0' }),
+      b.panel(len, 0.8, 0, 0.02, topZ + 1.0, HALF, { mat: board(len, 0.8), glow: true, color: '#d0d0d0' }),
     );
-  // The walk-on: a lit tunnel through the east stand.
-  b.facing('E', dx, () => {
-    b.box(3.2, rows * depth, 0.25, 0, (rows * depth) / 2, 2.8, { color: '#0a0a0c' });
-    for (const s of [-1, 1]) b.box(0.08, 0.08, 2.8, s * 1.55, 0.04, 0, { color: '#6a8cff', glow: true });
-    b.box(3.18, 0.08, 0.08, 0, 0.04, 2.8, { color: '#6a8cff', glow: true });
-    b.panel(3.0, 2.8, 0, rows * depth - 0.1, 1.4, -HALF, { color: '#141c40', glow: true });
-    b.lamp(0, 1, 1.5, '#8ab0ff', 0.9, 3);
+  // The walk-on: a lit tunnel through the stand.
+  b.facing('N', dy, () => {
+    b.push(gapAt, 0);
+    b.box(gap, rows * depth, 0.25, 0, (rows * depth) / 2, 2.8, { color: '#0a0a0c' });
+    for (const s of [-1, 1])
+      b.box(0.08, 0.08, 2.8, s * (gap / 2 - 0.05), 0.04, 0, { color: accent, glow: true });
+    b.box(gap - 0.02, 0.08, 0.08, 0, 0.04, 2.8, { color: accent, glow: true });
+    b.panel(gap - 0.2, 2.8, 0, rows * depth - 0.1, 1.4, -HALF, {
+      color: mix(BRAND.night, accent, 0.25),
+      glow: true,
+    });
+    b.lamp(0, 1, 1.5, accent, 0.7, 3);
+    b.pop();
+  });
+  // Columns in the corners, with the event on them, for the shots behind the corner pockets.
+  cornerTowers(b, {
+    x: dx + 0.9,
+    y: dy + 0.9,
+    h: 2.6,
+    accent,
+    size: 1.2,
+    mat: b.texMat(b.tex(280, 200, art.towerPanel(accent, title))),
   });
   // The centre-hung screens.
   const hz = 11;
   b.box(5.2, 3.2, 2.6, 0, 0, hz, { color: '#0a0a0c', hang: true });
-  const sb = b.texMat(b.tex(512, 288, art.scoreboard(title, rng, '#d0202a')));
+  const sb = b.texMat(b.tex(512, 288, art.scoreboard(title, rng, accent)));
   b.panel(4.8, 2.3, 0, 1.61, hz + 1.3, HALF, { mat: sb, glow: true, hang: true });
   b.panel(4.8, 2.3, 0, -1.61, hz + 1.3, -HALF, { mat: sb, glow: true, hang: true });
   b.panel(2.9, 2.3, 2.61, 0, hz + 1.3, 0, { mat: sb, glow: true, hang: true });
   b.panel(2.9, 2.3, -2.61, 0, hz + 1.3, PI, { mat: sb, glow: true, hang: true });
+  b.box(5.3, 3.3, 0.06, 0, 0, hz - 0.03, { color: accent, glow: true, hang: true });
   b.cyl(0.05, 0.05, b.H - hz - 2.6, 0, 0, hz + 2.6, { color: '#222', hang: true }, 6);
   // Catwalks.
   for (let x = -X + 3; x < X; x += 5)
@@ -1133,9 +1262,9 @@ const arena: Make = (t, o) => {
     [-X + 3, 0],
   ] as const)
     b.lamp(x, y, topZ + 3, '#ffe8d0', 0.45, 5);
-  for (const s of [-1, 1]) b.lamp(0, s * (dy + 0.5), 0.6, '#ff3040', 0.6, 2.5);
+  for (const s of [-1, 1]) b.lamp(0, s * (dy + 0.5), 0.6, accent, 0.45, 2.5);
   tableLamp(b, 'rig');
-  return { b, mood: { bg: '#020204', fog: [20, 60], hemi: 0.06, light: '#ffffff', power: 3.4 } };
+  return { b, mood: { bg: '#04060d', fog: [20, 60], hemi: 0.06, light: '#ffffff', power: 3.4 } };
 };
 
 const MAKERS: Record<RoomId, Make> = {

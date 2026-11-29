@@ -1,5 +1,6 @@
 import { Vector3, type ColorRepresentation, type MeshBasicMaterial } from 'three';
 import type { RoomBuilder, Side } from './builder';
+import { mix } from './brand';
 
 /** Pieces several rooms share: the shell, people, seating, table lamps, other tables, frames. */
 
@@ -25,6 +26,10 @@ const SKIN = ['#f1c9a5', '#e0ac7e', '#c68a5c', '#8d5a3b', '#5c3a24', '#f5d7bd'];
 const HAIR = ['#1a120c', '#3a2414', '#6b4a2a', '#a8a29a', '#c9a060', '#222222'];
 
 const pick = <T>(b: RoomBuilder, xs: T[]): T => xs[b.rng.int(xs.length)]!;
+const CROWD_DARK = '#14161c';
+/** A spectator's colour, faded towards a dark neutral by the room's crowd setting. */
+const tone = (b: RoomBuilder, c: string, k = 1): string =>
+  b.crowd.mute ? mix(c, CROWD_DARK, b.crowd.mute * k) : c;
 
 export interface ShellOpts {
   floor?: MeshBasicMaterial | ColorRepresentation;
@@ -63,22 +68,34 @@ export function shell(b: RoomBuilder, o: ShellOpts): void {
 export function seated(b: RoomBuilder, x: number, y: number, z: number, rot: number, formal = false): void {
   const fx = Math.cos(rot);
   const fy = Math.sin(rot);
-  const top = pick(b, formal ? FORMAL : CLOTHES);
+  const top = tone(b, pick(b, formal ? FORMAL : CLOTHES));
   const lean = b.rng.range(-0.03, 0.03);
   b.box(0.26, 0.42, 0.55, x - fx * 0.08 + lean, y - fy * 0.08, z, { color: top, rot });
-  b.box(0.36, 0.38, 0.13, x + fx * 0.14, y + fy * 0.14, z, { color: pick(b, CLOTHES.slice(0, 6)), rot });
+  b.box(0.36, 0.38, 0.13, x + fx * 0.14, y + fy * 0.14, z, {
+    color: tone(b, pick(b, CLOTHES.slice(0, 6))),
+    rot,
+  });
   const hx = x - fx * 0.06 + lean;
   const hy = y - fy * 0.06;
-  b.box(0.2, 0.17, 0.22, hx, hy, z + 0.58, { color: pick(b, SKIN), rot });
-  b.box(0.21, 0.18, 0.07, hx - fx * 0.01, hy - fy * 0.01, z + 0.75, { color: pick(b, HAIR), rot });
+  b.box(0.2, 0.17, 0.22, hx, hy, z + 0.58, { color: tone(b, pick(b, SKIN), 0.55), rot });
+  b.box(0.21, 0.18, 0.07, hx - fx * 0.01, hy - fy * 0.01, z + 0.75, {
+    color: tone(b, pick(b, HAIR), 0.5),
+    rot,
+  });
+  // Now and then a phone held up, lit: a speck of light in a dark crowd.
+  if (b.crowd.phones && b.rng.next() < b.crowd.phones)
+    b.box(0.05, 0.012, 0.09, x + fx * 0.16, y + fy * 0.16, z + 0.5, { color: '#d8e6ff', glow: true, rot });
 }
 
 /** A standing figure at (x, y), facing `rot`. */
 export function standing(b: RoomBuilder, x: number, y: number, rot: number, formal = false): void {
-  b.box(0.22, 0.36, 0.84, x, y, 0, { color: pick(b, ['#1d1f24', '#2b2e36', '#23324a', '#3a3a3a']), rot });
-  b.box(0.26, 0.44, 0.6, x, y, 0.84, { color: pick(b, formal ? FORMAL : CLOTHES), rot });
-  b.box(0.2, 0.17, 0.23, x, y, 1.46, { color: pick(b, SKIN), rot });
-  b.box(0.21, 0.18, 0.07, x, y, 1.66, { color: pick(b, HAIR), rot });
+  b.box(0.22, 0.36, 0.84, x, y, 0, {
+    color: tone(b, pick(b, ['#1d1f24', '#2b2e36', '#23324a', '#3a3a3a'])),
+    rot,
+  });
+  b.box(0.26, 0.44, 0.6, x, y, 0.84, { color: tone(b, pick(b, formal ? FORMAL : CLOTHES)), rot });
+  b.box(0.2, 0.17, 0.23, x, y, 1.46, { color: tone(b, pick(b, SKIN), 0.55), rot });
+  b.box(0.21, 0.18, 0.07, x, y, 1.66, { color: tone(b, pick(b, HAIR), 0.5), rot });
 }
 
 export interface StandOpts {
@@ -94,20 +111,31 @@ export interface StandOpts {
   step: ColorRepresentation;
   /** Share of seats taken. */
   fill: number;
-  /** A gap in the middle (a walk-on tunnel), metres. */
+  /** A gap (a walk-on tunnel), metres wide, centred `gapAt` along the stand (0 = the middle). */
   gap?: number;
-  /** A solid front wall this high, in front of the first row. */
-  fascia?: { h: number; color?: ColorRepresentation; mat?: MeshBasicMaterial };
+  gapAt?: number;
+  /**
+   * A solid front wall this high, in front of the first row: a colour, a material, or a material
+   * made for each length of wall (so boards on it keep their proportions). `edge` lights its top.
+   */
+  fascia?: {
+    h: number;
+    color?: ColorRepresentation;
+    mat?: MeshBasicMaterial;
+    make?: (len: number, h: number) => MeshBasicMaterial;
+    edge?: ColorRepresentation;
+  };
   formal?: boolean;
 }
 
 /** Tiered seating facing the table from one side. Returns the height of the back row. */
 export function stand(b: RoomBuilder, side: Side, o: StandOpts): number {
   const gap = o.gap ?? 0;
+  const at = o.gapAt ?? 0;
   const spans: [number, number][] = gap
     ? [
-        [-o.len / 2, -gap / 2],
-        [gap / 2, o.len / 2],
+        [-o.len / 2, at - gap / 2],
+        [at + gap / 2, o.len / 2],
       ]
     : [[-o.len / 2, o.len / 2]];
   b.facing(side, o.dist, () => {
@@ -130,18 +158,19 @@ export function stand(b: RoomBuilder, side: Side, o: StandOpts): number {
       }
     }
     if (o.fascia) {
-      for (const [a, c] of spans)
-        b.box(
-          c - a,
-          0.08,
-          o.fascia.h,
-          (a + c) / 2,
-          -0.04,
-          0,
-          o.fascia.mat
-            ? { mat: o.fascia.mat, glow: true, color: '#c8c8c8' }
-            : { color: o.fascia.color ?? o.step },
-        );
+      const f = o.fascia;
+      for (const [a, c] of spans) {
+        const mat = f.make ? f.make(c - a, f.h) : f.mat;
+        // The board's face on its own, so its art isn't squeezed onto the box's narrow ends.
+        b.box(c - a, 0.08, f.h, (a + c) / 2, -0.04, 0, { color: f.color ?? o.step });
+        if (mat)
+          b.panel(c - a, f.h, (a + c) / 2, -0.081, f.h / 2, -Math.PI / 2, {
+            mat,
+            glow: true,
+            color: '#c8c8c8',
+          });
+        if (f.edge) b.box(c - a, 0.1, 0.025, (a + c) / 2, -0.04, f.h, { color: f.edge, glow: true });
+      }
     }
     // Back wall behind the top row.
     const backH = o.base + o.rows * o.rise + 1.2;
@@ -458,5 +487,47 @@ export function vault(
         hang: true,
       });
     }
+  }
+}
+
+/**
+ * Dark columns in the corners of a tour room, between the stands, each with the event up a lit
+ * panel facing the table: what the camera sees behind a corner pocket.
+ */
+export function cornerTowers(
+  b: RoomBuilder,
+  o: {
+    x: number;
+    y: number;
+    h: number;
+    accent: string;
+    mat: MeshBasicMaterial;
+    size?: number;
+    /** Only these corners (signs of x and y); all four by default. */
+    only?: [number, number][];
+  },
+): void {
+  const s = o.size ?? 1.2;
+  const corners = o.only ?? [
+    [-1, -1],
+    [-1, 1],
+    [1, -1],
+    [1, 1],
+  ];
+  for (const [sx, sy] of corners) {
+    const x = sx * o.x;
+    const y = sy * o.y;
+    const theta = Math.atan2(-y, -x);
+    b.box(s, s, o.h, x, y, 0, { color: '#0b0c10', rot: theta });
+    const fx = Math.cos(theta) * (s / 2 + 0.01);
+    const fy = Math.sin(theta) * (s / 2 + 0.01);
+    // A small plate at eye height, not a tall light box: it frames the shot without shouting.
+    b.panel(s * 0.84, s * 0.6, x + fx, y + fy, Math.min(o.h - 0.5, 1.9), theta, {
+      mat: o.mat,
+      glow: true,
+      color: '#b8b8b8',
+    });
+    b.box(s + 0.04, s + 0.04, 0.04, x, y, o.h, { color: o.accent, glow: true, rot: theta });
+    b.lamp(x + fx * 3, y + fy * 3, 0.4, o.accent, 0.35, 1.6);
   }
 }
