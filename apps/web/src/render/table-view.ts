@@ -13,13 +13,12 @@ import {
   BufferGeometry,
   DoubleSide,
   Float32BufferAttribute,
-  BoxGeometry,
-  CircleGeometry,
   Color,
   ExtrudeGeometry,
   Group,
   Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Path,
   PlaneGeometry,
@@ -29,7 +28,8 @@ import {
   type Texture,
 } from 'three';
 import { type Vec3 } from './snooker-pocket';
-import { buildSnookerBody } from './snooker-table';
+import { buildPoolBody } from './pool-table';
+import { buildSnookerBody, slab } from './snooker-table';
 import { clothColour, clothTexture, woodTexture } from './textures';
 
 export interface TableView {
@@ -104,6 +104,53 @@ function backRadius(geo: TableGeometry, pocketId: string): number {
 }
 
 const LIP_RADIUS = 0.005;
+
+/** Distance from p to the closed polyline `line`. */
+function distanceTo(line: readonly Vec2[], p: Vec2): number {
+  let best = Infinity;
+  for (let i = 0; i < line.length; i++) {
+    const a = line[i]!;
+    const b = line[(i + 1) % line.length]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return best;
+}
+
+/**
+ * Tilts the flat top of an extruded cushion (at height `top`) into a slope: `low` along the nose
+ * line, rising to `high` `width` back from it. The physics only knows the nose line, which stays put.
+ */
+function slopeTop(
+  g: BufferGeometry,
+  nose: readonly Vec2[],
+  top: number,
+  low: number,
+  high: number,
+  width: number,
+): void {
+  const pos = g.getAttribute('position');
+  const seen = new Map<string, number>();
+  for (let i = 0; i < pos.count; i++) {
+    if (Math.abs(pos.getZ(i) - top) > 1e-6) continue;
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const key = `${x.toFixed(5)},${y.toFixed(5)}`;
+    let z = seen.get(key);
+    if (z === undefined) {
+      const t = Math.min(1, distanceTo(nose, { x, y }) / width);
+      // Eased, so the slope rolls off the nose rather than starting at a crease.
+      z = low + (high - low) * Math.sin((t * Math.PI) / 2);
+      seen.set(key, z);
+    }
+    pos.setZ(i, z);
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
+}
 
 /** A strip of cloth curving down over the slate edge, from the edge into the hole. */
 function clothLip(edge: Vec2[], centre: Vec2, material: MeshStandardMaterial): Mesh {
@@ -210,11 +257,15 @@ const toPath = (pts: Vec2[]): Path => new Path(pts.map((p) => ({ x: p.x, y: p.y 
  * Builds the table. `env` is the room's environment map: parts of the table the canopy does not
  * light (the sides and legs of a snooker table) take more of it.
  */
-/** `clothHex` overrides the cloth colour (the player's choice); by default it is the table's own. */
+/**
+ * `clothHex` overrides the cloth colour (the player's choice); by default it is the table's own.
+ * `fine` adds the costlier surface detail: sheen on the cloth, clearcoat on the wood, pearl sights.
+ */
 export function buildTableView(
   table: TableSpec,
   env?: Texture | null,
   clothHex = clothColour(table),
+  fine = true,
 ): TableView {
   const geo = tableGeometry(table);
   const group = new Group();
@@ -248,17 +299,32 @@ export function buildTableView(
   const uv = clothGeo.getAttribute('uv');
   for (let i = 0; i < pos.count; i++)
     uv.setXY(i, (pos.getX(i) + ex) / (2 * ex), (pos.getY(i) + ey) / (2 * ey));
-  const cloth = new Mesh(
-    clothGeo,
-    new MeshStandardMaterial({ map: clothTexture(table, ex, ey, clothHex), roughness: 0.92, metalness: 0 }),
-  );
+  // Baize is a napped wool: a soft sheen at grazing angles, lighter than the cloth itself.
+  const sheenOf = (k: number) => new Color(clothHex).lerp(new Color('#ffffff'), 0.25).multiplyScalar(k);
+  const clothMat = fine
+    ? new MeshPhysicalMaterial({
+        map: clothTexture(table, ex, ey, clothHex),
+        roughness: 0.9,
+        metalness: 0,
+        sheen: 1,
+        sheenRoughness: 0.45,
+        sheenColor: sheenOf(0.16),
+      })
+    : new MeshStandardMaterial({ map: clothTexture(table, ex, ey, clothHex), roughness: 0.92, metalness: 0 });
+  const cloth = new Mesh(clothGeo, clothMat);
   group.add(cloth);
 
   // Cushions: from the nose line out to the rail, covered in cloth.
-  const cushionMat = new MeshStandardMaterial({
-    color: new Color(clothHex).multiplyScalar(0.92),
-    roughness: 0.9,
-  });
+  const cushionColour = new Color(clothHex).multiplyScalar(0.92);
+  const cushionMat = fine
+    ? new MeshPhysicalMaterial({
+        color: cushionColour,
+        roughness: 0.88,
+        sheen: 1,
+        sheenRoughness: 0.45,
+        sheenColor: sheenOf(0.2),
+      })
+    : new MeshStandardMaterial({ color: cushionColour, roughness: 0.9 });
   const cushionOuter = railOutline(geo, hl + CUSHION_WIDTH + 0.01, hw + CUSHION_WIDTH + 0.01, 0.012);
   const cushionShape = toShape(cushionOuter.slice().reverse());
   cushionShape.holes.push(toPath(innerOutline(geo)));
@@ -266,17 +332,25 @@ export function buildTableView(
   // which stays where the physics has it.
   const nose = snooker ? 0.005 : 0;
   const below = 0.01;
-  const cushions = new Mesh(
-    new ExtrudeGeometry(cushionShape, {
-      depth: cushionTop + below - 2 * nose,
-      bevelEnabled: nose > 0,
-      bevelThickness: nose,
-      bevelSize: nose,
-      bevelOffset: -nose,
-      bevelSegments: 4,
-    }),
-    cushionMat,
-  );
+  const cushionGeo = new ExtrudeGeometry(cushionShape, {
+    depth: cushionTop + below - 2 * nose,
+    bevelEnabled: nose > 0,
+    bevelThickness: nose,
+    bevelSize: nose,
+    bevelOffset: -nose,
+    bevelSegments: 4,
+  });
+  // Pool cushions slope: low at the nose, rising to meet the rail (just under its rounded edge).
+  if (!snooker)
+    slopeTop(
+      cushionGeo,
+      innerOutline(geo),
+      cushionTop + below,
+      table.cushion.noseHeight + 0.001 + below,
+      railTop - 0.0045 + below,
+      CUSHION_WIDTH,
+    );
+  const cushions = new Mesh(cushionGeo, cushionMat);
   cushions.position.z = -below + nose;
   group.add(cushions);
 
@@ -284,27 +358,22 @@ export function buildTableView(
   const wood = woodTexture();
   wood.wrapS = wood.wrapT = RepeatWrapping;
   wood.repeat.set(4, 4);
-  const woodMat = new MeshStandardMaterial({ map: wood, roughness: 0.45, metalness: 0 });
-  const railShape = toShape([
-    { x: -hx, y: -hy },
-    { x: hx, y: -hy },
-    { x: hx, y: hy },
-    { x: -hx, y: hy },
-  ]);
+  // Polished wood: a lacquer coat over a satin grain.
+  const woodMat = fine
+    ? new MeshPhysicalMaterial({
+        map: wood,
+        roughness: 0.5,
+        metalness: 0,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.32,
+      })
+    : new MeshStandardMaterial({ map: wood, roughness: 0.45, metalness: 0 });
   const railHole = railOutline(geo, hl + CUSHION_WIDTH, hw + CUSHION_WIDTH, 0.012);
-  railShape.holes.push(toPath(railHole));
-  if (!snooker) {
-    const rails = new Mesh(new ExtrudeGeometry(railShape, { depth: railTop, bevelEnabled: false }), [
-      woodMat,
-      woodMat,
-    ]);
-    group.add(rails);
-  }
 
   // Pockets: a hole dropping below the slate. Pool tables have a black liner round the back of the
   // hole over a dark well; snooker tables have leathers, cloth-lined holes, nets and ball rails.
   if (snooker) woodMat.color.set('#a25a40'); // Polished mahogany, so the tan leathers stand out.
-  const linerMat = new MeshStandardMaterial({ color: '#111111', roughness: 0.5, metalness: 0 });
+  const linerMat = new MeshStandardMaterial({ color: '#141414', roughness: 0.38, metalness: 0 });
   const wallMat = new MeshStandardMaterial({ color: '#0b0b0b', roughness: 0.9, side: BackSide });
   const floorMat = new MeshStandardMaterial({ color: '#151210', roughness: 1 });
   const hidden = new MeshBasicMaterial({ visible: false });
@@ -337,18 +406,15 @@ export function buildTableView(
     floor.position.z = -WELL_DEPTH + 0.001;
     group.add(well, floor);
 
-    // Liner: wraps the rail round the back of the hole, open towards the table.
+    // Liner: wraps the rail round the back of the hole, open towards the table, its top rounded
+    // and standing just proud of the rail.
     const outer = Math.max(inner + 0.032, p.fallRadius + 0.02);
     const at = Math.atan2(p.axis.y, p.axis.x);
     const half = (115 * Math.PI) / 180;
     const u = new Shape();
     u.absarc(p.position.x, p.position.y, outer, at - half, at + half, false);
     u.absarc(p.position.x, p.position.y, inner, at + half, at - half, true);
-    const liner = new Mesh(
-      new ExtrudeGeometry(u, { depth: railTop + 0.003, bevelEnabled: false, curveSegments: 32 }),
-      linerMat,
-    );
-    group.add(liner);
+    group.add(slab(u, -0.02, railTop + 0.0015, 0.0035, linerMat));
   }
 
   let floorZ = -0.8;
@@ -370,50 +436,47 @@ export function buildTableView(
     runners = body.runners;
     floorZ = body.floorZ;
   } else {
-    // Body: a wooden apron round the edge down to below the pocket wells, then the base.
-    const bodyMat = new MeshStandardMaterial({ color: '#2b170c', roughness: 0.6 });
-    const apronShape = toShape([
-      { x: -hx, y: -hy },
-      { x: hx, y: -hy },
-      { x: hx, y: hy },
-      { x: -hx, y: hy },
-    ]);
-    apronShape.holes.push(
-      toPath([
-        { x: -hx + 0.012, y: -hy + 0.012 },
-        { x: hx - 0.012, y: -hy + 0.012 },
-        { x: hx - 0.012, y: hy - 0.012 },
-        { x: -hx + 0.012, y: hy - 0.012 },
-      ]),
-    );
-    const apron = new Mesh(new ExtrudeGeometry(apronShape, { depth: 0.18, bevelEnabled: false }), bodyMat);
-    apron.position.z = -0.18;
-    const base = new Mesh(new BoxGeometry(2 * hx, 2 * hy, 0.2), bodyMat);
-    base.position.z = -0.18 - 0.1;
-    group.add(apron, base);
+    group.add(buildPoolBody({ hx, hy, railTop, railHole, wood: woodMat, floorZ }));
   }
 
-  // Sights (diamonds) on the rails of pool tables.
+  // Sights on the rails of pool tables: mother-of-pearl diamonds inlaid in the wood, pointing at
+  // the cloth.
   if (!table.id.startsWith('snooker')) {
-    const sightMat = new MeshStandardMaterial({ color: '#efe6cf', roughness: 0.3 });
-    const sightGeo = new CircleGeometry(0.006, 16);
+    const sightMat = fine
+      ? new MeshPhysicalMaterial({
+          color: '#efe9dc',
+          roughness: 0.22,
+          clearcoat: 1,
+          clearcoatRoughness: 0.05,
+          iridescence: 0.7,
+          iridescenceIOR: 1.5,
+        })
+      : new MeshStandardMaterial({ color: '#efe6cf', roughness: 0.3 });
+    const diamond = new Shape();
+    diamond.moveTo(0, -0.0095);
+    diamond.lineTo(0.0055, 0);
+    diamond.lineTo(0, 0.0095);
+    diamond.lineTo(-0.0055, 0);
+    diamond.closePath();
+    const sightGeo = new ShapeGeometry(diamond);
     const rx = hl + CUSHION_WIDTH + RAIL_WIDTH / 2;
     const ry = hw + CUSHION_WIDTH + RAIL_WIDTH / 2;
-    const add = (x: number, y: number) => {
+    const add = (x: number, y: number, across: boolean) => {
       const m = new Mesh(sightGeo, sightMat);
-      m.position.set(x, y, railTop + 0.0005);
+      m.position.set(x, y, railTop + 0.0003);
+      if (across) m.rotation.z = Math.PI / 2;
       group.add(m);
     };
     for (let i = 1; i < 8; i++) {
       if (i === 4) continue;
       const x = -hl + (i * table.playfield.length) / 8;
-      add(x, ry);
-      add(x, -ry);
+      add(x, ry, false);
+      add(x, -ry, false);
     }
     for (let i = 1; i < 4; i++) {
       const y = -hw + (i * table.playfield.width) / 4;
-      add(rx, y);
-      add(-rx, y);
+      add(rx, y, true);
+      add(-rx, y, true);
     }
   }
 
@@ -426,6 +489,10 @@ export function buildTableView(
   group.add(floor);
 
   const merged = mergeStatic(group);
+  // The canopy's shadows (balls, cue, player) fall on the table.
+  merged.traverse((o) => {
+    if ((o as Mesh).isMesh) o.receiveShadow = true;
+  });
   return {
     group: merged,
     railTop,
