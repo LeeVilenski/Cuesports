@@ -1,4 +1,5 @@
 import {
+  AdditiveBlending,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
@@ -6,6 +7,7 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  DoubleSide,
   Group,
   Matrix4,
   Mesh,
@@ -160,6 +162,26 @@ export class RoomBuilder {
         map: t,
         transparent,
         alphaTest: transparent ? 0.4 : 0,
+      });
+      this.texMats.set(t, m);
+    }
+    return m;
+  }
+
+  /**
+   * Light added on top of what is behind it, seen from both sides: beams through haze. Its colour
+   * is the part's (give it `glow`); the texture's alpha shapes it.
+   */
+  beamMat(t: Texture): MeshBasicMaterial {
+    let m = this.texMats.get(t);
+    if (!m) {
+      m = new MeshBasicMaterial({
+        vertexColors: true,
+        map: t,
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        side: DoubleSide,
       });
       this.texMats.set(t, m);
     }
@@ -405,7 +427,8 @@ export class RoomBuilder {
         g.setAttribute('uv', new BufferAttribute(new Float32Array(pos.count * 2), 2));
       // Hanging parts over the table (or near it) are grouped by the height they hang down to, to
       // the nearest 10 cm. Those elsewhere (over the other tables, say) can stay up.
-      const m = 0.8;
+      // Wide enough to take in a lighting truss round the table, so it never blocks a high view.
+      const m = 1.5;
       const t = this.table;
       const over = x0 < t.hx + m && x1 > -t.hx - m && y0 < t.hy + m && y1 > -t.hy - m;
       const hang = part.hang && over ? Math.floor(minZ * 10) / 10 : null;

@@ -124,8 +124,15 @@ export interface StandOpts {
     mat?: MeshBasicMaterial;
     make?: (len: number, h: number) => MeshBasicMaterial;
     edge?: ColorRepresentation;
+    /** Lit by the room's lamps (painted wood, gilt) rather than glowing (LED boards). */
+    lit?: boolean;
   };
   formal?: boolean;
+  /**
+   * A balcony: the tiers and the fascia start this high instead of on the floor (the space under
+   * it stays open for the seats below).
+   */
+  from?: number;
 }
 
 /** Tiered seating facing the table from one side. Returns the height of the back row. */
@@ -138,13 +145,14 @@ export function stand(b: RoomBuilder, side: Side, o: StandOpts): number {
         [at + gap / 2, o.len / 2],
       ]
     : [[-o.len / 2, o.len / 2]];
+  const from = o.from ?? 0;
   b.facing(side, o.dist, () => {
     for (let r = 0; r < o.rows; r++) {
       const z = o.base + r * o.rise;
       const y0 = r * o.depth;
       for (const [a, c] of spans) {
         const w = c - a;
-        b.box(w, o.depth, z, (a + c) / 2, y0 + o.depth / 2, 0, { color: o.step });
+        b.box(w, o.depth, z - from, (a + c) / 2, y0 + o.depth / 2, from, { color: o.step });
         // Seat cushions in one strip; backs per seat when there's detail to spare.
         b.box(w, 0.42, 0.42, (a + c) / 2, y0 + o.depth * 0.55, z, { color: o.seat });
         const n = Math.floor(w / 0.55);
@@ -162,20 +170,21 @@ export function stand(b: RoomBuilder, side: Side, o: StandOpts): number {
       for (const [a, c] of spans) {
         const mat = f.make ? f.make(c - a, f.h) : f.mat;
         // The board's face on its own, so its art isn't squeezed onto the box's narrow ends.
-        b.box(c - a, 0.08, f.h, (a + c) / 2, -0.04, 0, { color: f.color ?? o.step });
+        b.box(c - a, 0.08, f.h, (a + c) / 2, -0.04, from, { color: f.color ?? o.step });
         if (mat)
-          b.panel(c - a, f.h, (a + c) / 2, -0.081, f.h / 2, -Math.PI / 2, {
+          b.panel(c - a, f.h, (a + c) / 2, -0.081, from + f.h / 2, -Math.PI / 2, {
             mat,
-            glow: true,
-            color: '#c8c8c8',
+            glow: f.lit !== true,
+            color: f.lit ? '#ffffff' : '#c8c8c8',
           });
-        if (f.edge) b.box(c - a, 0.1, 0.025, (a + c) / 2, -0.04, f.h, { color: f.edge, glow: true });
+        if (f.edge)
+          b.box(c - a, 0.1, 0.025, (a + c) / 2, -0.04, from + f.h, { color: f.edge, glow: f.lit !== true });
       }
     }
     // Back wall behind the top row.
     const backH = o.base + o.rows * o.rise + 1.2;
     for (const [a, c] of spans)
-      b.box(c - a, 0.1, backH, (a + c) / 2, o.rows * o.depth + 0.05, 0, { color: o.step });
+      b.box(c - a, 0.1, backH - from, (a + c) / 2, o.rows * o.depth + 0.05, from, { color: o.step });
   });
   return o.base + o.rows * o.rise;
 }
@@ -503,6 +512,9 @@ export function cornerTowers(
     accent: string;
     mat: MeshBasicMaterial;
     size?: number;
+    /** The column's colour (near-black by default) and whether its cap glows in the accent. */
+    body?: ColorRepresentation;
+    cap?: 'glow' | 'lit';
     /** Only these corners (signs of x and y); all four by default. */
     only?: [number, number][];
   },
@@ -518,7 +530,7 @@ export function cornerTowers(
     const x = sx * o.x;
     const y = sy * o.y;
     const theta = Math.atan2(-y, -x);
-    b.box(s, s, o.h, x, y, 0, { color: '#0b0c10', rot: theta });
+    b.box(s, s, o.h, x, y, 0, { color: o.body ?? '#0b0c10', rot: theta });
     const fx = Math.cos(theta) * (s / 2 + 0.01);
     const fy = Math.sin(theta) * (s / 2 + 0.01);
     // A small plate at eye height, not a tall light box: it frames the shot without shouting.
@@ -527,7 +539,7 @@ export function cornerTowers(
       glow: true,
       color: '#b8b8b8',
     });
-    b.box(s + 0.04, s + 0.04, 0.04, x, y, o.h, { color: o.accent, glow: true, rot: theta });
+    b.box(s + 0.04, s + 0.04, 0.04, x, y, o.h, { color: o.accent, glow: o.cap !== 'lit', rot: theta });
     b.lamp(x + fx * 3, y + fy * 3, 0.4, o.accent, 0.35, 1.6);
   }
 }
