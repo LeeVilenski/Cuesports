@@ -46,10 +46,10 @@ export const ROOMS: RoomInfo[] = [
   {
     id: 'theatre',
     label: 'Theatre',
-    blurb: 'Steep seats close round the table: the one they all want to play in',
+    blurb: 'Red velvet and gilt, three tiers close round the table: the one they all want to play in',
   },
-  { id: 'palace', label: 'Palace', blurb: 'A Victorian great hall under a glass vault' },
-  { id: 'arena', label: 'Arena', blurb: 'A full bowl, screens and the walk-on' },
+  { id: 'palace', label: 'Palace', blurb: 'A Victorian great hall in daylight, under a glass vault' },
+  { id: 'arena', label: 'Arena', blurb: 'Two tiers, light beams, floor seats and the walk-on' },
 ];
 
 export const isRoomId = (v: unknown): v is RoomId => ROOMS.some((r) => r.id === v);

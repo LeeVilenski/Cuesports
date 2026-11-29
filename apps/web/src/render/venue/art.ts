@@ -862,6 +862,169 @@ export function fire(rng: Rng) {
   };
 }
 
+/**
+ * A gilded balcony front, as in an old theatre: a dark ground with gold mouldings framing a row of
+ * panels, one per one-and-a-half heights of width (draw it at the front's proportions).
+ */
+export function gilt(ground: string, gold: string) {
+  return (g: G, w: number, h: number) => {
+    g.fillStyle = ground;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = gold;
+    g.fillRect(0, 0, w, h * 0.1);
+    g.fillRect(0, h * 0.9, w, h * 0.1);
+    g.fillStyle = shade(gold, -50);
+    g.fillRect(0, h * 0.1, w, h * 0.03);
+    g.fillRect(0, h * 0.87, w, h * 0.03);
+    const n = Math.max(1, Math.round(w / (h * 1.5)));
+    const pw = w / n;
+    for (let i = 0; i < n; i++) {
+      const x = i * pw;
+      g.strokeStyle = gold;
+      g.lineWidth = Math.max(2, h * 0.04);
+      g.strokeRect(x + pw * 0.1, h * 0.24, pw * 0.8, h * 0.52);
+      // A cartouche in the middle of each panel.
+      g.beginPath();
+      g.ellipse(x + pw / 2, h / 2, pw * 0.12, h * 0.14, 0, 0, Math.PI * 2);
+      g.fillStyle = shade(gold, -20);
+      g.fill();
+      g.fillStyle = gold;
+      g.fillRect(x - h * 0.03, h * 0.13, h * 0.06, h * 0.74);
+    }
+  };
+}
+
+/**
+ * A signwritten board: gold letters on painted wood between two fine rules, the text repeated
+ * along it. With `clear`, the middle share stays plain (it sits behind the far rail).
+ */
+export function signwritten(text: string, ground: string, ink: string, clear = 0) {
+  return (g: G, w: number, h: number) => {
+    g.fillStyle = ground;
+    g.fillRect(0, 0, w, h);
+    noise(g, w, h, Math.round((w * h) / 60), 0.05, new Rng(7), true);
+    g.fillStyle = ink;
+    g.fillRect(0, h * 0.1, w, Math.max(1, h * 0.025));
+    g.fillRect(0, h * 0.875, w, Math.max(1, h * 0.025));
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold ${Math.round(h * 0.4)}px Georgia, "Times New Roman", serif`;
+    const tw = Math.min(g.measureText(text).width, h * 10);
+    const slot = tw + h * 3;
+    const n = Math.max(1, Math.floor(w / slot));
+    const gap = (w - n * slot) / n;
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * (slot + gap);
+      if (clear && Math.abs(x / w - 0.5) < clear / 2 + (slot / w) * 0.5) continue;
+      g.fillStyle = ink;
+      fitText(g, text, x, h * 0.52, h * 10);
+      g.beginPath();
+      g.arc(x + (slot + gap) / 2, h * 0.5, h * 0.05, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+}
+
+/**
+ * A far-off crowd, as one picture: rows of seated people (a head over a body) on their seats, a
+ * few phone lights among them. For the upper tier of a big bowl, where boxes for each one would
+ * cost too much to draw and are too small to see.
+ */
+export function crowdRows(seat: string, rng: Rng, rows: number, fill = 0.85, phones = 0.04) {
+  return (g: G, w: number, h: number) => {
+    const rh = h / rows;
+    g.fillStyle = shade(seat, -18);
+    g.fillRect(0, 0, w, h);
+    const per = Math.round(w / (rh * 0.62));
+    const sw = w / per;
+    const skin = ['#d8b090', '#b88660', '#8d5a3b', '#5c3a24', '#e8c8a8'];
+    const tops = [
+      '#2a2d36',
+      '#3a3f4a',
+      '#5a2a2a',
+      '#23324a',
+      '#6a6a6a',
+      '#7a1f1f',
+      '#1f4a7a',
+      '#c8c2b4',
+      '#2a4a2a',
+      '#6a4a8a',
+    ];
+    for (let r = 0; r < rows; r++) {
+      const y = r * rh;
+      g.fillStyle = seat;
+      g.fillRect(0, y + rh * 0.55, w, rh * 0.3);
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.fillRect(0, y + rh * 0.86, w, rh * 0.14);
+      for (let i = 0; i < per; i++) {
+        if (rng.next() > fill) continue;
+        const x = i * sw + sw * (0.15 + rng.next() * 0.1);
+        g.fillStyle = tops[rng.int(tops.length)]!;
+        g.fillRect(x, y + rh * 0.38, sw * 0.62, rh * 0.42);
+        g.fillStyle = skin[rng.int(skin.length)]!;
+        g.fillRect(x + sw * 0.14, y + rh * 0.12, sw * 0.34, rh * 0.28);
+        if (rng.next() < phones) {
+          g.fillStyle = '#e8f0ff';
+          g.fillRect(x + sw * 0.4, y + rh * 0.3, sw * 0.14, rh * 0.18);
+        }
+      }
+    }
+  };
+}
+
+/**
+ * A beam of light through haze: soft at its edges, a little brighter at the lamp (the bottom of the
+ * canvas, which is the start of the quad), fading out where it lands.
+ */
+export function beam() {
+  return (g: G, w: number, h: number) => {
+    for (let y = 0; y < h; y++) {
+      const along = y / h; // 0 at the far end, 1 at the lamp
+      // Even along most of its length, a little brighter at the lamp, soft where it lands.
+      const a = (0.2 + 0.18 * along * along) * Math.min(1, along / 0.12);
+      const grad = g.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, 'rgba(255,255,255,0)');
+      grad.addColorStop(0.5, `rgba(255,255,255,${a})`);
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, y, w, 1);
+    }
+  };
+}
+
+/** A station clock: a white face with black numerals and hands, in a gilt ring. */
+export function clockFace(hour: number, minute: number) {
+  return (g: G, w: number, h: number) => {
+    const r = Math.min(w, h) / 2;
+    g.fillStyle = '#b8913e';
+    g.beginPath();
+    g.arc(w / 2, h / 2, r, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#f2ecdc';
+    g.beginPath();
+    g.arc(w / 2, h / 2, r * 0.88, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = '#1a1a1a';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = `bold ${Math.round(r * 0.2)}px Georgia, serif`;
+    const roman = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+      g.fillText(roman[i]!, w / 2 + Math.cos(a) * r * 0.7, h / 2 + Math.sin(a) * r * 0.7);
+    }
+    const hand = (a: number, len: number, wid: number) => {
+      g.save();
+      g.translate(w / 2, h / 2);
+      g.rotate(a);
+      g.fillRect(-wid / 2, -len, wid, len + wid);
+      g.restore();
+    };
+    hand(((hour % 12) + minute / 60) * (Math.PI / 6), r * 0.45, r * 0.06);
+    hand(minute * (Math.PI / 30), r * 0.65, r * 0.04);
+  };
+}
+
 /** Lightens (+) or darkens (−) a hex colour by `d` (0–255 scale). */
 export function shade(hex: string, d: number): string {
   const n = parseInt(hex.slice(1), 16);
