@@ -24,6 +24,8 @@ import {
   type CueStyle,
 } from './equipment';
 import { buildFigure, type FigureParts, type Look } from './figure';
+import { BRIDGE_V, GRIP_AXIS, type HandShape } from './hands';
+import { poseLimb } from './limb';
 import {
   add,
   alongPath,
@@ -483,6 +485,8 @@ export function stancePose(st: StanceInput, t: TableFrame): Pose {
 // Meshes
 
 const UP = new Vector3(0, 1, 0);
+const ZERO = new Vector3();
+const dot3 = (a: P3, b: P3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 const tmpA = new Vector3();
 const tmpB = new Vector3();
 const basis = new Matrix4();
@@ -547,7 +551,10 @@ export class Character {
     );
     const f = this.fig;
     this.group.add(f.torso, f.hips, f.head, f.neck);
-    for (const side of ['l', 'r'] as const) this.group.add(...Object.values(f.limbs[side]));
+    for (const side of ['l', 'r'] as const) {
+      const L = f.limbs[side];
+      this.group.add(L.shoulder, L.hand.group, L.shoe, ...L.parts);
+    }
 
     // The player's own cue (shown while standing, walking and sitting), the rest and the spider.
     this.cue.add(buildCue(this.kit, cue));
@@ -748,22 +755,74 @@ export class Character {
     F.head.quaternion.setFromRotationMatrix(basis);
     const hc = add(p.head, scale(hy, -0.035));
     F.head.position.set(hc.x, hc.y, hc.z);
+    const pelvis = p.pelvis;
     for (const [s, sh, el, hand, hip, knee, foot] of [
       ['l', p.lSh, p.lEl, p.lHand, p.lHip, p.lKnee, p.lFoot],
       ['r', p.rSh, p.rEl, p.rHand, p.rHip, p.rKnee, p.rFoot],
     ] as const) {
       const L = F.limbs[s];
       L.shoulder.position.set(sh.x, sh.y, sh.z);
-      span(L.upper, sh, el, UPPER_ARM);
-      L.elbow.position.set(el.x, el.y, el.z);
-      span(L.fore, el, hand, FOREARM);
-      // Hand continues the forearm from the wrist.
-      const wrist = norm(sub(hand, el));
-      L.hand.position.set(hand.x, hand.y, hand.z);
-      L.hand.quaternion.setFromUnitVectors(UP, new Vector3(wrist.x, wrist.y, wrist.z));
-      span(L.thigh, hip, knee, THIGH);
-      L.knee.position.set(knee.x, knee.y, knee.z);
-      span(L.shin, knee, foot, SHIN);
+      // The hand's shape and how it sits; then the arm is solved again to its wrist.
+      const fore = norm(sub(hand, el));
+      const outward = norm(v3(hand.x - pelvis.x, hand.y - pelvis.y, 0));
+      let shape: HandShape;
+      let hx: P3;
+      let hy: P3;
+      let hz: P3;
+      let anchor: P3;
+      let local: Vector3;
+      const down = this.down > 0.5;
+      if (s === 'l' && down && p.tool === 'hand') {
+        // Bridge: flat on the cloth, fingers towards the ball, the cue in the V.
+        shape = 'bridge';
+        hy = norm(v3(p.cueTip.x - p.cueButt.x, p.cueTip.y - p.cueButt.y, 0));
+        hz = v3(0, 0, 1);
+        hx = norm(cross(hy, hz));
+        anchor = add(hand, v3(0, 0, 0.022));
+        local = BRIDGE_V;
+      } else if (s === 'r' || (down && p.tool !== 'hand')) {
+        // Grip: fingers round the cue (or, left hand, round the rest).
+        shape = 'grip';
+        const along = s === 'r' ? norm(sub(p.cueButt, p.cueTip)) : norm(sub(p.restButt, p.restHead));
+        hy = fore;
+        hx = norm(sub(along, scale(hy, dot3(along, hy))));
+        if (!Number.isFinite(hx.x)) hx = norm(cross(hy, v3(0, 0, 1)));
+        hz = cross(hx, hy);
+        if (dot3(hz, outward) < 0) {
+          hx = scale(hx, -1);
+          hz = scale(hz, -1);
+        }
+        anchor = hand;
+        local = GRIP_AXIS;
+      } else {
+        shape = 'relaxed';
+        hy = fore;
+        hz = norm(sub(outward, scale(hy, dot3(outward, hy))));
+        if (!Number.isFinite(hz.x)) hz = norm(cross(hy, v3(0, 0, 1)));
+        hx = cross(hy, hz);
+        anchor = hand;
+        local = ZERO;
+      }
+      L.hand.show(shape);
+      const k = L.hand.scale;
+      const m = L.hand.mirror;
+      const wrist = sub(
+        anchor,
+        add(add(scale(hx, local.x * k * m), scale(hy, local.y * k)), scale(hz, local.z * k)),
+      );
+      // The elbow bends the way the pose had it.
+      const pole = add(el, sub(el, lerp3(sh, hand, 0.5)));
+      const ik = twoBone(sh, wrist, UPPER_ARM, FOREARM, pole);
+      poseLimb(L.arm, sh, ik.mid, ik.end);
+      basis.makeBasis(
+        new Vector3(hx.x, hx.y, hx.z),
+        new Vector3(hy.x, hy.y, hy.z),
+        new Vector3(hz.x, hz.y, hz.z),
+      );
+      L.hand.group.quaternion.setFromRotationMatrix(basis);
+      // If the wrist was out of reach the arm stops short of it; the hand stays where it should be.
+      L.hand.group.position.set(wrist.x, wrist.y, wrist.z);
+      poseLimb(L.leg, hip, knee, foot);
       L.shoe.position.set(foot.x, foot.y, foot.z - 0.005);
       L.shoe.rotation.set(0, 0, Math.atan2(p.toes.y, p.toes.x) - Math.PI / 2);
     }

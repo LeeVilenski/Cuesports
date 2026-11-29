@@ -1,6 +1,7 @@
 import { Vector3, type ColorRepresentation, type MeshBasicMaterial } from 'three';
 import type { RoomBuilder, Side } from './builder';
 import { mix } from './brand';
+import { personDetail, seatedShape, standingShape, type PersonPart, type PersonShape } from './people';
 
 /** Pieces several rooms share: the shell, people, seating, table lamps, other tables, frames. */
 
@@ -64,24 +65,45 @@ export function shell(b: RoomBuilder, o: ShellOpts): void {
   if (o.ceiling) b.flat(2 * b.X, 2 * b.Y, 0, 0, b.H, asOpts(o.ceiling), true);
 }
 
+/** Places a person's shapes at (x, y, z) facing `rot`, in the given colours. */
+function person(
+  b: RoomBuilder,
+  shapes: PersonShape[],
+  x: number,
+  y: number,
+  z: number,
+  rot: number,
+  colours: Record<PersonPart, string>,
+  lean: number,
+  bald: boolean,
+): void {
+  for (const s of shapes) {
+    if (bald && s.part === 'hair') continue;
+    const g = s.geo.clone();
+    // Lean the upper body a little to one side, so a crowd isn't a row of soldiers.
+    if (s.upper && lean) g.rotateX(lean);
+    g.rotateZ(rot);
+    g.translate(x, y, z);
+    b.add(g, { color: colours[s.part] });
+  }
+}
+
+const lookOf = (b: RoomBuilder, formal: boolean, legs: string[]): Record<PersonPart, string> => ({
+  top: tone(b, pick(b, formal ? FORMAL : CLOTHES)),
+  legs: tone(b, pick(b, legs)),
+  skin: tone(b, pick(b, SKIN), 0.55),
+  hair: tone(b, pick(b, HAIR), 0.5),
+});
+
 /** A seated spectator at (x, y) on a seat at height z, facing `rot`. */
 export function seated(b: RoomBuilder, x: number, y: number, z: number, rot: number, formal = false): void {
   const fx = Math.cos(rot);
   const fy = Math.sin(rot);
-  const top = tone(b, pick(b, formal ? FORMAL : CLOTHES));
-  const lean = b.rng.range(-0.03, 0.03);
-  b.box(0.26, 0.42, 0.55, x - fx * 0.08 + lean, y - fy * 0.08, z, { color: top, rot });
-  b.box(0.36, 0.38, 0.13, x + fx * 0.14, y + fy * 0.14, z, {
-    color: tone(b, pick(b, CLOTHES.slice(0, 6))),
-    rot,
-  });
-  const hx = x - fx * 0.06 + lean;
-  const hy = y - fy * 0.06;
-  b.box(0.2, 0.17, 0.22, hx, hy, z + 0.58, { color: tone(b, pick(b, SKIN), 0.55), rot });
-  b.box(0.21, 0.18, 0.07, hx - fx * 0.01, hy - fy * 0.01, z + 0.75, {
-    color: tone(b, pick(b, HAIR), 0.5),
-    rot,
-  });
+  const look = lookOf(b, formal, CLOTHES.slice(0, 6));
+  const lean = b.rng.range(-0.06, 0.06);
+  const bald = b.rng.next() < 0.08;
+  // The seat's centre is a little behind (x, y): the knees come forward of it.
+  person(b, seatedShape(personDetail(b.detail)), x - fx * 0.06, y - fy * 0.06, z, rot, look, lean, bald);
   // Now and then a phone held up, lit: a speck of light in a dark crowd.
   if (b.crowd.phones && b.rng.next() < b.crowd.phones)
     b.box(0.05, 0.012, 0.09, x + fx * 0.16, y + fy * 0.16, z + 0.5, { color: '#d8e6ff', glow: true, rot });
@@ -89,13 +111,18 @@ export function seated(b: RoomBuilder, x: number, y: number, z: number, rot: num
 
 /** A standing figure at (x, y), facing `rot`. */
 export function standing(b: RoomBuilder, x: number, y: number, rot: number, formal = false): void {
-  b.box(0.22, 0.36, 0.84, x, y, 0, {
-    color: tone(b, pick(b, ['#1d1f24', '#2b2e36', '#23324a', '#3a3a3a'])),
+  const look = lookOf(b, formal, ['#1d1f24', '#2b2e36', '#23324a', '#3a3a3a']);
+  person(
+    b,
+    standingShape(personDetail(b.detail)),
+    x,
+    y,
+    0,
     rot,
-  });
-  b.box(0.26, 0.44, 0.6, x, y, 0.84, { color: tone(b, pick(b, formal ? FORMAL : CLOTHES)), rot });
-  b.box(0.2, 0.17, 0.23, x, y, 1.46, { color: tone(b, pick(b, SKIN), 0.55), rot });
-  b.box(0.21, 0.18, 0.07, x, y, 1.66, { color: tone(b, pick(b, HAIR), 0.5), rot });
+    look,
+    b.rng.range(-0.04, 0.04),
+    b.rng.next() < 0.08,
+  );
 }
 
 export interface StandOpts {
