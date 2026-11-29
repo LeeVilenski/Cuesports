@@ -1,4 +1,5 @@
 import { Hand } from './hands';
+import { buildHead } from './head';
 import { limbChain, limbTube, type LimbChain } from './limb';
 import {
   BoxGeometry,
@@ -248,7 +249,6 @@ export function buildFigure(
   const shirt = mat(look.shirt, 0.8);
   const trousers = mat(look.trousers, 0.85);
   const shoes = mat(look.shoes, 0.35);
-  const hair = mat(look.hair, 0.85);
   const formal = !!look.waistcoat;
   const g = look.build.girth;
   const mesh = (geom: BufferGeometry, m: Material) => new Mesh(geo(geom), m);
@@ -313,36 +313,10 @@ export function buildFigure(
 
   const neck = mesh(new CylinderGeometry(0.056, 0.064, lengths.neck, 12), skin);
 
-  // Head: skull, jaw, ears, nose, eyes, brows, mouth and hair. Local +z is the face, +y up.
-  const head = new Group();
-  const skull = mesh(new SphereGeometry(0.093, 24, 18), skin);
-  skull.scale.set(0.88, 1.08, 1);
-  const jaw = mesh(new SphereGeometry(0.068, 18, 12), skin);
-  jaw.scale.set(0.95, 0.85, 1);
-  jaw.position.set(0, -0.045, 0.022);
-  head.add(skull, jaw);
-  for (const s of [-1, 1]) {
-    const ear = mesh(new SphereGeometry(0.022, 10, 8), skin);
-    ear.scale.set(0.45, 1.1, 0.75);
-    ear.position.set(s * 0.083, -0.005, -0.005);
-    const white = mesh(new SphereGeometry(0.0125, 10, 8), mat('#f4f1ea', 0.3));
-    white.position.set(s * 0.031, 0.008, 0.077);
-    const iris = mesh(new SphereGeometry(0.0072, 8, 6), mat(look.eyes, 0.25));
-    iris.position.set(s * 0.031, 0.008, 0.088);
-    const brow = mesh(new BoxGeometry(0.032, 0.0065, 0.01), hair);
-    brow.position.set(s * 0.032, 0.03, 0.084);
-    brow.rotation.z = s * -0.12;
-    head.add(ear, white, iris, brow);
-  }
-  const nose = mesh(new ConeGeometry(0.013, 0.038, 8), skin);
-  nose.rotation.x = Math.PI / 2 + 0.5;
-  nose.position.set(0, -0.012, 0.094);
-  const mouth = mesh(new BoxGeometry(0.028, 0.004, 0.005), mat('#a8605a', 0.6));
-  mouth.position.set(0, -0.05, 0.083);
-  head.add(nose, mouth);
-  addHair(head, look, hair, mesh);
+  // Head: one sculpted surface with the face, hair and any beard grown from it. Local +z is
+  // the face, +y up.
+  const head = buildHead(look, { geo, mat: (m) => track.mat(m) as typeof m });
   head.scale.setScalar(1.12);
-  addFacialHair(head, look, hair, mesh);
 
   const sleeveMat = shirt;
   const limbs = {} as FigureParts['limbs'];
@@ -447,102 +421,4 @@ export function buildFigure(
     limbs[side] = { shoulder, arm, leg, hand, shoe, parts };
   }
   return { torso, hips, head, neck, limbs };
-}
-
-function addHair(
-  head: Group,
-  look: Look,
-  hair: Material,
-  mesh: (g: BufferGeometry, m: Material) => Mesh,
-): void {
-  const cap = (thetaLength: number, scale: [number, number, number], tilt = -0.35) => {
-    const m = mesh(new SphereGeometry(0.098, 22, 12, 0, Math.PI * 2, 0, thetaLength), hair);
-    m.scale.set(...scale);
-    // Pull the hairline up at the front and down at the back.
-    m.rotation.x = tilt;
-    return m;
-  };
-  switch (look.hairStyle) {
-    case 'bald': {
-      // Close-shaved patches round the back and above the ears.
-      for (const [x, z, sx] of [
-        [-0.07, -0.035, 0.5],
-        [0.07, -0.035, 0.5],
-        [0, -0.075, 1.2],
-      ] as const) {
-        const patch = mesh(new SphereGeometry(0.04, 10, 8), hair);
-        patch.scale.set(sx, 0.7, 0.45);
-        patch.position.set(x, 0.0, z);
-        head.add(patch);
-      }
-      return;
-    }
-    case 'crop':
-      head.add(cap(Math.PI * 0.5, [0.9, 1.1, 1.02], -0.3));
-      return;
-    case 'short':
-      head.add(cap(Math.PI * 0.52, [0.93, 1.12, 1.05]));
-      return;
-    case 'swept': {
-      head.add(cap(Math.PI * 0.5, [0.93, 1.12, 1.05], -0.25));
-      const quiff = mesh(new SphereGeometry(0.05, 12, 8), hair);
-      quiff.scale.set(1.4, 0.55, 0.9);
-      quiff.position.set(0.01, 0.085, 0.045);
-      quiff.rotation.z = -0.25;
-      head.add(quiff);
-      return;
-    }
-    case 'long': {
-      head.add(cap(Math.PI * 0.56, [0.95, 1.13, 1.06], -0.2));
-      // Hair down the back to the shoulders.
-      const back = mesh(
-        new CylinderGeometry(0.075, 0.07, 0.15, 14, 1, true, Math.PI * 0.6, Math.PI * 0.8),
-        hair,
-      );
-      back.position.set(0, -0.05, -0.01);
-      back.rotation.y = Math.PI;
-      head.add(back);
-      return;
-    }
-    case 'curly': {
-      head.add(cap(Math.PI * 0.5, [0.95, 1.1, 1.04], -0.3));
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        const ring = i % 2 ? 0.55 : 0.85;
-        const c = mesh(new SphereGeometry(0.028, 8, 6), hair);
-        c.position.set(
-          Math.cos(a) * 0.075 * ring,
-          0.07 + (1 - ring) * 0.06,
-          Math.sin(a) * 0.08 * ring - 0.01,
-        );
-        head.add(c);
-      }
-    }
-  }
-}
-
-function addFacialHair(
-  head: Group,
-  look: Look,
-  hair: Material,
-  mesh: (g: BufferGeometry, m: Material) => Mesh,
-): void {
-  if (look.facial === 'none') return;
-  if (look.facial === 'moustache' || look.facial === 'beard') {
-    const m = mesh(new BoxGeometry(0.045, 0.011, 0.012), hair);
-    m.position.set(0, -0.037, 0.09);
-    head.add(m);
-  }
-  if (look.facial === 'beard' || look.facial === 'stubble') {
-    const stubble = look.facial === 'stubble';
-    const mat = stubble
-      ? new MeshStandardMaterial({ color: look.hair, roughness: 1, transparent: true, opacity: 0.35 })
-      : hair;
-    const b = mesh(new SphereGeometry(0.071, 18, 10, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), mat);
-    b.scale.set(0.97, 0.9, 1.03);
-    b.position.set(0, -0.045, 0.022);
-    // Keep the mouth clear: rotate the open top towards the face a little.
-    b.rotation.x = 0.35;
-    head.add(b);
-  }
 }
