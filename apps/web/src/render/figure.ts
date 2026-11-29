@@ -1,3 +1,5 @@
+import { Hand } from './hands';
+import { limbChain, limbTube, type LimbChain } from './limb';
 import {
   BoxGeometry,
   ConeGeometry,
@@ -202,11 +204,19 @@ export interface FigureParts {
   hips: Object3D;
   head: Object3D;
   neck: Object3D;
-  /** Per side ('l' / 'r'): shoulder cap, upper arm, elbow, forearm, hand, thigh, knee, shin, shoe. */
-  limbs: Record<
-    'l' | 'r',
-    Record<'shoulder' | 'upper' | 'elbow' | 'fore' | 'hand' | 'thigh' | 'knee' | 'shin' | 'shoe', Object3D>
-  >;
+  /** Per side ('l' / 'r'). */
+  limbs: Record<'l' | 'r', FigureLimbs>;
+}
+
+export interface FigureLimbs {
+  shoulder: Object3D;
+  /** Shoulder → elbow → wrist, and hip → knee → ankle: smooth skinned limbs. */
+  arm: LimbChain;
+  leg: LimbChain;
+  hand: Hand;
+  shoe: Object3D;
+  /** Everything to add to the scene: the skinned meshes and their bones. */
+  parts: Object3D[];
 }
 
 /** Torso length (pelvis to neck) the profile is built for. */
@@ -225,8 +235,6 @@ function lathe(profile: [number, number][], length: number, segments = 14): Lath
   g.computeVertexNormals();
   return g;
 }
-
-const scaleR = (p: [number, number][], k: number): [number, number][] => p.map(([r, t]) => [r * k, t]);
 
 export function buildFigure(
   look: Look,
@@ -338,7 +346,12 @@ export function buildFigure(
 
   const sleeveMat = shirt;
   const limbs = {} as FigureParts['limbs'];
+  /** A profile of (radius, t) over [0, 1] laid along heights y0 … y1. */
+  const along = (p: [number, number][], y0: number, y1: number, k = 1): [number, number][] =>
+    p.map(([r, t]) => [r * k, y0 + t * (y1 - y0)]);
   for (const side of ['l', 'r'] as const) {
+    const ua = lengths.upperArm;
+    const fa = lengths.forearm;
     const upperProfile: [number, number][] = [
       [0.046, 0],
       [0.047, 0.2],
@@ -347,77 +360,80 @@ export function buildFigure(
       [0.034, 1],
     ];
     const foreProfile: [number, number][] = [
-      [0.034, 0],
-      [0.038, 0.18],
+      [0.036, 0.08],
+      [0.038, 0.2],
       [0.033, 0.55],
       [0.025, 0.95],
       [0.024, 1],
     ];
-    const upper = new Group();
-    if (formal) upper.add(mesh(lathe(scaleR(upperProfile, g * 1.12), lengths.upperArm), sleeveMat));
-    else {
-      upper.add(mesh(lathe(scaleR(upperProfile, g), lengths.upperArm), skin));
-      // Short sleeve over the top half.
-      upper.add(
-        mesh(
-          lathe(
-            [
-              [0.054 * g, 0],
-              [0.056 * g, 0.3],
-              [0.052 * g, 0.5],
-            ],
-            lengths.upperArm,
-          ),
-          sleeveMat,
-        ),
-      );
-    }
-    const fore = new Group();
-    fore.add(
-      mesh(lathe(scaleR(foreProfile, g * (formal ? 1.12 : 1)), lengths.forearm), formal ? sleeveMat : skin),
-    );
+    const arm = limbChain(ua, fa);
+    const parts: Object3D[] = [...arm.bones];
+    const k = g * (formal ? 1.12 : 1);
+    // The arm in one piece from the shoulder to the wrist, bending smoothly at the elbow.
+    const armProfile = [...along(upperProfile, 0, ua, k), ...along(foreProfile, ua, ua + fa, k)];
+    const armMesh = limbTube(arm, formal ? sleeveMat : skin, { profile: armProfile, blend: 0.045 });
+    geo(armMesh.geometry);
+    parts.push(armMesh);
     if (formal) {
-      // White cuff and a bit of wrist.
-      const cuff = mesh(new CylinderGeometry(0.03 * g, 0.03 * g, 0.03, 12), sleeveMat);
-      cuff.position.y = lengths.forearm / 2 - 0.03;
-      fore.add(cuff);
+      // White cuff at the wrist.
+      const cuff = limbTube(arm, sleeveMat, {
+        profile: along(
+          [
+            [0.03, 0],
+            [0.031, 0.5],
+            [0.03, 1],
+          ],
+          ua + fa - 0.05,
+          ua + fa - 0.015,
+          g,
+        ),
+        closed: false,
+      });
+      geo(cuff.geometry);
+      parts.push(cuff);
+    } else {
+      // Short sleeve over the top half of the upper arm.
+      const sleeve = limbTube(arm, sleeveMat, {
+        profile: along(
+          [
+            [0.054, 0],
+            [0.056, 0.3],
+            [0.052, 0.5],
+          ],
+          0,
+          ua,
+          g,
+        ),
+      });
+      geo(sleeve.geometry);
+      parts.push(sleeve);
     }
-    const shoulder = mesh(
-      new SphereGeometry(0.052 * g * (formal ? 1.1 : 1), 14, 10),
-      formal ? mat(look.waistcoat!, 0.5) : shirt,
-    );
-    if (formal) shoulder.material = sleeveMat;
-    const elbow = mesh(new SphereGeometry(0.035 * g * (formal ? 1.12 : 1), 10, 8), formal ? sleeveMat : skin);
+    const shoulder = mesh(new SphereGeometry(0.052 * k, 14, 10), formal ? sleeveMat : shirt);
 
-    // Hand: palm, four fingers as one curled block, thumb. Built along +y from the wrist.
-    const hand = new Group();
-    const palm = mesh(new BoxGeometry(0.075, 0.08, 0.028), skin);
-    palm.position.y = 0.04;
-    const fingers = mesh(new CylinderGeometry(0.014, 0.012, 0.075, 8), skin);
-    fingers.rotation.z = Math.PI / 2;
-    fingers.scale.set(1, 1, 1);
-    fingers.position.set(0, 0.088, 0.01);
-    const thumb = mesh(new CylinderGeometry(0.011, 0.009, 0.05, 8), skin);
-    thumb.position.set(side === 'l' ? 0.042 : -0.042, 0.04, 0.01);
-    thumb.rotation.z = side === 'l' ? -0.6 : 0.6;
-    hand.add(palm, fingers, thumb);
-    hand.scale.setScalar(0.95 + (g - 1) * 0.5);
+    const hand = new Hand(side, skin, 0.95 + (g - 1) * 0.5, (x) => geo(x));
 
     const thighProfile: [number, number][] = [
       [0.085, 0],
       [0.083, 0.3],
       [0.072, 0.75],
-      [0.06, 1],
+      [0.062, 1],
     ];
     const shinProfile: [number, number][] = [
-      [0.058, 0],
-      [0.056, 0.4],
-      [0.05, 0.8],
+      [0.06, 0.06],
+      [0.058, 0.3],
+      [0.056, 0.5],
+      [0.05, 0.85],
       [0.048, 1],
     ];
-    const thigh = mesh(lathe(scaleR(thighProfile, g), lengths.thigh), trousers);
-    const shin = mesh(lathe(scaleR(shinProfile, g), lengths.shin), trousers);
-    const knee = mesh(new SphereGeometry(0.06 * g, 12, 8), trousers);
+    const th = lengths.thigh;
+    const sh = lengths.shin;
+    const leg = limbChain(th, sh);
+    const legMesh = limbTube(leg, trousers, {
+      profile: [...along(thighProfile, 0, th, g), ...along(shinProfile, th, th + sh, g)],
+      blend: 0.06,
+    });
+    geo(legMesh.geometry);
+    parts.push(...leg.bones, legMesh);
 
     // Shoe: in physics axes (length along +y, height up +z), the ankle at the origin.
     const shoe = new Group();
@@ -428,7 +444,7 @@ export function buildFigure(
     sole.position.set(0, 0.06, -0.045);
     shoe.add(upperShoe, sole);
 
-    limbs[side] = { shoulder, upper, elbow, fore, hand, thigh, knee, shin, shoe };
+    limbs[side] = { shoulder, arm, leg, hand, shoe, parts };
   }
   return { torso, hips, head, neck, limbs };
 }
