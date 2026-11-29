@@ -15,12 +15,30 @@ export interface TierParams {
   ballSegments: [number, number];
   /** Strength of the environment reflections on balls and wood. */
   reflections: number;
+  /** Shadow map size for the canopy lights (0: no cast shadows, only the contact shadows under balls). */
+  shadows: number;
+  /** Sheen on the cloth, clearcoat on the wood. */
+  fine: boolean;
 }
 
 export const TIERS: Record<Tier, TierParams> = {
-  low: { maxRatio: 1, antialias: false, ballSegments: [24, 16], reflections: 0.12 },
-  medium: { maxRatio: 1.5, antialias: true, ballSegments: [32, 24], reflections: 0.18 },
-  high: { maxRatio: 2, antialias: true, ballSegments: [48, 32], reflections: 0.22 },
+  low: { maxRatio: 1, antialias: false, ballSegments: [24, 16], reflections: 0.12, shadows: 0, fine: false },
+  medium: {
+    maxRatio: 1.5,
+    antialias: true,
+    ballSegments: [32, 24],
+    reflections: 0.18,
+    shadows: 1024,
+    fine: true,
+  },
+  high: {
+    maxRatio: 2,
+    antialias: true,
+    ballSegments: [48, 32],
+    reflections: 0.22,
+    shadows: 2048,
+    fine: true,
+  },
 };
 
 export interface DeviceHints {

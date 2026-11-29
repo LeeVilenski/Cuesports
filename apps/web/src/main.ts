@@ -17,6 +17,7 @@ import {
   Fog,
   HemisphereLight,
   Mesh,
+  PCFShadowMap,
   MeshBasicMaterial,
   PMREMGenerator,
   Plane,
@@ -178,6 +179,9 @@ document.documentElement.dataset.tier = tier;
 const renderer = new WebGLRenderer({ antialias: tierParams.antialias, powerPreference: 'high-performance' });
 renderer.toneMapping = ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
+// The canopy lights cast real shadows (balls, cue and player on the cloth) from medium up.
+renderer.shadowMap.enabled = tierParams.shadows > 0;
+renderer.shadowMap.type = PCFShadowMap;
 app.append(renderer.domElement);
 const canvas = renderer.domElement;
 canvas.setAttribute('aria-label', 'Table');
@@ -298,6 +302,16 @@ function placeCanopy(length: number): void {
   for (let i = 0; i < n; i++) {
     const x = -length / 3 + ((2 * length) / 3) * (i / (n - 1));
     const l = new SpotLight(mood.light, mood.power, 4, 1.05, 0.9, 1.6);
+    if (tierParams.shadows > 0) {
+      l.castShadow = true;
+      l.shadow.mapSize.set(tierParams.shadows, tierParams.shadows);
+      l.shadow.camera.near = 0.4;
+      l.shadow.camera.far = 2;
+      l.shadow.bias = -0.0003;
+      l.shadow.normalBias = 0.0015;
+      // Soft-edged, as under a canopy's diffuser.
+      l.shadow.radius = 4;
+    }
     l.position.set(x, 0, 1.0);
     l.target.position.set(x, 0, 0);
     world.add(l, l.target);
@@ -509,7 +523,7 @@ function setTable(def: GameDef): void {
     world.remove(tableView.group);
     tableView.dispose();
   }
-  tableView = buildTableView(def.table, scene.environment, clothFor(def.table));
+  tableView = buildTableView(def.table, scene.environment, clothFor(def.table), tierParams.fine);
   world.add(tableView.group);
   ballsView.setPockets(
     tableView.pocketRest,
@@ -2864,6 +2878,7 @@ function frame(now: number): void {
     dirty = true;
   if (dirty) {
     const t0 = performance.now();
+    if (renderer.shadowMap.enabled) markShadowCasters();
     renderer.render(scene, rig.camera);
     adaptQuality(performance.now() - t0 + (now - lastT));
     dirty = false;
@@ -2901,6 +2916,23 @@ function updatePlayers(dt: number, cue: BallState | undefined): void {
   const a = players[activePlayer()];
   if (phase !== 'playing') cueView.group.visible = !(a && a.group.visible && !a.isDown);
   players.forEach((p, i) => (p.ownCue = !(i === activePlayer() && p.isDown && cueView.group.visible)));
+}
+
+/**
+ * What casts a shadow under the canopy: the balls, the cue and the players (solid meshes only: not
+ * the balls' contact shadows, labels or guides). Their meshes are rebuilt now and then, so this is
+ * checked before each frame; it is a short walk.
+ */
+function markShadowCasters(): void {
+  const mark = (root: import('three').Object3D) =>
+    root.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh && !m.castShadow && !(m.material as import('three').Material).transparent)
+        m.castShadow = true;
+    });
+  mark(ballsView.group);
+  mark(cueView.group);
+  for (const p of players) mark(p.group);
 }
 
 function adaptQuality(ms: number): void {

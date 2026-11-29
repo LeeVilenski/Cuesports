@@ -153,6 +153,36 @@ export function clothTexture(table: TableSpec, ex: number, ey: number, colour = 
   }
   g.putImageData(img, 0, 0);
 
+  // The cloth darkens a little towards the cushions, where less of the canopy's light reaches.
+  const hl = table.playfield.length / 2;
+  const hw = table.playfield.width / 2;
+  const band = 0.07 * S;
+  const edge = (x0: number, y0: number, x1: number, y1: number) => {
+    const grad = g.createLinearGradient(x0, y0, x1, y1);
+    grad.addColorStop(0, 'rgba(0,0,0,0.22)');
+    grad.addColorStop(0.35, 'rgba(0,0,0,0.08)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+  };
+  g.save();
+  g.beginPath();
+  g.rect(X(-hl), Y(hw), X(hl) - X(-hl), Y(-hw) - Y(hw));
+  g.clip();
+  edge(X(-hl), 0, X(-hl) + band, 0);
+  edge(X(hl), 0, X(hl) - band, 0);
+  edge(0, Y(hw), 0, Y(hw) + band);
+  edge(0, Y(-hw), 0, Y(-hw) - band);
+  g.restore();
+  // Outside the nose lines (under the cushions and in the pocket mouths) it is in shade.
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, w, h);
+  g.rect(X(-hl), Y(hw), X(hl) - X(-hl), Y(-hw) - Y(hw));
+  g.fillStyle = 'rgba(0,0,0,0.22)';
+  g.fill('evenodd');
+  g.restore();
+
   g.strokeStyle = 'rgba(255,255,255,0.55)';
   g.fillStyle = 'rgba(255,255,255,0.75)';
   g.lineWidth = Math.max(1.5, 0.003 * S);

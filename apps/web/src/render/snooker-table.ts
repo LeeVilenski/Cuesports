@@ -76,7 +76,8 @@ function friezePlan(hx: number, hy: number, n: number, mw: number, md: number): 
   });
 }
 
-function roundedRect(hx: number, hy: number, r: number): Shape {
+/** A rectangle with rounded corners, centred on the origin. */
+export function roundedRect(hx: number, hy: number, r: number): Shape {
   const s = new Shape();
   s.moveTo(-hx + r, -hy);
   s.lineTo(hx - r, -hy);
@@ -93,7 +94,7 @@ function roundedRect(hx: number, hy: number, r: number): Shape {
 const toShape = (pts: readonly Vec2[]): Shape => new Shape(pts.map((p) => new Vector2(p.x, p.y)));
 
 /** A solid from a plan, between two heights, with its top and bottom edges rounded by `round`. */
-function slab(shape: Shape, z0: number, z1: number, round: number, mat: MeshStandardMaterial): Mesh {
+export function slab(shape: Shape, z0: number, z1: number, round: number, mat: MeshStandardMaterial): Mesh {
   const r = Math.min(round, (z1 - z0) / 2 - 1e-4);
   const geo = new ExtrudeGeometry(shape, {
     depth: z1 - z0 - 2 * Math.max(0, r),
