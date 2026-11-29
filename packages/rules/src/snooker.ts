@@ -23,6 +23,8 @@ import type { BallInHand, Foul, Judgement, Ruleset, ShotDeclaration, Turn } from
  * - The frame ends when the black is potted (or a foul is made) as the last ball. If the scores are
  *   then level, the black is re-spotted, the cue ball is in hand in the D, the player to go first is
  *   drawn by lot, and the next score or foul ends the frame.
+ * - Once only the black is left, a lead of more than 7 can't be caught (snookers don't help: a foul
+ *   on the last black ends the frame), so the frame is over there and then.
  *
  * Not yet: angled cue ball in the jaws (counts as snookered), the "push stroke", "jump shot" and
  * "foul and a miss" refinements when a player needs snookers.
@@ -102,6 +104,13 @@ export function pointsRemaining(state: SnookerState, balls: readonly BallState[]
   const colours = COLOURS.filter((c) => balls.some((b) => b.id === c && b.state !== 'pocketed'));
   const colourSum = colours.reduce((a, c) => a + VALUE[c]!, 0);
   return reds * 8 + colourSum + (state.on === 'colour' ? 7 : 0);
+}
+
+/** Only the black is left and one player leads by more than it is worth: nothing can change the result. */
+function blackDecided(state: SnookerState, scores: readonly number[], balls: readonly BallState[]): boolean {
+  if (state.respottedBlack) return false;
+  const left = onTable(balls);
+  return left.length === 1 && left[0]!.id === 'black' && Math.abs(scores[0]! - scores[1]!) > VALUE.black!;
 }
 
 /**
@@ -360,6 +369,15 @@ export function makeSnooker(table: TableSpec = SNOOKER_12FT): Ruleset<SnookerSta
         if (state.respottedBlack || (onlyBlackLeft && state.on === 'black')) {
           return frameEnd(table, { ...state, scores, misses }, balls, lot, foulMsg);
         }
+        if (blackDecided(state, scores, balls)) {
+          return frameEnd(
+            table,
+            { ...state, scores, misses },
+            balls,
+            lot,
+            `${foulMsg} Only the black is left and it can't make up the difference.`,
+          );
+        }
 
         // The next player may be snookered: free ball.
         const nextOn = onForNewVisit(balls);
@@ -451,6 +469,15 @@ export function makeSnooker(table: TableSpec = SNOOKER_12FT): Ruleset<SnookerSta
       const ballsLeft = onTable(balls).length;
       if (ballsLeft === 0 || state.respottedBlack) {
         return frameEnd(table, { ...state, scores, break: brk, misses }, balls, lot, base);
+      }
+      if (blackDecided(state, scores, balls)) {
+        return frameEnd(
+          table,
+          { ...state, scores, break: brk, misses },
+          balls,
+          lot,
+          `${base} Only the black is left and it can't make up the difference.`,
+        );
       }
       const next: SnookerState = {
         ...state,

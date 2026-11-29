@@ -289,7 +289,11 @@ export function simulate(
           x: nx * vn + (b.vel.x - nx * vn) * POCKET_BACK_GRIP,
           y: ny * vn + (b.vel.y - ny * vn) * POCKET_BACK_GRIP,
         };
-        b.spin = { x: b.spin.x * POCKET_BACK_GRIP, y: b.spin.y * POCKET_BACK_GRIP, z: b.spin.z * POCKET_BACK_GRIP };
+        b.spin = {
+          x: b.spin.x * POCKET_BACK_GRIP,
+          y: b.spin.y * POCKET_BACK_GRIP,
+          z: b.spin.z * POCKET_BACK_GRIP,
+        };
         b.state = classify({ ...b, state: 'stationary' });
       }
       if (speed > 0) {
