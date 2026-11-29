@@ -486,6 +486,8 @@ export function stancePose(st: StanceInput, t: TableFrame): Pose {
 
 const UP = new Vector3(0, 1, 0);
 const ZERO = new Vector3();
+/** How long a blink takes, seconds. */
+const BLINK = 0.16;
 const dot3 = (a: P3, b: P3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 const tmpA = new Vector3();
 const tmpB = new Vector3();
@@ -536,6 +538,11 @@ export class Character {
   pose: Pose | null = null;
   private placed = false;
   private lastStance: StanceInput | null = null;
+  /** The face: where the eyes look, how set it is, and the next blink. */
+  private gaze = { yaw: 0, pitch: 0 };
+  private focus = 0;
+  private blinkIn = 2 + Math.random() * 3;
+  private blinkT = -1;
 
   constructor(look: Look, cue: CueStyle = DEFAULT_CUE_STYLE) {
     const mat = (color: string, rough = 0.75) => {
@@ -611,7 +618,11 @@ export class Character {
   }
 
   /** Advances the player towards what is wanted and poses the meshes. Returns true while animating. */
-  update(dt: number, want: Want): boolean {
+  /**
+   * `drawing`: this frame is being drawn anyway (balls rolling, the camera or aim moving). Blinks
+   * start only then, so a player waiting at the table never makes the renderer draw on its own.
+   */
+  update(dt: number, want: Want, drawing = false): boolean {
     const t = this.table;
     if (!t) return false;
     const target: P2 =
@@ -703,12 +714,60 @@ export class Character {
     if (want.kind === 'shoot') this.lastStance = want.stance;
     this.pose = pose;
     this.apply(pose);
+    const faceMoving = this.express(dt, want, drawing);
     return (
+      faceMoving ||
       walking === 1 ||
       before.down !== this.down ||
       before.seated !== this.seated ||
       Math.hypot(before.pos.x - this.pos.x, before.pos.y - this.pos.y) > 1e-5 ||
       before.walking !== (this.path !== null)
+    );
+  }
+
+  /**
+   * The face: the eyes on what the player is looking at (the cue ball when down on a shot, the
+   * table otherwise), concentration while down, and a blink every few seconds while the scene is
+   * being drawn. Returns true while anything in the face is moving.
+   */
+  private express(dt: number, want: Want, drawing: boolean): boolean {
+    const F = this.fig;
+    const t = this.table!;
+    const look: P3 =
+      want.kind === 'shoot'
+        ? v3(want.stance.ball.x, want.stance.ball.y, want.stance.R)
+        : v3(Math.max(-t.hl, Math.min(t.hl, this.pos.x)) * 0.5, 0, 0);
+    // The target in the head's frame (+z the face, +y up).
+    tmpA.set(look.x, look.y, look.z).sub(F.head.position);
+    tmpA.applyQuaternion(F.head.quaternion.clone().invert());
+    const yaw = Math.atan2(tmpA.x, tmpA.z);
+    const pitch = Math.atan2(tmpA.y, Math.hypot(tmpA.x, tmpA.z));
+    const k = dt > 0 ? 1 - Math.exp(-dt * 14) : 1;
+    const before = { ...this.gaze, focus: this.focus };
+    this.gaze.yaw += (yaw - this.gaze.yaw) * k;
+    this.gaze.pitch += (pitch - this.gaze.pitch) * k;
+    const kf = dt > 0 ? 1 - Math.exp(-dt * 4) : 1;
+    this.focus += ((this.down >= 1 ? 1 : 0) - this.focus) * kf;
+    // Blinks: quick (0.16 s), every 2–6 s.
+    let closed = 0;
+    if (this.blinkT >= 0) {
+      this.blinkT += dt;
+      closed = Math.sin(Math.min(1, this.blinkT / BLINK) * Math.PI);
+      if (this.blinkT >= BLINK) {
+        this.blinkT = -1;
+        this.blinkIn = 2 + Math.random() * 4;
+      }
+    } else if (dt > 0) {
+      this.blinkIn -= dt;
+      // Due: blink on the next frame that is drawn anyway (and finish it, a few frames).
+      if (this.blinkIn <= 0 && drawing) this.blinkT = 0;
+    }
+    F.face.express({ yaw: this.gaze.yaw, pitch: this.gaze.pitch, focus: this.focus, closed });
+    return (
+      this.blinkT >= 0 ||
+      Math.abs(before.yaw - this.gaze.yaw) > 1e-3 ||
+      Math.abs(before.pitch - this.gaze.pitch) > 1e-3 ||
+      Math.abs(before.focus - this.focus) > 1e-3
     );
   }
 
