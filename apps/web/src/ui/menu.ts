@@ -113,6 +113,7 @@ import {
 
 import type { TierChoice } from '../render/quality';
 import { isRoomId, ROOMS, type RoomId } from '../game/rooms';
+import { freePlayRooms } from '../game/room-unlocks';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 
 export type ClothSpeedId = 'fast' | 'medium' | 'slow';
@@ -125,7 +126,7 @@ export type Settings = Record<OptionName, boolean> & {
   stroke: StrokeId;
   textSize: TextSize;
   graphics: TierChoice;
-  /** The room for practice, challenges and friendly matches (career matches use the venue's). */
+  /** The room for practice and challenges (free play has its own, career matches the venue's). */
   room: RoomId;
   /** Older saves: false meant the camera stayed put during shots. */
   overview?: boolean;
@@ -753,6 +754,8 @@ export class Menu {
         straightField,
         billiardsField,
         rules,
+        this.field('Room', this.freePlayRoomPicker()),
+        this.freePlayNote(),
       ),
       h('button', { className: 'tile blue cta', onclick: start }, icon('play'), h('strong', {}, 'Start')),
     );
@@ -880,6 +883,8 @@ export class Menu {
         this.graphicsNote,
         h('h3', {}, 'Table'),
         this.field('Cloth', cloth.el),
+        this.field('Room', this.roomPicker()),
+        h('p', { className: 'fine-print' }, 'Any room, for practice and challenges.'),
       ),
     );
   }
@@ -2233,12 +2238,6 @@ export class Menu {
         ),
         h('h3', {}, 'Table'),
         this.field('Cloth', cloth.el),
-        this.field('Room', this.roomPicker()),
-        h(
-          'p',
-          { className: 'fine-print' },
-          'For practice and friendly matches. Career matches are played in the venue.',
-        ),
         h('h3', {}, 'Sound'),
         ...this.soundFields(),
         h('p', { className: 'fine-print' }, h('a', { href: '/lab/' }, 'Physics lab ›')),
@@ -2246,7 +2245,49 @@ export class Menu {
     );
   }
 
-  /** Where practice and friendly matches are played. */
+  /**
+   * Where a free-play match is played: the rooms the career has opened (the pool club from the
+   * start). The others are listed, greyed, under how to open them.
+   */
+  private freePlayRoomPicker(): HTMLElement {
+    const open = freePlayRooms();
+    const c = this.config;
+    if (!c.room || !open.includes(c.room))
+      c.room = open.includes(this.settings.room) ? this.settings.room : 'club';
+    const opt = (r: (typeof ROOMS)[number], locked: boolean) =>
+      h(
+        'option',
+        { value: r.id, title: r.blurb, disabled: locked },
+        locked ? `${r.label} (locked)` : r.label,
+      );
+    const locked = ROOMS.filter((r) => !open.includes(r.id));
+    const sel = h(
+      'select',
+      { ariaLabel: 'Room' },
+      ...ROOMS.filter((r) => open.includes(r.id)).map((r) => opt(r, false)),
+      ...(locked.length
+        ? [h('optgroup', { label: 'Play there in the career to unlock' }, ...locked.map((r) => opt(r, true)))]
+        : []),
+    );
+    sel.value = c.room;
+    sel.addEventListener('change', () => {
+      if (isRoomId(sel.value)) c.room = sel.value;
+    });
+    return sel;
+  }
+
+  private freePlayNote(): HTMLElement {
+    const n = freePlayRooms().length;
+    return h(
+      'p',
+      { className: 'fine-print' },
+      n >= ROOMS.length
+        ? 'Every room is open.'
+        : `${n} of ${ROOMS.length} rooms open. Play a career event in a venue to open its room here; practice can use any room.`,
+    );
+  }
+
+  /** Where practice and challenges are played: any room. */
   private roomPicker(): HTMLElement {
     const sel = h(
       'select',

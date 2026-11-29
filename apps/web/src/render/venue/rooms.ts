@@ -1,7 +1,7 @@
 import { Rng } from '@cuesports/shared';
 import type { RoomId } from '../../game/rooms';
 import * as art from './art';
-import { accentFor, BRAND, mix } from './brand';
+import { accentFor, BRAND, mix, WORDMARK } from './brand';
 import { RoomBuilder, type BuiltRoom, type TableFootprint } from './builder';
 import {
   chairs,
@@ -593,7 +593,8 @@ const sportshall: Make = (t, o) => {
   const X = Math.max(10.5, 3 * t.hx + 6.5);
   const Y = Math.max(8, t.hy + 7.3);
   const b = new RoomBuilder(X, Y, 7.5, t, rng, o.detail);
-  const accent = accentFor('sportshall', o.event) ?? BRAND.teal;
+  // A community hall, not a tour room: its boards are the hall's own blue.
+  const accent = '#3a6ad0';
   b.ambient.setRGB(0.32, 0.34, 0.37);
   b.sky = 0.15;
   b.shadow = 0.55;
@@ -651,7 +652,7 @@ const sportshall: Make = (t, o) => {
   // Boards round the playing area, and another match on the next table.
   // Low boards round the playing area, the name repeated along them at its own size. The ends,
   // seen over the far rail from the aim view, keep their middle plain.
-  const label = `${name.toUpperCase()}  ·  ${(o.event ?? 'Challenge Tour').toUpperCase()}`;
+  const label = `${name.toUpperCase()}  ·  ${(o.event ?? 'Open').toUpperCase()}`;
   const bh = 0.55;
   const endLen = 2 * t.hy + 4.6;
   const sideLen = 2 * t.hx + 4.8;
@@ -676,6 +677,128 @@ const sportshall: Make = (t, o) => {
   }
   tableLamp(b, 'canopy', { frame: '#1a1a1a' });
   return { b, mood: { bg: '#15181e', fog: [16, 40], hemi: 0.3, light: '#f2f6ff', power: 2.8 } };
+};
+
+// -----------------------------------------------------------------------------------------------
+// The tour hall: where the Challenge Tour and Q-School play, several matches at once. A dark hall
+// with the tables in a row, each in its own bay behind low barriers, a pool of light over each and
+// a black backdrop at each end; a few rows of seats along the outer walls.
+
+const tourhall: Make = (t, o) => {
+  const rng = new Rng(o.seed);
+  const accent = accentFor('tourhall', o.event) ?? BRAND.teal;
+  const bayY = t.hy + 2.2;
+  const pitch = 2 * bayY;
+  const bays = o.detail > 0.6 ? 2 : 1;
+  const endX = t.hx + 3.0;
+  const outer = bays * pitch + bayY;
+  const rows = 3;
+  const X = endX + 3.0;
+  const Y = outer + 0.6 + rows * 0.8 + 1.2;
+  const b = new RoomBuilder(X, Y, 7, t, rng, o.detail);
+  b.ambient.setRGB(0.11, 0.115, 0.13);
+  b.sky = 0.1;
+  b.shadow = 0.8;
+  b.focus = 0.35;
+  b.reach = 9;
+  b.crowd = { mute: 0.3, phones: 0.01 };
+  const carpet = b.texMat(b.tile(b.tex(128, 128, art.fleck('#262a32', rng, 2000, 2)), 1));
+  const walls = b.texMat(b.tile(b.tex(128, 128, art.fleck('#2c3038', rng, 1200)), 1.5));
+  shell(b, { floor: carpet, high: walls, trim: '#101116', ceiling: '#08090b' });
+  const title = o.event ?? o.name ?? 'Challenge Tour';
+  const label = `${WORDMARK}  ·  ${title.toUpperCase()}`;
+  const floor = b.texMat(
+    b.texFor(2 * endX, 2 * bayY - 0.2, 512, art.stageFloor(accent, 2 * endX, rng, '#3a3f4a')),
+  );
+  // Snooker tables next to a snooker table, pool next to pool.
+  const cloth = t.hx > 1.6 ? '#1d6b3a' : '#1f5a9a';
+  for (let k = -bays; k <= bays; k++) {
+    const y = k * pitch;
+    const no = k + bays + 1;
+    b.flat(2 * endX, 2 * bayY - 0.2, 0, y, 0.005, { mat: floor });
+    // The backdrops at both ends, on feet, with the table's number.
+    const bw = 2 * bayY - 0.4;
+    const bdh = 2.2;
+    const drape = b.texMat(b.texFor(bw, bdh, 256, art.backdrop(accent, 'Challenge Tour', `Table ${no}`)));
+    for (const s of [-1, 1]) {
+      const x = s * endX;
+      b.box(0.06, bw, bdh, x + s * 0.04, y, 0, { color: '#0c0d10' });
+      b.panel(bw, bdh, x, y, bdh / 2, s < 0 ? 0 : PI, { mat: drape });
+      for (const e of [-1, 1])
+        b.box(0.5, 0.06, 0.03, x + s * 0.04, y + (e * bw) / 2, 0, { color: '#2a2c32' });
+    }
+    // The table's own score screen on a post by the corner.
+    b.push(endX - 0.7, y + bayY - 0.6, -PI * 0.75);
+    b.cyl(0.03, 0.03, 1.5, 0, 0, 0, { color: '#2a2c32' }, 6);
+    b.box(0.4, 0.3, 0.03, 0, 0, 0, { color: '#2a2c32' });
+    b.panel(0.9, 0.5, 0, 0.03, 1.75, HALF, {
+      mat: b.texMat(b.tex(256, 144, art.scoreboard(`Table ${no}`, rng, accent))),
+      glow: true,
+    });
+    b.box(0.94, 0.04, 0.54, 0, 0, 1.48, { color: '#111' });
+    b.pop();
+    if (k === 0) continue;
+    otherTable(b, 0, y, { cloth, wood: '#2a1a10', lamp: 'canopy' });
+    // Their match: one at the table, one in the chair.
+    if (o.detail > 0.6) {
+      const side = rng.next() < 0.5 ? -1 : 1;
+      standing(b, side * (t.hx + 0.5), y + rng.range(-0.6, 0.6), side < 0 ? 0 : PI);
+      const cx = -side * t.hx * 0.55;
+      const cy = y - (t.hy + 1.15);
+      b.box(0.44, 0.44, 0.45, cx, cy, 0, { color: '#1a1b20' });
+      b.box(0.44, 0.06, 0.5, cx, cy - 0.2, 0.45, { color: '#1a1b20' });
+      seated(b, cx, cy, 0.45, HALF);
+    }
+  }
+  // Low barriers between the bays and along the outside: the tour's name along both faces.
+  const bl = 2 * endX;
+  const bh = 0.75;
+  const barrier = b.texMat(b.texFor(bl, bh, 64, art.board(label, accent)));
+  for (let k = -bays; k <= bays + 1; k++) {
+    const y = (k - 0.5) * pitch;
+    b.box(bl, 0.06, bh, 0, y, 0, { color: BRAND.navyDeep });
+    for (const s of [-1, 1]) b.panel(bl, bh, 0, y + s * 0.031, bh / 2, s * HALF, { mat: barrier });
+    b.box(bl, 0.08, 0.03, 0, y, bh, { color: accent, glow: true });
+  }
+  // A few rows of seats along each long wall, looking over all the tables.
+  for (const side of ['N', 'S'] as const)
+    stand(b, side, {
+      dist: outer + 0.6,
+      len: 2 * endX,
+      rows,
+      rise: 0.35,
+      depth: 0.8,
+      base: 0.25,
+      seat: '#1a2236',
+      step: '#121318',
+      fill: 0.35,
+    });
+  // Trusses across the hall with the lights for each row of tables, and a banner at each end.
+  for (const s of [-1, 1]) {
+    const x = s * (t.hx + 1.2);
+    b.box(0.3, 2 * Y, 0.3, x, 0, 5.2, { color: '#2a2c32', hang: true });
+    for (let k = -bays; k <= bays; k++)
+      b.flat(0.3, 0.3, x, k * pitch, 5.198, { color: '#eef2ff', glow: true, hang: true }, true);
+  }
+  b.onWall('E', (len) =>
+    b.panel(Math.min(len - 2, 12), 0.9, 0, 0.02, 4.4, HALF, {
+      mat: b.texMat(b.texFor(Math.min(len - 2, 12), 0.9, 64, art.board(label, accent, 0.3))),
+    }),
+  );
+  b.onWall('W', (len) =>
+    b.panel(Math.min(len - 2, 12), 0.9, 0, 0.02, 4.4, HALF, {
+      mat: b.texMat(b.texFor(Math.min(len - 2, 12), 0.9, 64, art.board(label, accent, 0.3))),
+    }),
+  );
+  for (const [x, y] of [
+    [X - 1.5, Y - 1.5],
+    [-X + 1.5, Y - 1.5],
+    [X - 1.5, -Y + 1.5],
+    [-X + 1.5, -Y + 1.5],
+  ] as const)
+    b.lamp(x, y, 3, '#cfd8ff', 0.35, 4);
+  tableLamp(b, 'canopy', { frame: '#111' });
+  return { b, mood: { bg: '#07080c', fog: [14, 36], hemi: 0.1, light: '#f4f6ff', power: 3.0 } };
 };
 
 // -----------------------------------------------------------------------------------------------
@@ -1273,6 +1396,7 @@ const MAKERS: Record<RoomId, Make> = {
   social,
   cafe,
   sportshall,
+  tourhall,
   neva,
   manor,
   exhibition,

@@ -11,6 +11,7 @@ export type RoomId =
   | 'social'
   | 'cafe'
   | 'sportshall'
+  | 'tourhall'
   | 'neva'
   | 'manor'
   | 'exhibition'
@@ -34,6 +35,11 @@ export const ROOMS: RoomInfo[] = [
   },
   { id: 'cafe', label: 'Billiard café', blurb: 'Tiles, mirrors and an espresso machine' },
   { id: 'sportshall', label: 'Sports hall', blurb: 'Court lines, bleachers and a second table' },
+  {
+    id: 'tourhall',
+    label: 'Tour hall',
+    blurb: 'The Challenge Tour: tables in a row behind low barriers, a pool of light on each',
+  },
   { id: 'neva', label: 'Grand billiard hall', blurb: 'Chandeliers, columns and tall windows' },
   { id: 'manor', label: 'Manor house', blurb: 'An invitational in the library of a country house' },
   { id: 'exhibition', label: 'Exhibition centre', blurb: 'Drapes, sponsor boards and two stands' },

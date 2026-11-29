@@ -31,12 +31,12 @@ export const MAJOR_FIELD = 12;
 export const FINALS_FIELD = 8;
 
 /**
- * Where the tours play: Challenge events and Q-School in a sports hall; ranking events in an
+ * Where the tours play: Challenge events and Q-School in the tour's own hall (several tables at once); ranking events in an
  * exhibition centre or, now and then, a country house; the majors in the palace, the arena and the
  * theatre; the Tour Finals in the arena.
  */
 export const TOUR_VENUES: Venue[] = [
-  { id: 'tour-challenge', name: 'Challenge Tour hall', kind: 'Hall', tier: 2, room: 'sportshall' },
+  { id: 'tour-challenge', name: 'Challenge Tour hall', kind: 'Hall', tier: 2, room: 'tourhall' },
   { id: 'tour-ranking', name: 'Exhibition Centre', kind: 'Arena', tier: 3, room: 'exhibition' },
   { id: 'tour-manor', name: 'Ashcombe Manor', kind: 'Hall', tier: 3, room: 'manor' },
   { id: 'tour-major', name: 'Kingsmere Palace', kind: 'Arena', tier: 3, room: 'palace' },

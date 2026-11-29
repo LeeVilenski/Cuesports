@@ -35,6 +35,7 @@ import {
 import { Rng } from '@cuesports/shared';
 import { drillRule, lineupBalls, type DrillId } from './drills';
 import type { ClothSpeed } from './games';
+import type { RoomId } from './rooms';
 import { recordId, shotRecord, specsOf, type MatchRecord, type RackRecord } from './record';
 
 export type MatchGame =
@@ -99,6 +100,8 @@ export interface MatchConfig {
   aiLook?: number | undefined;
   /** A career match: the event and round it belongs to. */
   career?: { event: string; round: number } | undefined;
+  /** Free play: the room, one opened in the career (room-unlocks.ts). Career matches use the venue's. */
+  room?: RoomId | undefined;
 }
 
 export const DEFAULT_MATCH: MatchConfig = {

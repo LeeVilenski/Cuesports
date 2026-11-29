@@ -14,7 +14,7 @@ describe('venue rooms', () => {
     for (const e of EVENTS) expect(venueOf(e).id).toBe(e.venue);
   });
 
-  it('takes the tours from the hall to the manor, the palace, the arena and the theatre', () => {
+  it('takes the tours from their hall to the manor, the palace, the arena and the theatre', () => {
     const rooms = new Set<string>();
     for (const t of TOURS)
       for (let week = 1; week <= 12; week++)
@@ -24,8 +24,8 @@ describe('venue rooms', () => {
           const v = TOUR_VENUES.find((x) => x.id === e.venue);
           expect(v).toBeDefined();
           rooms.add(v!.room);
-          if (kind === 'challenge' || kind === 'qschool') expect(v!.room).toBe('sportshall');
+          if (kind === 'challenge' || kind === 'qschool') expect(v!.room).toBe('tourhall');
         }
-    expect([...rooms].sort()).toEqual(['arena', 'exhibition', 'manor', 'palace', 'sportshall', 'theatre']);
+    expect([...rooms].sort()).toEqual(['arena', 'exhibition', 'manor', 'palace', 'theatre', 'tourhall']);
   });
 });
