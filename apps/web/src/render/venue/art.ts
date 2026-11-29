@@ -604,10 +604,10 @@ export function haze(accent: string, at: number, base: string = '#05060a') {
  * stands out, and the tour's name faint at both ends for the overhead shots. `w` × `h` pixels
  * covering `wm` × `hm` metres.
  */
-export function stageFloor(accent: string, wm: number, rng: Rng) {
+export function stageFloor(accent: string, wm: number, rng: Rng, base = '#0c0e13') {
   return (g: G, w: number, h: number) => {
     const px = w / wm;
-    g.fillStyle = '#0c0e13';
+    g.fillStyle = base;
     g.fillRect(0, 0, w, h);
     noise(g, w, h, 2500, 0.06, rng, true);
     const inset = 0.35 * px;
@@ -628,6 +628,30 @@ export function stageFloor(accent: string, wm: number, rng: Rng) {
       fitText(g, WORDMARK, 0, 0, Math.min(h - 2 * inset - px, 5 * px));
       g.restore();
     }
+  };
+}
+
+/**
+ * The backdrop at each end of a table in the tour hall: black drape folds under a navy band with
+ * the tour's name on the left and the table's number on the right, an accent rule between them
+ * (the middle stays plain: it is behind the far rail in the aim view).
+ */
+export function backdrop(accent: string, left: string, right: string) {
+  return (g: G, w: number, h: number) => {
+    drape('#101116')(g, w, h);
+    const band = h * 0.2;
+    g.fillStyle = BRAND.navyDeep;
+    g.fillRect(0, 0, w, band);
+    g.fillStyle = accent;
+    g.fillRect(0, band, w, Math.max(2, h * 0.012));
+    g.textBaseline = 'middle';
+    g.font = display(band * 0.5);
+    g.fillStyle = BRAND.ink;
+    g.textAlign = 'left';
+    fitText(g, left.toUpperCase(), band * 0.4, band * 0.52, w * 0.3);
+    g.fillStyle = accent;
+    g.textAlign = 'right';
+    fitText(g, right.toUpperCase(), w - band * 0.4, band * 0.52, w * 0.3);
   };
 }
 

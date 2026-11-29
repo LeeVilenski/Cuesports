@@ -37,7 +37,7 @@ export const body = (px: number, weight = 600): string => `${weight} ${Math.roun
 export function accentFor(room: RoomId, event?: string): string | undefined {
   if (event && /final/i.test(event) && !/qualif/i.test(event)) return BRAND.yellow;
   switch (room) {
-    case 'sportshall':
+    case 'tourhall':
       return BRAND.teal;
     case 'exhibition':
     case 'manor':
