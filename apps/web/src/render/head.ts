@@ -3,7 +3,6 @@ import {
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
-  CircleGeometry,
   Color,
   Group,
   Mesh,
@@ -45,7 +44,7 @@ const smooth = (a: number, b: number, x: number): number => {
 const gauss = (x: number, y: number): number => Math.exp(-x * x - y * y);
 
 /** Height of the mouth on the unit sphere (y of the direction). */
-const MOUTH_Y = -0.5;
+const MOUTH_Y = -0.44;
 
 /** The head's surface in the direction d (a unit vector). */
 function surface(d: Vector3, out = new Vector3()): Vector3 {
@@ -199,7 +198,7 @@ export interface HeadKit {
   mat<M extends Material>(m: M): M;
 }
 
-export function buildHead(look: HeadLook, kit: HeadKit): Group {
+export function buildHead(look: HeadLook, kit: HeadKit): Face {
   const head = new Group();
   const skinColour = new Color(look.skin);
   const hairColour = new Color(look.hair);
@@ -286,47 +285,49 @@ export function buildHead(look: HeadLook, kit: HeadKit): Group {
     head.add(ear);
   }
 
-  // Eyes: set into the sockets, only their fronts showing, an upper lid over each.
+  // Eyes: set into the sockets, only their fronts showing, between an upper and a lower lid.
+  // The eyeballs turn to look; the lids and brows move with the expression.
   const white = kit.mat(new MeshStandardMaterial({ color: '#efebe4', roughness: 0.35 }));
   const iris = kit.mat(new MeshStandardMaterial({ color: look.eyes, roughness: 0.3 }));
   const pupil = kit.mat(new MeshStandardMaterial({ color: '#0b0b0d', roughness: 0.2 }));
   const browMat = kit.mat(
     new MeshStandardMaterial({ color: hairColour.clone().multiplyScalar(0.9), roughness: 0.9 }),
   );
-  const ball = kit.geo(new SphereGeometry(0.0118, 14, 10));
-  const lidGeo = kit.geo(new SphereGeometry(0.0126, 14, 6, 0, Math.PI * 2, 0, Math.PI * 0.42));
-  const irisGeo = kit.geo(new CircleGeometry(0.0064, 20));
-  const pupilGeo = kit.geo(new CircleGeometry(0.003, 14));
+  const ballGeo = kit.geo(new SphereGeometry(0.0118, 16, 12));
+  const upperGeo = kit.geo(new SphereGeometry(0.0127, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.45));
+  const lowerGeo = kit.geo(new SphereGeometry(0.0125, 16, 6, 0, Math.PI * 2, Math.PI * 0.64, Math.PI * 0.36));
+  // Iris and pupil: caps on the eyeball's surface (flat discs would poke out through the lids).
+  const cap = (r: number, angle: number) => {
+    const g = new SphereGeometry(r, 24, 4, 0, Math.PI * 2, 0, angle);
+    g.rotateX(Math.PI / 2);
+    return kit.geo(g);
+  };
+  const irisGeo = cap(0.01184, 0.6);
+  const pupilGeo = cap(0.01188, 0.27);
   const browGeo = kit.geo(new SphereGeometry(1, 12, 6));
+  const eyes: FaceEye[] = [];
   for (const s of [-1, 1]) {
     const d = dir(s * 0.36, 0.085, 0.93);
     const at = surface(d);
     const n = normalAt(d);
-    const centre = at.clone().addScaledVector(n, -0.0058);
     const eye = new Group();
-    eye.position.copy(centre);
-    // Looking straight ahead, a touch inwards.
-    eye.rotation.y = -s * 0.05;
-    eye.add(new Mesh(ball, white));
-    const ir = new Mesh(irisGeo, iris);
-    ir.position.z = 0.0119;
-    const pu = new Mesh(pupilGeo, pupil);
-    pu.position.z = 0.012;
-    const lid = new Mesh(lidGeo, skinPlain);
-    // The lid's cap sits over the top of the eye, brought forward and down a little.
-    lid.rotation.x = 0.2;
-    eye.add(ir, pu, lid);
+    eye.position.copy(at).addScaledVector(n, -0.0058);
+    const ball = new Group();
+    ball.add(new Mesh(ballGeo, white));
+    ball.add(new Mesh(irisGeo, iris), new Mesh(pupilGeo, pupil));
+    const upper = new Mesh(upperGeo, skinPlain);
+    const lower = new Mesh(lowerGeo, skinPlain);
+    eye.add(ball, upper, lower);
     head.add(eye);
 
     // Brow: a thin arc along the brow ridge.
     const bd = dir(s * 0.37, 0.27, 0.89);
-    const bAt = surface(bd);
-    const bn = normalAt(bd);
     const brow = new Mesh(browGeo, browMat);
     brow.scale.set(0.017, 0.0028, 0.004);
-    brow.position.copy(bAt).addScaledVector(bn, 0.0012);
-    brow.rotation.set(-0.35, s * 0.25, s * 0.06);
+    const browAt = surface(bd).addScaledVector(normalAt(bd), 0.0012);
+    brow.position.copy(browAt);
     head.add(brow);
+    eyes.push({ side: s, eye, ball, upper, lower, brow, browAt });
   }
 
   // The line between the lips.
@@ -337,7 +338,7 @@ export function buildHead(look: HeadLook, kit: HeadKit): Group {
       new MeshStandardMaterial({ color: skinColour.clone().lerp(new Color('#3a1614'), 0.7), roughness: 0.7 }),
     ),
   );
-  mouth.scale.set(0.013, 0.0013, 0.0025);
+  mouth.scale.set(0.0165, 0.0014, 0.0026);
   mouth.position.copy(surface(md)).addScaledVector(normalAt(md), -0.0006);
   head.add(mouth);
 
@@ -355,5 +356,59 @@ export function buildHead(look: HeadLook, kit: HeadKit): Group {
       head.add(t);
     }
   }
-  return head;
+  const face: Face = {
+    group: head,
+    express(e: Expression) {
+      for (const E of eyes) setEye(E, e);
+    },
+  };
+  face.express({ yaw: 0, pitch: 0, focus: 0, closed: 0 });
+  return face;
+}
+
+interface FaceEye {
+  side: number;
+  eye: Group;
+  ball: Group;
+  upper: Mesh;
+  lower: Mesh;
+  brow: Mesh;
+  browAt: Vector3;
+}
+
+/** How the face looks: where the eyes are turned, and how it is set. */
+export interface Expression {
+  /** Eyes turned left (+) or right, and up (+) or down, radians (kept within what eyes can do). */
+  yaw: number;
+  pitch: number;
+  /** 0 relaxed, 1 concentrating: the eyes narrowed a little, the brows lowered and drawn in. */
+  focus: number;
+  /** 0 open, 1 shut (a blink). */
+  closed: number;
+}
+
+export interface Face {
+  group: Group;
+  express(e: Expression): void;
+}
+
+function setEye(E: FaceEye, e: Expression): void {
+  const yaw = Math.max(-0.45, Math.min(0.45, e.yaw));
+  const pitch = Math.max(-0.4, Math.min(0.3, e.pitch));
+  E.ball.rotation.set(-pitch, yaw, 0, 'YXZ');
+  // Lids, by the angle of their edge down from the top of the eye (the upper lid's cap reaches
+  // 81° when not turned, the lower one's 115°): open, the upper edge just over the top of the
+  // iris (which spans 56°–124°) and the lower at its foot. Concentrating narrows the eye a little;
+  // the upper lid follows the eye down; a blink brings the two together.
+  const open = -0.4 - 0.35 * Math.min(0, pitch) + 0.16 * e.focus;
+  E.upper.rotation.x = open + (0.62 - open) * e.closed;
+  const low = 0.12 - 0.16 * e.focus;
+  E.lower.rotation.x = low + (-0.34 - low) * e.closed;
+  // Brows: lower and drawn in towards the nose when concentrating.
+  const s = E.side;
+  E.brow.position.copy(E.browAt);
+  E.brow.position.y -= 0.0018 * e.focus;
+  E.brow.position.x -= s * 0.0012 * e.focus;
+  // (A positive turn about z lifts the outer end, which is +x for the left brow.)
+  E.brow.rotation.set(-0.35, s * 0.25, s * (0.07 + 0.17 * e.focus));
 }
