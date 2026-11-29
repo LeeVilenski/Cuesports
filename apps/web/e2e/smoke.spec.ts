@@ -163,7 +163,7 @@ test('plays snooker: break-off from the D, then the scoreboard shows points and 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setup(page, 'Snooker');
-  await page.getByText('Rules', { exact: true }).click();
+  await page.locator('summary', { hasText: 'Rules' }).click();
   await page.getByRole('group', { name: 'Reds' }).getByRole('button', { name: '6' }).click();
   await page.getByRole('button', { name: 'Start' }).click();
   const balls = await page.evaluate(() =>
@@ -187,8 +187,8 @@ test('plays English pool: International rules break from baulk', async ({ page }
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setup(page, 'UK 8-Ball');
-  await page.getByText('Rules', { exact: true }).click();
-  await expect(page.getByRole('group', { name: 'Rules' })).toBeVisible();
+  await page.locator('summary', { hasText: 'Rules' }).click();
+  await expect(page.getByRole('group', { name: 'Rulebook' })).toBeVisible();
   await page.getByRole('button', { name: 'Start' }).click();
   const balls = await page.evaluate(() => window.__cuesports.state().balls.map((b) => b.id));
   expect(balls).toContain('8');
