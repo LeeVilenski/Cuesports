@@ -55,6 +55,8 @@ import { CameraRig, type CameraMode } from './render/cameras';
 import { physicsGroup, toPhysics, toWorld } from './render/coords';
 import { buildRoom, type Room, type RoomMood } from './render/venue/rooms';
 import { fontsReady } from './render/venue/brand';
+import { isFreePlayRoom, unlockRoom } from './game/room-unlocks';
+import { ROOMS } from './game/rooms';
 import type { RoomId } from './game/rooms';
 import { CueView } from './render/cue-view';
 import { Character, chooseTool, type StanceInput, type TableFrame, type Want } from './render/character';
@@ -215,9 +217,19 @@ const DEFAULT_MOOD: RoomMood = {
 let mood: RoomMood = DEFAULT_MOOD;
 const ROOM_DETAIL = { low: 0.5, medium: 0.8, high: 1 } as const;
 
-/** Practice and friendly matches: the Settings room (a new pub each time, if it's the pub). */
+/** A room outside the career (a new pub each time, if it's the pub). */
+function roomFor(id: RoomId): RoomWant {
+  return { id, seed: id === 'pub' ? (Math.random() * 1e9) | 0 : 7 };
+}
+
+/** Practice and challenges: the practice room, any of them. */
 function practiceRoom(): RoomWant {
-  return { id: practiceRoomId, seed: practiceRoomId === 'pub' ? (Math.random() * 1e9) | 0 : 7 };
+  return roomFor(practiceRoomId);
+}
+
+/** A free-play match: its room if the career has opened it, else the pool club. */
+function freePlayRoom(id: RoomId | undefined): RoomWant {
+  return roomFor(id && isFreePlayRoom(id) ? id : 'club');
 }
 
 /** A career event's room: the same every time you go back. */
@@ -584,9 +596,11 @@ function startMatch(config: MatchConfig): void {
 /** Puts a match (new, or picked up again) on the table. */
 function openMatch(m: Match): void {
   const config = m.config;
-  // A career match is played in its venue's room; anything else in the Settings room.
+  // A career match is played in its venue's room, and opens that room for free play; a free-play
+  // match in the room chosen for it.
   const ce = config.career && careerEvent(config.career.event);
-  roomWant = ce ? venueRoom(ce) : practiceRoom();
+  const opened = ce ? unlockRoom(venueOf(ce).room) : false;
+  roomWant = ce ? venueRoom(ce) : config.drill ? practiceRoom() : freePlayRoom(config.room);
   resetTurnState();
   endChallenge();
   setTable(GAMES.find((g) => g.id === config.game) ?? GAMES[0]!);
@@ -598,6 +612,10 @@ function openMatch(m: Match): void {
   buildPlayers();
   matchHud.showResult(null);
   loadRack();
+  if (opened) {
+    const label = ROOMS.find((r) => r.id === roomWant?.id)?.label ?? 'This room';
+    matchHud.say(`${label} unlocked: you can now choose it for free play.`, 5000);
+  }
 }
 
 function loadRack(): void {
@@ -1416,8 +1434,8 @@ const menu: Menu = new Menu(
     onQuit: quitToHome,
     onRoom: (id) => {
       practiceRoomId = id;
-      // Change the room now unless a career match is on.
-      if (!match?.config.career) setRoom(practiceRoom());
+      // The practice room: change it now if it's practice (or a drill) on the table.
+      if (!match || match.config.drill) setRoom(practiceRoom());
     },
     onClothSpeed: (speed) => {
       clothSpeed = speed;
