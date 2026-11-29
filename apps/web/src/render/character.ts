@@ -618,7 +618,11 @@ export class Character {
   }
 
   /** Advances the player towards what is wanted and poses the meshes. Returns true while animating. */
-  update(dt: number, want: Want): boolean {
+  /**
+   * `drawing`: this frame is being drawn anyway (balls rolling, the camera or aim moving). Blinks
+   * start only then, so a player waiting at the table never makes the renderer draw on its own.
+   */
+  update(dt: number, want: Want, drawing = false): boolean {
     const t = this.table;
     if (!t) return false;
     const target: P2 =
@@ -710,7 +714,7 @@ export class Character {
     if (want.kind === 'shoot') this.lastStance = want.stance;
     this.pose = pose;
     this.apply(pose);
-    const faceMoving = this.express(dt, want);
+    const faceMoving = this.express(dt, want, drawing);
     return (
       faceMoving ||
       walking === 1 ||
@@ -723,10 +727,10 @@ export class Character {
 
   /**
    * The face: the eyes on what the player is looking at (the cue ball when down on a shot, the
-   * table otherwise), concentration while down, and a blink every few seconds. Returns true
-   * while anything in the face is moving.
+   * table otherwise), concentration while down, and a blink every few seconds while the scene is
+   * being drawn. Returns true while anything in the face is moving.
    */
-  private express(dt: number, want: Want): boolean {
+  private express(dt: number, want: Want, drawing: boolean): boolean {
     const F = this.fig;
     const t = this.table!;
     const look: P3 =
@@ -755,7 +759,8 @@ export class Character {
       }
     } else if (dt > 0) {
       this.blinkIn -= dt;
-      if (this.blinkIn <= 0) this.blinkT = 0;
+      // Due: blink on the next frame that is drawn anyway (and finish it, a few frames).
+      if (this.blinkIn <= 0 && drawing) this.blinkT = 0;
     }
     F.face.express({ yaw: this.gaze.yaw, pitch: this.gaze.pitch, focus: this.focus, closed });
     return (
