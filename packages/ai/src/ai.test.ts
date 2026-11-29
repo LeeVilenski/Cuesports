@@ -344,11 +344,12 @@ describe('skill levels', () => {
 });
 
 describe('AI at English Billiards', () => {
-  it('scores from the opening position with its own ball in hand', async () => {
+  const billiards = async (place?: (balls: BallState[]) => void, seed = 3) => {
     const { ENGLISH_BILLIARDS } = await import('@cuesports/rules');
-    const { cloneBall } = await import('@cuesports/physics');
+    const { cloneBall, cueClearElevation } = await import('@cuesports/physics');
     const R = ENGLISH_BILLIARDS;
     const f = R.newFrame(R.defaults, new Rng(1), 0);
+    place?.(f.balls);
     const ai = chooseShot({
       ruleset: R as never,
       options: R.defaults,
@@ -357,7 +358,7 @@ describe('AI at English Billiards', () => {
       balls: f.balls,
       me: 0,
       level: 4,
-      seed: 3,
+      seed,
       perfect: true,
       budgetMs: 1e9,
       now: () => 0,
@@ -366,8 +367,22 @@ describe('AI at English Billiards', () => {
     const before = f.balls.map(cloneBall);
     const cue = before.find((b) => b.id === 'cue')!;
     Object.assign(cue, { pos: ai.place, state: 'stationary' });
-    const result = simulate(R.table, before, ai.shot, { sampleRate: 0, maxTime: 40 });
-    const j = R.judge(f.state, ai.decl, before, result, R.defaults);
+    // The game raises the butt over balls in the way, as the AI did when it chose the shot.
+    const played = { ...ai.shot, elevation: cueClearElevation(R.table, before, ai.shot) };
+    const result = simulate(R.table, before, played, { sampleRate: 0, maxTime: 40 });
+    return R.judge(f.state, ai.decl, before, result, R.defaults);
+  };
+
+  it('opens with a legal shot off the red from the D', async () => {
+    // The opening has no easy score with the tight snooker-table pockets, but it never fouls.
+    expect((await billiards()).points![1]).toBe(0);
+  });
+
+  it('scores from hand when the red is over a middle pocket', async () => {
+    const j = await billiards((balls) => {
+      const red = balls.find((b) => b.id === 'red')!;
+      red.pos = { x: -0.5, y: 0.6 };
+    });
     expect(j.points![0]).toBeGreaterThan(0);
   });
 });

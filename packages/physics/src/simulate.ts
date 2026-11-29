@@ -2,7 +2,7 @@ import { DEFAULT_CUE, type TableSpec, type Vec2 } from '@cuesports/shared';
 import { collideBalls, collideCluster } from './ball-collision';
 import { collideCushion } from './cushion';
 import { overDrop, tableGeometry, type Segment } from './geometry';
-import { advanceBall } from './motion';
+import { advanceBall, classify } from './motion';
 import { applyStrike } from './strike';
 import type { BallState, Frame, PhysicsEvent, ShotInput, ShotResult, SimOptions } from './types';
 
@@ -11,6 +11,8 @@ const MAX_CONTACTS_PER_STEP = 1000;
 const TOUCH_TOL = 1e-9;
 /** A ball drops once its centre has been over the hole long enough to fall this far (× radius). */
 const DROP_DEPTH = 0.7;
+/** Share of a ball's speed along the back of a pocket (and of its spin) left after it hits the back. */
+const POCKET_BACK_GRIP = 0.3;
 
 type Contact =
   { kind: 'ball'; t: number; i: number; j: number } | { kind: 'cushion'; t: number; i: number; seg: Segment };
@@ -277,6 +279,19 @@ export function simulate(
         c.seg.kind === 'pocket' && backBounce ? backBounce : falling ? deadened! : table.cushion,
         cloth.slideFriction,
       );
+      if (speed > 0 && c.seg.kind === 'pocket' && backBounce) {
+        // The back of the pocket is leather and net, and the ball is already falling when it gets
+        // there: it doesn't slide round the back and out along a facing, it dies.
+        const nx = dx / d;
+        const ny = dy / d;
+        const vn = b.vel.x * nx + b.vel.y * ny;
+        b.vel = {
+          x: nx * vn + (b.vel.x - nx * vn) * POCKET_BACK_GRIP,
+          y: ny * vn + (b.vel.y - ny * vn) * POCKET_BACK_GRIP,
+        };
+        b.spin = { x: b.spin.x * POCKET_BACK_GRIP, y: b.spin.y * POCKET_BACK_GRIP, z: b.spin.z * POCKET_BACK_GRIP };
+        b.state = classify({ ...b, state: 'stationary' });
+      }
       if (speed > 0) {
         const e: PhysicsEvent = {
           type: 'cushion',

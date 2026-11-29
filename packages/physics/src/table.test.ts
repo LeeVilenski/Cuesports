@@ -73,8 +73,8 @@ describe('snooker pockets', () => {
       );
       return pocketEvents(r).length > 0;
     };
-    expect(run(0.8, 0.012)).toBe(true);
-    expect(run(4, 0.012)).toBe(false);
+    expect(run(0.8, 0.018)).toBe(true);
+    expect(run(4, 0.02)).toBe(false);
     // A hard, dead-straight pot still goes in.
     expect(run(6, 0)).toBe(true);
   });
@@ -229,18 +229,40 @@ describe('snooker corners reject balls that hit the cushion first', () => {
     return pocketEvents(r).length > 0;
   };
 
-  it('takes a slow ball that catches the cushion just before the pocket', () => {
-    for (const d of [0.05, 0.1]) expect(railFirst(t, 5, d, 1), `${d} m`).toBe(true);
+  it('takes only a ball that is barely rolling when it catches the cushion just before the pocket', () => {
+    for (const d of [0.05, 0.1]) expect(railFirst(t, 5, d, 0.6), `${d} m`).toBe(true);
   });
 
-  it('rattles out a firmer ball that hits the cushion first, where a 9-ball corner takes it', () => {
-    for (const d of [0.05, 0.1]) {
+  it('rattles out a ball at a normal pace that hits the cushion first, where a 9-ball corner takes it', () => {
+    for (const d of [0.1, 0.2]) {
+      // Medium pace: anything but a glancing contact stays out.
+      for (const deg of [8, 15]) expect(railFirst(t, deg, d, 1.2), `snooker ${deg}° ${d} m`).toBe(false);
       for (const speed of [2, 3.5]) {
-        expect(railFirst(t, 8, d, speed), `snooker ${d} m ${speed} m/s`).toBe(false);
+        for (const deg of [3, 5, 8, 15])
+          expect(railFirst(t, deg, d, speed), `snooker ${deg}° ${d} m ${speed} m/s`).toBe(false);
         expect(railFirst(AMERICAN_POOL_9FT, 8, d, speed), `9-ball ${d} m ${speed} m/s`).toBe(true);
       }
-      expect(railFirst(t, 5, d, 3.5), `snooker 5° ${d} m`).toBe(false);
     }
+  });
+
+  /** Rolls a ball parallel to the top cushion, `gap` off it, into the corner from a metre away. */
+  const alongRail = (gap: number, speed: number) => {
+    const R = t.balls.cue.radius;
+    const start = { x: t.playfield.length / 2 - 1, y: t.playfield.width / 2 - R - 0.0001 - gap };
+    const r = simulate(t, [cueAt(t, start.x, start.y)], shot({ aim: 0, speed, tip: { a: 0, b: 0.3 } }), {
+      sampleRate: 0,
+    });
+    return pocketEvents(r).length > 0;
+  };
+
+  it('takes a ball running along the cushion at medium pace, but only on a narrow line', () => {
+    for (const gap of [0, 0.002, 0.004]) expect(alongRail(gap, 1.3), `${gap * 1000} mm`).toBe(true);
+    expect(alongRail(0.01, 1.3)).toBe(false);
+    // Struck firmly, even a ball a millimetre or two off the cushion is thrown out by the far jaw.
+    expect(alongRail(0.006, 1.8)).toBe(false);
+    expect(alongRail(0.002, 2.5)).toBe(false);
+    // Dead weight drops from anywhere in the mouth.
+    expect(alongRail(0.012, 0.6)).toBe(true);
   });
 });
 
