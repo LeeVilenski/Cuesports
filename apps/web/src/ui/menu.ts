@@ -609,7 +609,7 @@ export class Menu {
       toggle('Miss rule', c.snooker.missRule, (on) => (c.snooker = { ...c.snooker, missRule: on })),
     );
     const preset = segmented(
-      'Rules',
+      'Rulebook',
       [
         { value: 'international', label: 'International' },
         { value: 'wepf', label: 'WEPF' },
@@ -658,9 +658,9 @@ export class Menu {
       'div',
       {},
       this.field(
-        'Rules',
+        'Variant',
         segmented(
-          'Rules',
+          'Pyramid variant',
           [
             { value: 'free', label: 'Free' },
             { value: 'neva', label: 'Neva' },
