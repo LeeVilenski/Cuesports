@@ -1,4 +1,5 @@
 import { Rng } from '@cuesports/shared';
+import { alpha, BRAND, body, display, mix, WORDMARK } from './brand';
 
 /**
  * Canvas art for the rooms: floors, walls, signs, boards and screens. Each function draws a whole
@@ -100,7 +101,7 @@ export function carpet(ground: string, line: string, motif: string, rng: Rng, st
     g.fillRect(0, 0, w, h);
     const n = 4;
     const s = w / n;
-    g.lineWidth = 3;
+    g.lineWidth = 2;
     for (let i = 0; i <= n; i++)
       for (let j = 0; j <= n; j++) {
         const cx = i * s;
@@ -147,8 +148,9 @@ export function fleck(base: string, rng: Rng, amount = 4000, grid = 0) {
   return (g: G, w: number, h: number) => {
     g.fillStyle = base;
     g.fillRect(0, 0, w, h);
-    noise(g, w, h, amount, 0.18, rng);
-    noise(g, w, h, amount / 2, 0.08, rng, true);
+    // Kept faint: strong speckle shimmers as the camera moves.
+    noise(g, w, h, amount, 0.1, rng);
+    noise(g, w, h, amount / 2, 0.045, rng, true);
     if (grid) {
       g.fillStyle = 'rgba(0,0,0,0.25)';
       for (let i = 0; i < grid; i++) {
@@ -413,9 +415,9 @@ export function poster(title: string, sub: string, hue: number) {
     g.fill();
     g.textAlign = 'center';
     g.fillStyle = '#ffffff';
-    g.font = `bold ${Math.round(w * 0.13)}px Arial, sans-serif`;
+    g.font = display(w * 0.15);
     fitText(g, title, w / 2, h * 0.84, w * 0.9);
-    g.font = `${Math.round(w * 0.07)}px Arial, sans-serif`;
+    g.font = body(w * 0.07, 500);
     fitText(g, sub, w / 2, h * 0.94, w * 0.9);
   };
 }
@@ -474,48 +476,180 @@ export function honours(title: string, rng: Rng) {
   };
 }
 
-/** A score screen: two names, frames, the event. */
-export function scoreboard(event: string, rng: Rng, accent = '#3aa0ff') {
+/**
+ * A score screen in the tour's broadcast style: a navy panel, the event over an accent bar, the two
+ * players and their frames in yellow, the tour's name along the foot.
+ */
+export function scoreboard(event: string, rng: Rng, accent: string = BRAND.blue) {
   return (g: G, w: number, h: number) => {
-    g.fillStyle = '#05070c';
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, BRAND.navy);
+    bg.addColorStop(1, BRAND.night);
+    g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
-    const grad = g.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, accent);
-    grad.addColorStop(1, '#0b1630');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, w, h * 0.22);
-    g.fillStyle = '#ffffff';
+    g.fillStyle = accent;
+    g.fillRect(0, h * 0.2, w, h * 0.025);
+    g.fillStyle = BRAND.ink;
     g.textBaseline = 'middle';
     g.textAlign = 'center';
-    g.font = `bold ${Math.round(h * 0.13)}px Arial, sans-serif`;
+    g.font = display(h * 0.13);
     fitText(g, event.toUpperCase(), w / 2, h * 0.11, w * 0.9);
     const a = SURNAMES[rng.int(SURNAMES.length)]!.toUpperCase();
     const b = SURNAMES[rng.int(SURNAMES.length)]!.toUpperCase();
-    g.font = `bold ${Math.round(h * 0.16)}px Arial, sans-serif`;
-    g.textAlign = 'left';
-    fitText(g, a, w * 0.06, h * 0.45, w * 0.55);
-    fitText(g, b, w * 0.06, h * 0.75, w * 0.55);
-    g.textAlign = 'center';
-    g.fillStyle = '#ffd34d';
-    g.font = `bold ${Math.round(h * 0.22)}px Arial, sans-serif`;
-    g.fillText(String(rng.int(6)), w * 0.82, h * 0.45);
-    g.fillText(String(rng.int(6)), w * 0.82, h * 0.75);
+    const rows = [
+      [a, h * 0.42],
+      [b, h * 0.66],
+    ] as const;
+    for (const [name, y] of rows) {
+      g.fillStyle = alpha(BRAND.ink, 0.06);
+      g.fillRect(w * 0.04, y - h * 0.1, w * 0.92, h * 0.2);
+      g.fillStyle = BRAND.ink;
+      g.textAlign = 'left';
+      g.font = display(h * 0.15);
+      fitText(g, name, w * 0.08, y, w * 0.6);
+      g.fillStyle = BRAND.yellow;
+      g.fillRect(w * 0.76, y - h * 0.1, w * 0.2, h * 0.2);
+      g.fillStyle = BRAND.navyDeep;
+      g.textAlign = 'center';
+      g.font = display(h * 0.17, 800);
+      g.fillText(String(rng.int(6)), w * 0.86, y + h * 0.01);
+    }
+    g.fillStyle = BRAND.muted;
+    g.font = body(h * 0.06);
+    g.fillText(WORDMARK, w / 2, h * 0.9);
   };
 }
 
-/** An LED board: sponsor names in a row, bright on dark. */
-export function ledBoard(rng: Rng, hue: number) {
+/**
+ * An LED board: sponsor names bright on dark, between small accent marks. It keeps one slot for
+ * every four heights of width, so a board is never stretched however long it is: draw it on a
+ * canvas with the panel's proportions (`RoomBuilder.texFor`).
+ */
+export function ledBoard(rng: Rng, accent: string = BRAND.blue, clear = 0) {
   return (g: G, w: number, h: number) => {
-    g.fillStyle = `hsl(${hue},70%,12%)`;
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, mix(BRAND.night, accent, 0.12));
+    bg.addColorStop(1, BRAND.night);
+    g.fillStyle = bg;
     g.fillRect(0, 0, w, h);
-    const n = 3;
+    g.fillStyle = accent;
+    g.fillRect(0, 0, w, Math.max(2, h * 0.05));
+    const n = Math.max(1, Math.round(w / h / 4));
+    const slot = w / n;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `bold ${Math.round(h * 0.55)}px Arial, sans-serif`;
+    g.font = display(h * 0.5);
+    const start = rng.int(SPONSORS.length);
     for (let i = 0; i < n; i++) {
-      g.fillStyle = i % 2 ? '#ffffff' : `hsl(${hue},90%,65%)`;
-      fitText(g, SPONSORS[rng.int(SPONSORS.length)]!, ((i + 0.5) * w) / n, h / 2, (w / n) * 0.85);
+      // With `clear`, the middle of the board stays dark (it sits behind the far rail).
+      if (clear && Math.abs((i + 0.5) / n - 0.5) < clear / 2) continue;
+      const name = i % 3 === 2 ? WORDMARK : SPONSORS[(start + i) % SPONSORS.length]!;
+      g.fillStyle = i % 3 === 2 ? accent : BRAND.ink;
+      fitText(g, name, (i + 0.5) * slot, h * 0.54, slot * 0.78);
+      g.fillStyle = alpha(accent, 0.8);
+      g.fillRect((i + 1) * slot - h * 0.04, h * 0.38, h * 0.08, h * 0.32);
     }
+  };
+}
+
+/**
+ * A perimeter board: one line of text repeated along it, every `every` heights. With `clear`, the
+ * middle share of it is left plain (a calm strip behind the far rail in the aim view).
+ */
+export function board(text: string, accent: string, clear = 0) {
+  return (g: G, w: number, h: number) => {
+    g.fillStyle = BRAND.navyDeep;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = accent;
+    g.fillRect(0, h * 0.9, w, h * 0.1);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = display(h * 0.46);
+    const tw = Math.min(g.measureText(text).width, h * 9);
+    const slot = tw + h * 2.5;
+    const n = Math.max(1, Math.floor(w / slot));
+    const gap = (w - n * slot) / n;
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * (slot + gap);
+      if (clear && Math.abs(x / w - 0.5) < clear / 2 + (slot / w) * 0.5) continue;
+      g.fillStyle = BRAND.ink;
+      fitText(g, text, x, h * 0.46, h * 9);
+    }
+  };
+}
+
+/**
+ * A wall above the seats in the dark rooms: black, with a soft glow of the accent where the stands
+ * meet the wall (at `at`, 0 = floor, 1 = top), fading out above. Reads as haze in the lights.
+ */
+export function haze(accent: string, at: number, base: string = '#05060a') {
+  return (g: G, w: number, h: number) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    const y = h * (1 - at);
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    const stop = (t: number) => Math.min(1, Math.max(0, t));
+    grad.addColorStop(0, alpha(BRAND.night, 0));
+    grad.addColorStop(stop((y - h * 0.35) / h), alpha(BRAND.navy, 0.35));
+    grad.addColorStop(stop(y / h), alpha(accent, 0.38));
+    grad.addColorStop(stop((y + h * 0.06) / h), alpha(BRAND.night, 0));
+    grad.addColorStop(1, alpha(BRAND.night, 0));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+  };
+}
+
+/**
+ * The floor round the table in a tour room: near-black with a fine accent border, so the cloth
+ * stands out, and the tour's name faint at both ends for the overhead shots. `w` × `h` pixels
+ * covering `wm` × `hm` metres.
+ */
+export function stageFloor(accent: string, wm: number, rng: Rng) {
+  return (g: G, w: number, h: number) => {
+    const px = w / wm;
+    g.fillStyle = '#0c0e13';
+    g.fillRect(0, 0, w, h);
+    noise(g, w, h, 2500, 0.06, rng, true);
+    const inset = 0.35 * px;
+    g.strokeStyle = alpha(accent, 0.75);
+    g.lineWidth = Math.max(2, 0.04 * px);
+    g.strokeRect(inset, inset, w - 2 * inset, h - 2 * inset);
+    g.strokeStyle = alpha(BRAND.ink, 0.1);
+    g.lineWidth = Math.max(1, 0.015 * px);
+    g.strokeRect(inset + 0.12 * px, inset + 0.12 * px, w - 2 * inset - 0.24 * px, h - 2 * inset - 0.24 * px);
+    g.fillStyle = alpha(BRAND.ink, 0.07);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = display(0.42 * px);
+    for (const s of [-1, 1]) {
+      g.save();
+      g.translate(w / 2 + s * (w / 2 - inset - 0.55 * px), h / 2);
+      g.rotate(s * Math.PI * 0.5);
+      fitText(g, WORDMARK, 0, 0, Math.min(h - 2 * inset - px, 5 * px));
+      g.restore();
+    }
+  };
+}
+
+/** A plate for the corner columns of a tour room: the event over the tour's name, an accent rule. */
+export function towerPanel(accent: string, event: string) {
+  return (g: G, w: number, h: number) => {
+    g.fillStyle = BRAND.navyDeep;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = accent;
+    g.fillRect(0, h * 0.94, w, h * 0.06);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = BRAND.ink;
+    g.font = display(h * 0.2);
+    const words = event.toUpperCase().split(' ');
+    const half = Math.ceil(words.length / 2);
+    const lines =
+      words.length > 2 ? [words.slice(0, half).join(' '), words.slice(half).join(' ')] : [words.join(' ')];
+    lines.forEach((l, k) => fitText(g, l, w / 2, h * (lines.length > 1 ? 0.3 + k * 0.24 : 0.42), w * 0.84));
+    g.fillStyle = accent;
+    g.font = display(h * 0.11);
+    fitText(g, WORDMARK, w / 2, h * 0.8, w * 0.84);
   };
 }
 
@@ -613,29 +747,40 @@ export function court(rng: Rng) {
   };
 }
 
-/** A big screen: the tour's name on a gradient. */
-export function screen(title: string, sub: string, hue: number) {
+/**
+ * A big screen in the tour's style: the event in the top half over an accent rule, the venue
+ * under it, and a quiet foot (the part seen over the far rail from the aim view).
+ */
+export function screen(title: string, sub: string, accent: string = BRAND.blue) {
   return (g: G, w: number, h: number) => {
-    const grad = g.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, `hsl(${hue},80%,30%)`);
-    grad.addColorStop(1, `hsl(${hue + 40},70%,8%)`);
+    const grad = g.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, mix(BRAND.navy, accent, 0.25));
+    grad.addColorStop(0.55, BRAND.navy);
+    grad.addColorStop(1, BRAND.night);
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = `hsla(${hue},90%,70%,0.5)`;
-    g.lineWidth = 2;
-    for (let i = 0; i < 12; i++) {
+    g.strokeStyle = alpha(accent, 0.25);
+    g.lineWidth = Math.max(1, h * 0.006);
+    for (let i = 0; i < 9; i++) {
       g.beginPath();
-      g.arc(w * 0.85, h * 1.2, h * (0.3 + i * 0.12), Math.PI, Math.PI * 1.6);
+      g.arc(w * 0.88, h * 1.25, h * (0.35 + i * 0.11), Math.PI, Math.PI * 1.55);
       g.stroke();
     }
-    g.fillStyle = '#ffffff';
+    g.fillStyle = BRAND.ink;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `bold ${Math.round(h * 0.26)}px Arial, sans-serif`;
-    fitText(g, title.toUpperCase(), w / 2, h * 0.42, w * 0.86);
-    g.font = `${Math.round(h * 0.12)}px Arial, sans-serif`;
-    g.fillStyle = `hsl(${hue},90%,80%)`;
-    fitText(g, sub.toUpperCase(), w / 2, h * 0.7, w * 0.86);
+    g.font = display(h * 0.22);
+    fitText(g, title.toUpperCase(), w / 2, h * 0.27, w * 0.86);
+    g.fillStyle = accent;
+    g.fillRect(w * 0.4, h * 0.42, w * 0.2, Math.max(2, h * 0.015));
+    if (sub) {
+      g.fillStyle = BRAND.muted;
+      g.font = body(h * 0.08);
+      fitText(g, sub.toUpperCase(), w / 2, h * 0.52, w * 0.86);
+    }
+    g.fillStyle = alpha(BRAND.ink, 0.35);
+    g.font = display(h * 0.06);
+    g.fillText(WORDMARK, w / 2, h * 0.86);
   };
 }
 
