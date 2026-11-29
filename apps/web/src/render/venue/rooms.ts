@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Vector3, type MeshBasicMaterial } from 'three';
 import { Rng } from '@cuesports/shared';
 import type { RoomId } from '../../game/rooms';
 import * as art from './art';
@@ -263,11 +263,13 @@ const pub: Make = (t, o) => {
 };
 
 // -----------------------------------------------------------------------------------------------
-// The pool club: a row of tables under their lamps.
+// The pool club: rows of tables under their lamps, painted blockwork, strip lights over the
+// walkways.
 
 const club: Make = (t, o) => {
   const rng = new Rng(o.seed);
-  const X = Math.max(5.6, t.hx + 3.6);
+  // Long enough for a table off each corner of yours as well as either side of it.
+  const X = Math.max(5.6, t.hx + 3.6, 3 * t.hx + 3.2);
   const gap = 2 * t.hy + 2.9;
   const Y = gap + t.hy + 1.6;
   const b = new RoomBuilder(X, Y, 3.0, t, rng, o.detail);
@@ -276,8 +278,9 @@ const club: Make = (t, o) => {
   b.focus = 0.2;
   b.reach = 6;
   const floor = b.texMat(b.tile(b.tex(128, 128, art.fleck('#2a3040', rng, 2500, 2)), 1));
-  const low = b.texMat(b.tile(b.tex(128, 128, art.fleck('#1d2a24', rng, 1500)), 1));
-  const high = b.texMat(b.tile(b.tex(128, 128, art.fleck('#3a4743', rng, 1500)), 1));
+  // Painted blockwork: dark green to the rail, a lighter green above.
+  const low = b.texMat(b.tile(b.tex(256, 256, art.brick('#1d2a24', '#18221d', rng)), 1.8, 1.7));
+  const high = b.texMat(b.tile(b.tex(256, 256, art.brick('#34423c', '#2c3832', rng)), 1.8, 1.7));
   const ceil = b.texMat(b.tile(b.tex(128, 128, art.fleck('#222326', rng, 800, 2)), 1.2));
   shell(b, { floor, low, high, dado: 1.1, trim: '#0e0e0e', ceiling: ceil });
   const cloths = ['#1f5a9a', '#1d6b3a', '#7a1f2a', '#2a6a6a'];
@@ -288,6 +291,31 @@ const club: Make = (t, o) => {
       covered: rng.next() < 0.25,
       shade: '#1a1a1a',
     });
+  // More tables off the corners (none straight down the table from yours).
+  const far = 2 * t.hx + 2.0;
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1])
+      otherTable(b, sx * far, sy * gap, {
+        cloth: cloths[rng.int(4)]!,
+        wood: '#1a1410',
+        covered: rng.next() < 0.35,
+        shade: '#1a1a1a',
+      });
+  // Strip lights over the walkways between the rows.
+  for (const s of [-1, 1])
+    for (let x = -X + 1.2; x < X - 1; x += 2.2) {
+      b.box(1.5, 0.14, 0.06, x + 0.75, s * gap * 0.5, b.H - 0.06, { color: '#d8d8d8', hang: true });
+      b.flat(
+        1.42,
+        0.08,
+        x + 0.75,
+        s * gap * 0.5,
+        b.H - 0.062,
+        { color: '#eef6ff', glow: true, hang: true },
+        true,
+      );
+      b.lamp(x + 0.75, s * gap * 0.5, b.H - 0.4, '#e4f0ff', 0.28, 2.2);
+    }
   const name = o.name ?? 'Corner Pocket';
   b.onWall('E', (len) => {
     b.panel(2.6, 0.7, 0, 0.04, 2.2, HALF, {
@@ -369,6 +397,17 @@ const club: Make = (t, o) => {
         '#111',
       );
       b.disc(0.16, -len * 0.45, 0.03, 2.3, HALF, { color: '#f0f0f0' }, 20);
+      if (side === 'N') {
+        // The vending machine, humming.
+        const u = -len * 0.08;
+        b.box(0.9, 0.8, 1.85, u, 0.4, 0, { color: '#8a1a14' });
+        b.panel(0.86, 1.8, u, 0.81, 0.93, HALF, {
+          mat: b.texMat(b.tex(128, 256, art.vending(rng))),
+          glow: true,
+          color: '#c8c8c8',
+        });
+        b.lamp(u, 1.2, 1.2, '#e8f0ff', 0.35, 1.4);
+      }
     });
   }
   // Someone playing on the next table.
@@ -420,29 +459,40 @@ const social: Make = (t, o) => {
   });
   b.onWall('W', (len) => {
     // The trophy cabinet.
-    b.box(2.2, 0.45, 2.0, 0, 0.22, 0, { color: '#2a180a' });
-    b.panel(2.0, 1.4, 0, 0.455, 1.25, HALF, { color: '#3a4038', glow: true });
+    // Lit from inside, so its trophies catch the eye from across the room.
+    // Open-fronted: a lit back, sides, a plinth and a pediment with its name.
+    const wood = { color: '#2a180a' };
+    b.box(2.4, 0.06, 2.1, 0, 0.03, 0, wood);
+    b.panel(2.2, 1.5, 0, 0.065, 1.3, HALF, { color: '#7a6a4a', glow: true });
+    for (const s of [-1, 1]) b.box(0.1, 0.45, 2.1, s * 1.15, 0.225, 0, wood);
+    b.box(2.4, 0.45, 0.55, 0, 0.225, 0, wood);
+    b.box(2.5, 0.5, 0.1, 0, 0.22, 2.1, wood);
+    b.panel(2.0, 0.18, 0, 0.47, 2.25, HALF, {
+      mat: b.texMat(
+        b.tex(256, 24, art.sign('CLUB HONOURS', '#d8b25a', '#1a0e06', 'bold 16px Georgia, serif')),
+      ),
+    });
     for (let s = 0; s < 3; s++) {
       const z = 0.6 + s * 0.48;
-      b.box(2.0, 0.3, 0.025, 0, 0.3, z, { color: '#c8c8c0' });
-      for (let i = 0; i < 5; i++) {
-        const x = -0.8 + i * 0.4 + rng.range(-0.05, 0.05);
-        const h = 0.18 + rng.next() * 0.18;
-        b.box(0.08, 0.08, 0.04, x, 0.3, z + 0.025, { color: '#1a1a1a' });
-        b.cyl(0.012, 0.012, h * 0.4, x, 0.3, z + 0.065, { color: '#d4af37' }, 6);
+      b.box(2.2, 0.3, 0.025, 0, 0.25, z, { color: '#e8e0c8', glow: true });
+      for (let i = 0; i < 4; i++) {
+        const x = -0.78 + i * 0.52 + rng.range(-0.05, 0.05);
+        const h = 0.26 + rng.next() * 0.16;
+        b.box(0.08, 0.08, 0.04, x, 0.25, z + 0.025, { color: '#1a1a1a' });
+        b.cyl(0.012, 0.012, h * 0.4, x, 0.25, z + 0.065, { color: '#d4af37' }, 6);
         b.cyl(
           0.07,
           0.03,
           h * 0.5,
           x,
-          0.3,
+          0.25,
           z + 0.065 + h * 0.4,
-          { color: rng.next() < 0.7 ? '#d4af37' : '#c0c0c8' },
+          { color: rng.next() < 0.7 ? '#f0c848' : '#e0e0e8', glow: true },
           10,
         );
       }
     }
-    b.lamp(0, 0.8, 1.6, '#fff0d0', 0.5, 1.4);
+    b.lamp(0, 0.8, 1.6, '#fff0d0', 0.7, 1.8);
     picture(b, -len * 0.3, 1.8, 0.6, 0.45, b.texMat(b.tex(128, 96, art.portrait(rng))), '#b08a3a');
     picture(b, len * 0.3, 1.8, 0.6, 0.45, b.texMat(b.tex(128, 96, art.portrait(rng))), '#b08a3a');
   });
@@ -464,6 +514,27 @@ const social: Make = (t, o) => {
       if (rng.next() < 0.55 * o.detail) seated(b, -w / 2 + 0.35 + i * 0.7, 0.4, 0.72, HALF);
     for (const s of [-1, 1]) sconce(b, s * len * 0.35, 2.0, '#ffd9a0', 0.35);
   });
+  // Folding chairs under the honours board for the members who came to watch.
+  chairs(b, 'N', { dist: t.hy + 2.3, len: 3.6, rows: 1, color: '#4a4e56', fill: 0.6 });
+  // Bunting from the last presentation night, strung along the long walls under the ceiling.
+  const flags = ['#c82828', '#e8e8e8', '#2850b8', '#e8c020', '#28883a'];
+  for (const sy of [-1, 1]) {
+    const y = sy * (Y - 0.25);
+    const z = b.H - 0.08;
+    b.rod(0.006, 2 * X, 0, y, z, { color: '#e8e0d0' });
+    let k = 0;
+    for (let x = -X + 0.3; x < X - 0.2; x += 0.26, k++) {
+      // Two swags along each wall.
+      const u = ((x + X) / X) % 1;
+      const top = z - 0.18 * Math.sin(u * PI);
+      const c = { color: flags[k % flags.length]! };
+      const p = new Vector3(x - 0.08, y, top);
+      const q = new Vector3(x + 0.08, y, top);
+      const tip = new Vector3(x, y, top - 0.15);
+      b.quad(p, q, tip, tip, c);
+      b.quad(q, p, tip, tip, c);
+    }
+  }
   tableLamp(b, 'canopy', { frame: '#3a2414', warm: '#fff0d8' });
   return { b, mood: { bg: '#0f0b07', fog: [10, 24], hemi: 0.2, light: '#fff0d8', power: 2.5 } };
 };
@@ -480,10 +551,15 @@ const cafe: Make = (t, o) => {
   b.focus = 0.35;
   b.reach = 5;
   // Softer tiles than black and white: high-contrast checks flicker as the camera moves.
-  const floor = b.texMat(b.tile(b.tex(128, 128, art.checker('#b5aa91', '#4a4038')), 1.6));
-  const low = b.texMat(b.tile(b.tex(256, 128, art.panelling('#3a1e10', 3)), 1.4, 1.0));
+  const floor = b.texMat(b.tile(b.tex(128, 128, art.checker('#a39780', '#6a5e4e')), 1.6));
+  // White glazed tiles to shoulder height, cream above.
+  const low = b.texMat(b.tile(b.tex(256, 256, art.metroTiles('#e4dcc8', '#a89e8a', rng)), 0.6));
   const high = b.texMat(b.tile(b.tex(128, 128, art.fleck('#cdbf9f', rng, 800)), 1));
-  shell(b, { floor, low, high, dado: 1.0, trim: '#2a1408', ceiling: '#d8ccb0' });
+  shell(b, { floor, low, high, dado: 1.3, trim: '#2a1408', ceiling: '#d8ccb0' });
+  // A rug under the table: quiet, so the floor round the cloth doesn't flicker.
+  b.flat(2 * t.hx + 2.6, 2 * t.hy + 2.4, 0, 0, 0.005, {
+    mat: b.texMat(b.tile(b.tex(256, 256, art.carpet('#3a1a16', '#4a2620', '#5a3a24', rng, 0)), 1.0)),
+  });
   for (const side of ['N', 'S', 'E', 'W'] as const)
     b.onWall(side, (len) => b.box(len, 0.14, 0.18, 0, 0.07, b.H - 0.18, { color: '#e8dcc0' }));
   const name = (o.name ?? 'Café Carambole').toUpperCase();
@@ -569,7 +645,21 @@ const cafe: Make = (t, o) => {
         ),
         '#b08a3a',
       );
-      for (const s of [-1, 1]) sconce(b, s * len * 0.3, 2.2, '#ffd9a0', 0.35);
+      // Big old mirrors either side, a table under each.
+      for (const s of [-1, 1]) {
+        const u = s * len * 0.3;
+        picture(b, u, 2.05, 1.3, 1.1, b.texMat(b.tex(192, 160, art.mirror(rng))), '#b08a3a');
+        sconce(b, u + s * 0.95, 2.2, '#ffd9a0', 0.35);
+        b.cyl(0.3, 0.3, 0.03, u, 0.85, 0.74, { color: '#efeae0' }, 16);
+        b.cyl(0.025, 0.025, 0.74, u, 0.85, 0, { color: '#1a1a1a' }, 6);
+        b.cyl(0.2, 0.2, 0.02, u, 0.85, 0, { color: '#1a1a1a' }, 10);
+        b.cyl(0.035, 0.03, 0.09, u + 0.1, 0.85, 0.77, { color: '#f0f0f0' }, 8);
+        for (const k of [-1, 1]) {
+          b.box(0.4, 0.4, 0.04, u + k * 0.5, 0.85, 0.45, { color: '#2a1408' });
+          b.box(0.3, 0.3, 0.45, u + k * 0.5, 0.85, 0, { color: '#2a1408' });
+          if (rng.next() < 0.6 * o.detail) seated(b, u + k * 0.5, 0.85, 0.45, k < 0 ? 0 : PI);
+        }
+      }
     });
   for (const [x, y] of [
     [-X + 1.4, Y - 2.4],
@@ -697,15 +787,32 @@ const tourhall: Make = (t, o) => {
   const X = endX + 3.0;
   const Y = outer + 0.6 + rows * 0.8 + 1.2;
   const b = new RoomBuilder(X, Y, 7, t, rng, o.detail);
-  b.ambient.setRGB(0.11, 0.115, 0.13);
-  b.sky = 0.1;
+  b.ambient.setRGB(0.12, 0.125, 0.14);
+  b.sky = 0.2;
   b.shadow = 0.8;
   b.focus = 0.35;
   b.reach = 9;
   b.crowd = { mute: 0.3, phones: 0.01 };
   const carpet = b.texMat(b.tile(b.tex(128, 128, art.fleck('#262a32', rng, 2000, 2)), 1));
-  const walls = b.texMat(b.tile(b.tex(128, 128, art.fleck('#2c3038', rng, 1200)), 1.5));
-  shell(b, { floor: carpet, high: walls, trim: '#101116', ceiling: '#08090b' });
+  const walls = b.texMat(b.tile(b.tex(256, 256, art.brick('#3e424a', '#363a42', rng)), 1.8, 1.7));
+  shell(b, { floor: carpet, high: walls, trim: '#101116', ceiling: '#1a1c22' });
+  // A row of high windows along each long wall, daylight coming in over the seats.
+  const sky = b.texMat(b.tex(128, 64, art.nightWindow(4, 2, '#a8b8c8', '#dce4ec')));
+  for (const side of ['N', 'S'] as const)
+    b.onWall(side, (len) => {
+      for (let u = -len / 2 + 1.5; u < len / 2 - 1; u += 3) {
+        b.panel(2.4, 1.1, u + 0.75, 0.02, 5.6, HALF, { mat: sky, glow: true, color: '#c8ccd4' });
+        b.box(2.56, 0.12, 0.08, u + 0.75, 0.06, 5.0, { color: '#2a2c32' });
+        b.lamp(u + 0.75, 1.5, 5.2, '#dfe8f4', 0.35, 4);
+      }
+    });
+  // The roof: steel beams across the hall, a purlin along it.
+  for (let x = -X + 1.5; x < X; x += 3.5) {
+    b.box(0.18, 2 * Y, 0.35, x, 0, b.H - 0.35, { color: '#3a3e46', hang: true });
+    for (const s of [-1, 1]) b.box(0.16, 0.16, b.H - 5.0, x, s * (Y - 0.1), 5.0, { color: '#3a3e46' });
+  }
+  for (const s of [-1, 0, 1])
+    b.box(2 * X, 0.14, 0.14, 0, s * Y * 0.5, b.H - 0.5, { color: '#32363e', hang: true });
   const title = o.event ?? o.name ?? 'Challenge Tour';
   const label = `${WORDMARK}  ·  ${title.toUpperCase()}`;
   const floor = b.texMat(
@@ -799,7 +906,7 @@ const tourhall: Make = (t, o) => {
   ] as const)
     b.lamp(x, y, 3, '#cfd8ff', 0.35, 4);
   tableLamp(b, 'canopy', { frame: '#111' });
-  return { b, mood: { bg: '#07080c', fog: [14, 36], hemi: 0.1, light: '#f4f6ff', power: 3.0 } };
+  return { b, mood: { bg: '#14161b', fog: [14, 36], hemi: 0.13, light: '#f4f6ff', power: 3.0 } };
 };
 
 // -----------------------------------------------------------------------------------------------
@@ -968,7 +1075,8 @@ const manor: Make = (t, o) => {
 };
 
 // -----------------------------------------------------------------------------------------------
-// The exhibition centre: black drapes, two stands, the tour's backdrop.
+// The exhibition centre: a convention hall booked for the week. Steel roof, high-bay lamps,
+// blockwork and a roller door; temporary bleachers, pipe and drape at the ends, sponsors' stands.
 
 const exhibition: Make = (t, o) => {
   const rng = new Rng(o.seed);
@@ -976,81 +1084,161 @@ const exhibition: Make = (t, o) => {
   const depth = 0.8;
   const X = Math.max(9, t.hx + 7.5);
   const Y = Math.max(8.5, t.hy + 3.0 + rows * depth + 0.9);
-  const b = new RoomBuilder(X, Y, 8, t, rng, o.detail);
+  const b = new RoomBuilder(X, Y, 10, t, rng, o.detail);
   const accent = accentFor('exhibition', o.event) ?? BRAND.blue;
-  b.ambient.setRGB(0.05, 0.05, 0.06);
+  // A hall lit from its roof: grey and even, the table still the brightest thing in it.
+  b.ambient.setRGB(0.075, 0.08, 0.09);
+  b.sky = 0.25;
   b.shadow = 0.8;
   b.focus = 0.35;
-  b.reach = 8;
-  b.crowd = { mute: 0.45, phones: 0.02 };
-  const concrete = b.texMat(b.tile(b.tex(128, 128, art.fleck('#2a2a2c', rng, 2500)), 2));
-  const drapes = b.texMat(b.tile(b.tex(128, 64, art.drape('#141418')), 1.2, b.H));
-  shell(b, { floor: concrete, high: drapes, ceiling: '#08080a' });
-  b.flat(2 * t.hx + 4.6, 2 * t.hy + 4.0, 0, 0, 0.005, {
-    mat: b.texMat(b.texFor(2 * t.hx + 4.6, 2 * t.hy + 4.0, 768, art.stageFloor(accent, 2 * t.hx + 4.6, rng))),
+  b.reach = 9;
+  b.crowd = { mute: 0.3, phones: 0.015 };
+  const concrete = b.texMat(b.tile(b.tex(128, 128, art.fleck('#4a4b4e', rng, 2500)), 2));
+  const blocks = b.texMat(b.tile(b.tex(256, 256, art.brick('#5a5d62', '#4e5156', rng)), 1.8, 1.7));
+  shell(b, { floor: concrete, high: blocks, trim: '#3a3c40', ceiling: '#2a2c30' });
+  // The hall's own floor markings: yellow lines for the stand bays, faded.
+  for (const s of [-1, 1]) {
+    b.flat(0.1, 2 * Y - 1, s * (X - 1.4), 0, 0.004, { color: '#8a7a2a' });
+    b.flat(2 * X - 1, 0.1, 0, s * (Y - 0.9), 0.004, { color: '#8a7a2a' });
+  }
+  const fw = 2 * t.hx + 4.6;
+  const fd = 2 * t.hy + 4.0;
+  b.flat(fw, fd, 0, 0, 0.005, {
+    mat: b.texMat(b.texFor(fw, fd, 768, art.stageFloor(accent, fw, rng, '#1a1e26'))),
   });
-  for (let x = -X + 1.5; x < X; x += 3)
-    b.box(0.3, 2 * Y, 0.3, x, 0, b.H - 0.6, { color: '#202024', hang: true });
+  // The roof: steel trusses across the hall, high-bay lamps between them.
+  const iron = { color: '#4a4e56', hang: true };
+  for (let x = -X + 2; x < X; x += 4) {
+    b.box(0.2, 2 * Y, 0.2, x, 0, b.H - 0.4, iron);
+    b.box(0.16, 2 * Y, 0.16, x, 0, b.H - 1.6, iron);
+    for (let y = -Y + 0.6; y < Y; y += 1.2) {
+      b.box(0.08, 0.08, 1.1, x, y, b.H - 1.5, iron);
+      // A diagonal brace in each panel: a strip each way, so it shows from both sides.
+      const p = (yy: number, z: number, dx: number) => new Vector3(x + dx, yy, z);
+      const y1 = Math.min(Y, y + 1.2);
+      b.quad(
+        p(y, b.H - 1.45, -0.04),
+        p(y, b.H - 1.45, 0.04),
+        p(y1, b.H - 0.4, 0.04),
+        p(y1, b.H - 0.4, -0.04),
+        iron,
+      );
+      b.quad(
+        p(y1, b.H - 0.4, -0.04),
+        p(y1, b.H - 0.4, 0.04),
+        p(y, b.H - 1.45, 0.04),
+        p(y, b.H - 1.45, -0.04),
+        iron,
+      );
+    }
+  }
+  for (let x = -X + 4; x < X - 1; x += 4)
+    for (let y = -Y + 2.5; y < Y - 1; y += 5) {
+      b.cyl(0.32, 0.18, 0.3, x, y, b.H - 2.2, { color: '#5a5e66', hang: true }, 12);
+      b.flat(0.6, 0.6, x, y, b.H - 2.202, { color: '#eef4ff', glow: true, hang: true, rot: PI / 4 }, true);
+      b.lamp(x, y, b.H - 2.5, '#e8eeff', 0.5, 6);
+    }
   const title = o.event ?? o.name ?? 'Exhibition Centre';
-  for (const side of ['N', 'S'] as const)
-    stand(b, side, {
+  const label = `${WORDMARK}  ·  ${title.toUpperCase()}`;
+  // Temporary seating: aluminium bleachers with blue plastic seats, the event's name printed along
+  // the front, a rail along the back.
+  const printed = (len: number, h: number) => b.texMat(b.texFor(len, h, 64, art.board(label, accent)));
+  for (const side of ['N', 'S'] as const) {
+    const top = stand(b, side, {
       dist: t.hy + 3.0,
       len: 2 * t.hx + 5,
       rows,
       rise: 0.36,
       depth,
       base: 0.3,
-      seat: '#1a2438',
-      step: '#121318',
+      seat: '#2c4a7a',
+      step: '#55585e',
       fill: 0.7,
-      fascia: {
-        h: 0.7,
-        make: (len, h) => b.texMat(b.texFor(len, h, 64, art.ledBoard(rng, accent))),
-        edge: accent,
-      },
+      fascia: { h: 0.7, make: printed, lit: true, edge: '#9aa0a8' },
     });
-  b.onWall('E', () => {
-    b.box(7, 1.2, 0.5, 0, 0.6, 0, { color: '#111' });
-    b.panel(6.4, 3.0, 0, 0.05, 3.4, HALF, {
-      mat: b.texMat(b.tex(640, 300, art.screen(title, o.event ? (o.name ?? '') : 'Live', accent))),
-      glow: true,
-    });
-    b.lamp(0, 2.5, 2.4, accent, 0.5, 3.5);
-  });
-  b.onWall('W', () => {
-    for (const s of [-1, 1]) b.box(0.15, 0.15, 3.6, s * 1.7, 1.2, 0, { color: '#2a2a2e' });
-    b.panel(3.2, 1.8, 0, 1.3, 3.0, HALF, {
-      mat: b.texMat(b.tex(512, 288, art.scoreboard(title, rng, accent))),
-      glow: true,
-    });
-    b.lamp(0, 3, 3, '#6aa0ff', 0.4, 3);
-  });
-  // Boards round the arena floor.
-  const led = b.texMat(b.texFor(2 * t.hy + 3.6, 0.55, 64, art.ledBoard(rng, accent)));
-  for (const s of [-1, 1]) {
-    b.panel(2 * t.hy + 3.6, 0.55, s * (t.hx + 2.5), 0, 0.28, s < 0 ? 0 : PI, {
-      mat: led,
-      glow: true,
-      color: '#c8c8c8',
+    b.facing(side, t.hy + 3.0, () => {
+      b.rod(0.025, 2 * t.hx + 5, 0, rows * depth, top + 1.0, { color: '#a0a4aa' });
+      for (let x = -t.hx - 2.5; x <= t.hx + 2.5; x += 1.5)
+        b.cyl(0.02, 0.02, 1.0, x, rows * depth, top, { color: '#a0a4aa' }, 6);
     });
   }
-  for (const [sx, sy] of [
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ] as const)
-    b.lamp(sx * (X - 1), sy * (Y - 1), 0.5, accent, 0.6, 3);
+  // Pipe and drape at both ends of the floor: black, plain behind the far rail.
+  const dX = t.hx + 3.0;
+  const dW = 2 * t.hy + 3.8;
+  const drape = b.texMat(b.tile(b.tex(128, 64, art.drape('#111216')), 1.2, 2.4));
+  for (const s of [-1, 1]) {
+    b.panel(dW, 2.4, s * dX, 0, 1.2, s < 0 ? 0 : PI, { mat: drape });
+    b.panel(dW, 2.4, s * (dX + 0.01), 0, 1.2, s < 0 ? PI : 0, { mat: drape });
+    for (let y = -dW / 2; y <= dW / 2 + 0.01; y += dW / 4) {
+      b.cyl(0.02, 0.02, 2.45, s * dX, y, 0, { color: '#3a3c42' }, 6);
+      b.box(0.35, 0.35, 0.02, s * dX, y, 0, { color: '#2a2c30' });
+    }
+    b.rod(0.02, dW, s * dX, 0, 2.45, { color: '#3a3c42', rot: HALF });
+  }
+  // Boards round the floor, printed, in front of the drapes.
+  const boardMat = b.texMat(b.texFor(2 * t.hy + 3.6, 0.55, 64, art.board(label, accent, 0.4)));
+  for (const s of [-1, 1])
+    b.panel(2 * t.hy + 3.6, 0.55, s * (t.hx + 2.5), 0, 0.28, s < 0 ? 0 : PI, { mat: boardMat });
+  // The big screen at the east end on a ground-stacked truss, over the drape; the scoreboard at
+  // the west end the same way.
+  const truss = { color: '#9aa0a8' };
+  const ends: [number, MeshBasicMaterial, number, number][] = [
+    [1, b.texMat(b.tex(640, 300, art.screen(title, o.event ? (o.name ?? '') : 'Live', accent))), 6.4, 3.0],
+    [-1, b.texMat(b.tex(512, 288, art.scoreboard(title, rng, accent))), 3.6, 2.0],
+  ];
+  for (const [s, mat, w, h] of ends) {
+    const x = s * (X - 1.0);
+    const z = 2.6 + h / 2;
+    for (const k of [-1, 1]) b.box(0.3, 0.3, z + h / 2 + 0.3, x, (k * (w + 0.4)) / 2, 0, truss);
+    b.box(0.3, w + 0.7, 0.3, x, 0, z + h / 2, truss);
+    b.panel(w, h, x - s * 0.16, 0, z, s > 0 ? PI : 0, { mat, glow: true });
+    b.lamp(x - s * 2, 0, z, accent, 0.35, 3);
+  }
+  // A roller door and the fire exits on the walls.
+  const door = b.texMat(b.tex(128, 128, art.shutter('#6a6e76')));
+  b.onWall('N', (len) => {
+    b.panel(4.2, 4.6, len * 0.32, 0.03, 2.3, HALF, { mat: door });
+    b.box(4.6, 0.3, 0.35, len * 0.32, 0.15, 4.6, { color: '#4a4e56' });
+  });
+  const exit = b.texMat(
+    b.tex(128, 48, art.sign('EXIT', '#ffffff', '#16883a', 'bold 30px Arial, sans-serif')),
+  );
+  for (const side of ['N', 'S', 'E', 'W'] as const)
+    b.onWall(side, (len) =>
+      b.panel(0.5, 0.19, -len * 0.38, 0.04, 2.7, HALF, { mat: exit, glow: true, color: '#d0ffd8' }),
+    );
+  // Sponsors' stands in the corners, behind the drapes: a lit header, a counter, someone on it.
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      const x = sx * (dX + 2.2);
+      const y = sy * (t.hy + 4.2);
+      b.push(x, y, Math.atan2(-y, -x) - HALF);
+      const name = art.SPONSORS[rng.int(art.SPONSORS.length)]!;
+      b.flat(2.6, 2.0, 0, 0.3, 0.006, { color: sx > 0 ? '#2a3a5a' : '#3a2a2a' });
+      b.box(2.6, 0.06, 2.4, 0, 1.3, 0, { color: '#30323a' });
+      b.box(2.6, 0.07, 0.12, 0, 1.3, 1.6, { color: sx > 0 ? accent : BRAND.yellow });
+      b.panel(2.4, 0.5, 0, 1.26, 2.85, -HALF, {
+        mat: b.texMat(b.tex(256, 52, art.sign(name, BRAND.ink, BRAND.navy, display(36)))),
+        glow: true,
+      });
+      b.box(1.2, 0.5, 1.0, 0.2, 0.5, 0, { color: '#c8c8cc' });
+      b.box(1.2, 0.02, 0.2, 0.2, 0.24, 0.7, { color: accent, glow: true });
+      b.lamp(0, 0, 2.6, '#ffffff', 0.4, 2.2);
+      if (o.detail > 0.6) standing(b, -0.6, 0.6, -HALF, true);
+      if (rng.next() < 0.6 * o.detail) standing(b, 0.5, -0.4, HALF + rng.range(-0.5, 0.5));
+      b.pop();
+    }
   cornerTowers(b, {
     x: t.hx + 3.4,
     y: t.hy + 2.4,
     h: 2.6,
     accent,
     size: 1.0,
+    body: '#2a2c32',
     mat: b.texMat(b.tex(280, 200, art.towerPanel(accent, title))),
   });
   tableLamp(b, 'rig');
-  return { b, mood: { bg: '#05070d', fog: [14, 34], hemi: 0.08, light: '#ffffff', power: 3.2 } };
+  return { b, mood: { bg: '#1a1c20', fog: [16, 40], hemi: 0.16, light: '#ffffff', power: 3.1 } };
 };
 
 // -----------------------------------------------------------------------------------------------

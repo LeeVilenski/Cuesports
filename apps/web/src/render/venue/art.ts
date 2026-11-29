@@ -1025,6 +1025,125 @@ export function clockFace(hour: number, minute: number) {
   };
 }
 
+/** Glazed metro tiles: small bricks of glaze in a running bond, thin grout. */
+export function metroTiles(glaze: string, grout: string, rng: Rng) {
+  return (g: G, w: number, h: number) => {
+    g.fillStyle = grout;
+    g.fillRect(0, 0, w, h);
+    const rows = 8;
+    const th = h / rows;
+    const tw = w / 4;
+    for (let r = 0; r < rows; r++)
+      for (let c = -1; c < 5; c++) {
+        const x = c * tw + (r % 2 ? tw / 2 : 0);
+        g.fillStyle = shade(glaze, (rng.next() - 0.5) * 10);
+        g.fillRect(x + 1.5, r * th + 1.5, tw - 3, th - 3);
+        // The glaze catching the light along the top of each tile.
+        g.fillStyle = 'rgba(255,255,255,0.18)';
+        g.fillRect(x + 3, r * th + 2.5, tw - 6, th * 0.15);
+      }
+  };
+}
+
+/**
+ * An old mirror: what it shows only hinted at (warm lamps, dark shapes), foxed at the edges, a
+ * soft diagonal sheen across it.
+ */
+export function mirror(rng: Rng) {
+  return (g: G, w: number, h: number) => {
+    const bg = g.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, '#4a4034');
+    bg.addColorStop(0.6, '#2a241e');
+    bg.addColorStop(1, '#1c1814');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) {
+      const x = w * (0.15 + rng.next() * 0.7);
+      const y = h * (0.15 + rng.next() * 0.3);
+      const r = Math.min(w, h) * (0.05 + rng.next() * 0.06);
+      const glow = g.createRadialGradient(x, y, 0, x, y, r * 3);
+      glow.addColorStop(0, 'rgba(255,220,160,0.7)');
+      glow.addColorStop(1, 'rgba(255,220,160,0)');
+      g.fillStyle = glow;
+      g.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+    }
+    for (let i = 0; i < 6; i++) {
+      g.fillStyle = `rgba(10,8,6,${0.3 + rng.next() * 0.3})`;
+      const x = rng.next() * w;
+      g.fillRect(x, h * (0.55 + rng.next() * 0.1), w * 0.06, h * 0.45);
+    }
+    const sheen = g.createLinearGradient(0, 0, w, h);
+    sheen.addColorStop(0.3, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.45, 'rgba(255,255,255,0.12)');
+    sheen.addColorStop(0.6, 'rgba(255,255,255,0)');
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, w, h);
+    const fox = g.createRadialGradient(
+      w / 2,
+      h / 2,
+      Math.min(w, h) * 0.3,
+      w / 2,
+      h / 2,
+      Math.max(w, h) * 0.7,
+    );
+    fox.addColorStop(0, 'rgba(0,0,0,0)');
+    fox.addColorStop(1, 'rgba(30,20,10,0.6)');
+    g.fillStyle = fox;
+    g.fillRect(0, 0, w, h);
+  };
+}
+
+/** A roller shutter door: horizontal slats, a little grime towards the bottom. */
+export function shutter(base: string) {
+  return (g: G, w: number, h: number) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    const n = 24;
+    for (let i = 0; i < n; i++) {
+      const y = (i * h) / n;
+      g.fillStyle = 'rgba(0,0,0,0.28)';
+      g.fillRect(0, y, w, h / n / 4);
+      g.fillStyle = 'rgba(255,255,255,0.08)';
+      g.fillRect(0, y + h / n / 4, w, h / n / 6);
+    }
+    const grime = g.createLinearGradient(0, h * 0.6, 0, h);
+    grime.addColorStop(0, 'rgba(20,15,10,0)');
+    grime.addColorStop(1, 'rgba(20,15,10,0.4)');
+    g.fillStyle = grime;
+    g.fillRect(0, 0, w, h);
+  };
+}
+
+/** A vending machine's front: a lit window of rows of cans and snacks, a coin panel on the right. */
+export function vending(rng: Rng) {
+  return (g: G, w: number, h: number) => {
+    g.fillStyle = '#b8261e';
+    g.fillRect(0, 0, w, h);
+    const ww = w * 0.7;
+    g.fillStyle = '#e8eef4';
+    g.fillRect(w * 0.06, h * 0.06, ww, h * 0.72);
+    const rows = 6;
+    const cols = 5;
+    const cans = ['#d02020', '#2050c0', '#20a050', '#f0c020', '#f08020', '#6a2a9a', '#e8e8e8'];
+    for (let r = 0; r < rows; r++) {
+      const y = h * 0.08 + (r * h * 0.7) / rows;
+      g.fillStyle = '#8a9098';
+      g.fillRect(w * 0.06, y + (h * 0.7) / rows - 3, ww, 3);
+      for (let c = 0; c < cols; c++) {
+        g.fillStyle = cans[rng.int(cans.length)]!;
+        const x = w * 0.09 + (c * ww * 0.94) / cols;
+        g.fillRect(x, y + 4, (ww / cols) * 0.7, (h * 0.7) / rows - 9);
+      }
+    }
+    g.fillStyle = '#1a1a1a';
+    g.fillRect(w * 0.8, h * 0.2, w * 0.14, h * 0.3);
+    g.fillStyle = '#50e070';
+    g.fillRect(w * 0.82, h * 0.23, w * 0.1, h * 0.04);
+    g.fillStyle = '#1a1a1a';
+    g.fillRect(w * 0.1, h * 0.84, w * 0.6, h * 0.1);
+  };
+}
+
 /** Lightens (+) or darkens (−) a hex colour by `d` (0–255 scale). */
 export function shade(hex: string, d: number): string {
   const n = parseInt(hex.slice(1), 16);
