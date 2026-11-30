@@ -90,7 +90,7 @@ describe('shotFeats', () => {
     } as never;
     const escape = shotFeats(rec({}), [kick, ball(0.6, 'cue', '1')], { ...ctx, snookeredBefore: true });
     expect(escape.names).toEqual(['Escaped the snooker']);
-    expect(escape.xp.cushion).toBe(8);
+    expect(escape.xp.cushion).toBe(12);
     expect(shotFeats(rec({}), [ball(0.2, 'cue', '1')], { ...ctx, leftSnookered: true }).names).toEqual([
       'Left them snookered',
     ]);
@@ -110,6 +110,18 @@ describe('shotFeats', () => {
     expect(
       shotFeats(rec({ potted: ['1'] }), [rail(0.1, '1'), ball(0.2, 'cue', '1'), pocket(0.9, '1')], ctx).names,
     ).toEqual([]);
+  });
+
+  it('spots a kick shot, worth more when it pots', () => {
+    const rail = { type: 'cushion', t: 0.2, ball: 'cue', segment: 's', kind: 'rail', speed: 1 } as never;
+    const safe = shotFeats(rec({}), [rail, ball(0.5, 'cue', '1')], ctx);
+    expect(safe.names).toEqual(['Kick shot!']);
+    expect(safe.xp.cushion).toBe(4);
+    const potted = shotFeats(rec({ potted: ['1'] }), [rail, ball(0.5, 'cue', '1'), pocket(0.9, '1')], ctx);
+    expect(potted.names).toEqual(['Kick shot!']);
+    expect(potted.xp.cushion).toBe(8);
+    // No legal hit, no kick.
+    expect(shotFeats(rec({ firstHit: null }), [rail], ctx).names).toEqual([]);
   });
 
   it('gives nothing for a foul or a plain pot', () => {

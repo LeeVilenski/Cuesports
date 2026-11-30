@@ -334,7 +334,7 @@ export function applyTuning(s: ShotInput, t: ShotTuning): ShotInput {
 // XP from play
 
 /** XP earned by one of your shots in a career match. */
-export function shotXp(rec: ShotRecord, events: readonly PhysicsEvent[]): Partial<Ratings> {
+export function shotXp(rec: ShotRecord, _events: readonly PhysicsEvent[]): Partial<Ratings> {
   const g: Partial<Ratings> = {};
   const add = (a: Attr, n: number) => (g[a] = (g[a] ?? 0) + n);
   if (rec.fouls.length || rec.isBreak) return g;
@@ -357,15 +357,7 @@ export function shotXp(rec: ShotRecord, events: readonly PhysicsEvent[]): Partia
     if (rec.shot.speed < 1.2) add('touch', 2);
     if (rec.shot.elevation > 0.15) add('cushion', 2);
   } else if (rec.firstHit) add('touch', 1);
-  // Cue ball to a cushion before it reached a ball (a kick or an escape), and a legal hit.
-  const firstBall = events.find((e) => e.type === 'ball')?.t ?? Infinity;
-  if (
-    rec.firstHit &&
-    events.some(
-      (e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === rec.shot.ball && e.t < firstBall,
-    )
-  )
-    add('cushion', 4);
+  // Kicks (the cue ball off a cushion first) are feats too (feats.ts).
   return g;
 }
 

@@ -3,7 +3,8 @@ import type { Attr, Ratings } from './attributes';
 import type { ShotRecord } from './record';
 
 /**
- * Shots worth more than a plain pot, for career XP: escaping a snooker, a double (a bank in pool:
+ * Shots worth more than a plain pot, for career XP: escaping a snooker, a kick (the cue ball off a
+ * cushion before it reaches a ball, and a legal hit), a double (a bank in pool:
  * the potted ball off a cushion first), a combination, a plant, a cannon (the cue ball off one ball
  * and into another that drops), and leaving the other player snookered.
  */
@@ -91,15 +92,20 @@ export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx:
     return b && b.length === 3 ? { id, x: b[1], y: b[2] } : null;
   };
 
+  const firstBall = events.find((e) => e.type === 'ball')?.t ?? Infinity;
+  const kicked =
+    !!rec.firstHit &&
+    events.some((e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === cue && e.t < firstBall);
+  if (kicked) add('cushion', 4);
   if (ctx.snookeredBefore && rec.firstHit) {
     names.push('Escaped the snooker');
     add('vision', 4);
-    const firstBall = events.find((e) => e.type === 'ball')?.t ?? Infinity;
-    const kicked = events.some(
-      (e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === cue && e.t < firstBall,
-    );
     // Off the cushion, or bent round the ball in the way.
     add(kicked ? 'cushion' : 'spin', 8);
+  } else if (kicked) {
+    names.push('Kick shot!');
+    // More if it potted something too.
+    if (rec.potted.length) add('cushion', 4);
   }
 
   // How each potted ball got there: the first ball to touch it.

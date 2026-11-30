@@ -244,7 +244,7 @@ describe('XP from play', () => {
     expect(xp.spin).toBe(3);
   });
 
-  it('rewards kicks (banks are feats), and nothing for a foul', () => {
+  it('leaves banks and kicks to the feats, and gives nothing for a foul', () => {
     const events = [
       { type: 'cushion', t: 0.2, ball: 'cue', segment: 'a', kind: 'rail', speed: 1 },
       { type: 'ball', t: 0.5, a: 'cue', b: '1', speed: 1 },
@@ -252,7 +252,7 @@ describe('XP from play', () => {
       { type: 'pocket', t: 1.2, ball: '1', pocket: 'p' },
     ] as const;
     const xp = shotXp(rec({ potted: ['1'] }), events as never);
-    expect(xp.cushion).toBe(4);
+    expect(xp.cushion).toBeUndefined();
     expect(shotXp(rec({ potted: ['1'], fouls: ['x'] }), events as never)).toEqual({});
   });
 
