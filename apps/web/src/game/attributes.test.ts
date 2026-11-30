@@ -15,6 +15,7 @@ import {
   newPlayer,
   playedGame,
   pointCost,
+  runXp,
   rust,
   shotTuning,
   shotXp,
@@ -67,6 +68,7 @@ describe('ratings and XP', () => {
 
   it('builds familiarity by playing, and loses a little elsewhere', () => {
     let p = newPlayer();
+    p.ratings.cueing = 40;
     for (let i = 0; i < 10; i++) p = playedGame(p, 'snooker');
     expect(p.familiarity.snooker).toBeGreaterThan(55);
     expect(p.familiarity.snooker).toBeLessThan(80);
@@ -80,6 +82,29 @@ describe('ratings and XP', () => {
     expect(migratedPlayer(2).ratings.cueing).toBe(START.cueing + 24);
     const old = parseCareer(JSON.stringify({ best: { 'lion-9ball': 2 }, unlocked: [], h2h: {}, run: null }));
     expect(old.player.ratings.cueing).toBe(START.cueing + 12);
+  });
+
+  it('starts a new career with every skill at 1', () => {
+    for (const { id } of ATTRS) expect(newCareer().player.ratings[id]).toBe(1);
+  });
+
+  it('gives a save from before Position a Position of 1, and keeps the rest', () => {
+    const saved = newCareer();
+    const ratings: Record<string, number> = { ...saved.player.ratings, cueing: 37, vision: 22 };
+    const xp: Record<string, number> = { ...saved.player.xp };
+    delete ratings.position;
+    delete xp.position;
+    const old = parseCareer(JSON.stringify({ ...saved, player: { ...saved.player, ratings, xp } }));
+    expect(old.player.ratings.position).toBe(1);
+    expect(old.player.ratings.cueing).toBe(37);
+    expect(old.player.ratings.vision).toBe(22);
+    // XP can go straight in without breaking the rating.
+    const up = addXp(old.player, { position: 20 }, 40).player;
+    expect(up.ratings.position).toBeGreaterThan(1);
+  });
+
+  it('pays Position XP for pots in a row from the second on', () => {
+    expect([1, 2, 3, 6, 12].map(runXp)).toEqual([0, 2, 3, 6, 6]);
   });
 });
 

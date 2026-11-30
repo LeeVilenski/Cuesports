@@ -1,5 +1,17 @@
-import { BufferGeometry, Float32BufferAttribute, Group, Line, LineBasicMaterial, LineLoop } from 'three';
+import {
+  BufferGeometry,
+  CircleGeometry,
+  Float32BufferAttribute,
+  Group,
+  Line,
+  LineBasicMaterial,
+  LineLoop,
+  Mesh,
+  MeshBasicMaterial,
+  RingGeometry,
+} from 'three';
 import type { Guide, GuideShape } from '../game/guide';
+import type { PositionRing } from '../game/position-ring';
 
 const Z = 0.0015;
 
@@ -13,10 +25,34 @@ export class GuideView {
   );
   private readonly object = this.line('#f2c14e', 0.9);
   private readonly tangent = this.line('#9fd3ff', 0.5);
+  /** The Position ring (career): a dark disc with a darker rim, a unit circle scaled to size. */
+  private readonly ring = new Group();
 
   constructor() {
     this.group.add(this.ghost);
     this.group.renderOrder = 2;
+    const disc = new Mesh(
+      new CircleGeometry(1, 64),
+      new MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.22, depthWrite: false }),
+    );
+    const rim = new Mesh(
+      new RingGeometry(0.94, 1, 64),
+      new MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.5, depthWrite: false }),
+    );
+    // Under the guide lines.
+    disc.renderOrder = rim.renderOrder = 1;
+    this.ring.add(disc, rim);
+    this.ring.position.z = Z * 0.5;
+    this.ring.visible = false;
+    this.group.add(this.ring);
+  }
+
+  /** Shows (or hides) the Position ring. */
+  setRing(r: PositionRing | null): void {
+    this.ring.visible = r !== null;
+    if (!r) return;
+    this.ring.position.set(r.centre.x, r.centre.y, Z * 0.5);
+    this.ring.scale.set(r.radius, r.radius, 1);
   }
 
   private line(color: string, opacity: number): Line {

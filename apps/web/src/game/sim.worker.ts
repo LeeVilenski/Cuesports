@@ -7,6 +7,8 @@ export interface SimRequest {
   table: TableSpec;
   balls: BallState[];
   shot: ShotInput;
+  /** A preview (the Position ring): no frames, only where the balls end up. */
+  preview?: boolean;
 }
 
 export interface SimResponse {
@@ -16,9 +18,9 @@ export interface SimResponse {
 }
 
 self.onmessage = (e: MessageEvent<SimRequest>) => {
-  const { id, table, balls, shot } = e.data;
+  const { id, table, balls, shot, preview } = e.data;
   const t0 = performance.now();
-  const result = simulate(table, balls, shot, { sampleRate: 120 });
+  const result = simulate(table, balls, shot, preview ? { sampleRate: 0, maxTime: 40 } : { sampleRate: 120 });
   const ms = performance.now() - t0;
   const transfer: Transferable[] = [];
   for (const f of result.frames)

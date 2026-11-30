@@ -3,13 +3,13 @@ import type { MatchGame } from './match';
 import type { ShotRecord } from './record';
 
 /**
- * Your career player: six attributes rated 1–99, the XP behind each one, a player level with skill
+ * Your career player: eight attributes rated 1–99, the XP behind each one, a player level with skill
  * points to spend, and a familiarity with each game. They only change career matches and career
  * training. At 99 (and full familiarity) you play exactly as in quick play: no extra error, the
  * full spin and elevation range and the longest guide.
  */
 
-export type Attr = 'vision' | 'nerve' | 'cueing' | 'spin' | 'cushion' | 'rest' | 'touch';
+export type Attr = 'vision' | 'position' | 'nerve' | 'cueing' | 'spin' | 'cushion' | 'rest' | 'touch';
 
 export const ATTRS: { id: Attr; label: string; low: string; trained: string }[] = [
   {
@@ -17,6 +17,12 @@ export const ATTRS: { id: Attr; label: string; low: string; trained: string }[] 
     label: 'Vision',
     low: 'Guide lines: object ball, cue ball, spin, then cushion rebounds',
     trained: 'Pots, combinations, plants, cannons and snookers escaped',
+  },
+  {
+    id: 'position',
+    label: 'Position',
+    low: 'The ring where the cue ball will stop: wide at first, tighter as it rises, never exact',
+    trained: 'Pots in a row, snookers left and position drills',
   },
   {
     id: 'nerve',
@@ -71,10 +77,28 @@ export interface CareerPlayer {
   familiarity: Partial<Record<MatchGame, number>>;
 }
 
-/** The situational skills (Composure, Cushion craft, Rest play) start at 1: no lines on those shots. */
-export const START: Ratings = { vision: 1, nerve: 1, cueing: 15, spin: 10, cushion: 1, rest: 1, touch: 15 };
+/** A new career starts with every skill at 1. (An older save gets any skill it lacks at 1 too.) */
+export const START: Ratings = {
+  vision: 1,
+  position: 1,
+  nerve: 1,
+  cueing: 1,
+  spin: 1,
+  cushion: 1,
+  rest: 1,
+  touch: 1,
+};
 
-const zero = (): Ratings => ({ vision: 0, nerve: 0, cueing: 0, spin: 0, cushion: 0, rest: 0, touch: 0 });
+const zero = (): Ratings => ({
+  vision: 0,
+  position: 0,
+  nerve: 0,
+  cueing: 0,
+  spin: 0,
+  cushion: 0,
+  rest: 0,
+  touch: 0,
+});
 
 export const newPlayer = (): CareerPlayer => ({
   ratings: { ...START },
@@ -197,6 +221,8 @@ export interface ShotTuning {
   felt: number;
   /** The skill setting the guide on this shot. */
   lines: Attr;
+  /** Your Position rating on this shot (1–99): the size of the ring where the cue ball stops. */
+  position: number;
 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * Math.max(0, Math.min(1, t));
@@ -286,6 +312,7 @@ export function shotTuning(
     squirt: x('touch'),
     maxTip: lerp(0.22, FULL_TIP, x('spin')),
     maxElevation: FULL_ELEVATION,
+    position: r.position,
   };
 }
 
@@ -345,6 +372,12 @@ export function shotXp(rec: ShotRecord, events: readonly PhysicsEvent[]): Partia
   return g;
 }
 
+/**
+ * Position XP for a pot that keeps a run going: nothing for the first pot of a visit, then a
+ * little more for each one after (2 for the second, 3 for the third…, at most 6).
+ */
+export const runXp = (run: number): number => (run < 2 ? 0 : Math.min(6, run));
+
 /** XP for the match itself: player-level XP, and Nerve for winning it and for deciding racks. */
 export function matchXp(won: boolean, deciders: number, champion: boolean): { level: number; nerve: number } {
   return { level: 30 + (won ? 40 : 0) + (champion ? 100 : 0), nerve: (won ? 8 : 2) + 10 * deciders };
@@ -371,8 +404,8 @@ export const TRAINING: Training[] = [
   { id: 'straight-in', attrs: ['cueing'] },
   { id: 'thin-cut', attrs: ['vision', 'cueing'] },
   { id: 'long-red', attrs: ['cueing', 'nerve'] },
-  { id: 'stop-shot', attrs: ['spin', 'touch'] },
-  { id: 'screw-back', attrs: ['spin'] },
+  { id: 'stop-shot', attrs: ['position', 'spin', 'touch'] },
+  { id: 'screw-back', attrs: ['spin', 'position'] },
   { id: 'bank', attrs: ['cushion', 'vision'] },
   { id: 'combination', attrs: ['vision'] },
   { id: 'three-balls', attrs: ['touch', 'vision'] },
