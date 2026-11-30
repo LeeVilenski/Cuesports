@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { chooseShot, type AiShot } from '@cuesports/ai';
-import type { BallState } from '@cuesports/physics';
+import type { BallState, ShotInput } from '@cuesports/physics';
 import {
   BALKLINE_47_2,
   BALKLINE_71_2,
@@ -35,6 +35,8 @@ export interface AiRequest {
   budgetMs: number;
   /** Personality: −1 cautious to 1 attacking. */
   attack?: number;
+  /** Shots already tried from this position that failed to hit a ball on. */
+  failed?: ShotInput[];
 }
 
 export interface AiResponse {
@@ -75,6 +77,7 @@ self.onmessage = (e: MessageEvent<AiRequest>) => {
     simTable: r.simTable,
     budgetMs: r.budgetMs,
     attack: r.attack ?? 0,
+    failed: r.failed ?? [],
     now: () => performance.now(),
   });
   (self as unknown as DedicatedWorkerGlobalScope).postMessage({

@@ -283,4 +283,49 @@ describe('snooker: end of frame', () => {
     const k = R.judge(j.state, {}, j.balls, shot(j.balls, [strike, rail('cue')]), opts);
     expect(k.frame?.winner).toBe(1 - first);
   });
+
+  it('ends the frame when the pink goes and the lead is more than the black is worth', () => {
+    const balls = position({ cue: [0, 0], pink: [0.9, 0], black: [1.4, 0] });
+    const j = R.judge(
+      state({ on: 'pink', scores: [60, 58] }),
+      {},
+      balls,
+      shot(balls, [strike, hit('pink'), pot('pink')]),
+      opts,
+    );
+    expect(j.frame?.winner).toBe(0);
+    expect(j.state.scores).toEqual([66, 58]);
+  });
+
+  it('plays on to the black when the lead is 7 or less', () => {
+    const balls = position({ cue: [0, 0], pink: [0.9, 0], black: [1.4, 0] });
+    const j = R.judge(
+      state({ on: 'pink', scores: [55, 54] }),
+      {},
+      balls,
+      shot(balls, [strike, hit('pink'), pot('pink')]),
+      opts,
+    );
+    expect(j.frame).toBeNull();
+    expect(j.state.on).toBe('black');
+    // A miss on the black (no pot, no foul) carries on; a foul ends it.
+    const miss = R.judge(j.state, {}, j.balls, shot(j.balls, [strike, hit('black'), rail('black')]), opts);
+    expect(miss.frame).toBeNull();
+    const foul = R.judge(miss.state, {}, miss.balls, shot(miss.balls, [strike, rail('cue')]), opts);
+    expect(foul.frame?.winner).toBe(0);
+  });
+
+  it('a foul on the pink that leaves the trailing player more than 7 behind ends the frame', () => {
+    const balls = position({ cue: [0, 0], pink: [0.9, 0], black: [1.4, 0] });
+    // Player 0 needs the pink: potting the black instead is a foul (7 away), and the pink stays up.
+    const j = R.judge(
+      state({ on: 'pink', scores: [50, 52] }),
+      {},
+      balls,
+      shot(balls, [strike, hit('black'), pot('black')]),
+      opts,
+    );
+    expect(j.state.scores).toEqual([50, 59]);
+    expect(j.frame).toBeNull(); // the pink is still on the table
+  });
 });

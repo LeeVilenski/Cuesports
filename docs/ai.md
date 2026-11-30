@@ -59,6 +59,20 @@ Amateur about 0.5 with 17% fouls.
 In the game, the next shot starts half a second after the last ball drops, so a pot is seen to settle
 in the pocket before the camera moves on.
 
+## Snooker: snookers, concessions and escapes
+
+- **Needing snookers.** When the points left can't make up the deficit, the AI counts the snookers it
+  needs (4 a snooker while reds are up, else the ball on's value). It still pots balls that keep that
+  number the same, avoids ones that raise it, and values leaving the opponent snookered highly.
+- **Conceding.** On its turn it concedes the frame when it needs more snookers than it will play on
+  for: Beginner and Amateur none, Club 1, Semi-pro 1 (2 in ranking events and majors), Pro 2 (3 in
+  majors and the tour finals). Nobody plays on needing more than three.
+- **Escapes.** Snookered (no ball on hittable on both edges), every level looks at one-cushion
+  escapes on a fine fan, refines the best, and re-runs the candidates with its own errors to pick the
+  one that hits the ball on most reliably. If an escape misses and the balls are replaced, the game
+  tells the AI what it tried from that position: it doesn't play that stroke again, and plays the
+  next attempt with more care (smaller errors each time).
+
 ## Not yet
 
 Two-cushion kicks, banks (object ball off a cushion), safety play that plans two shots ahead, and snooker shot

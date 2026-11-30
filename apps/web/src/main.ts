@@ -134,7 +134,7 @@ import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800-italic.css';
-import { chooseDecision } from '@cuesports/ai';
+import { chooseDecision, shouldConcedeSnooker, snookerGrit } from '@cuesports/ai';
 import { AiClient } from './game/ai-client';
 import {
   advance as tutorialAdvance,
@@ -156,6 +156,7 @@ import {
   theD,
   type ShotDeclaration,
   type OnePocketState,
+  type SnookerState,
 } from '@cuesports/rules';
 
 // ---------------------------------------------------------------------------------------------
@@ -1029,7 +1030,16 @@ function endPlayback(): void {
   const wasReplay = replaying;
   if (replaying || match) {
     if (match && !replaying && last) {
-      match.judge(decl, last.before, result, last.shot);
+      const judged = match.judge(decl, last.before, result, last.shot);
+      if (aiIntended && match.isAi(last.shooter)) {
+        // Remember an escape that missed, in case the balls are put back.
+        if (judged.fouls.some((f) => f.code === 'no-contact' || f.code === 'wrong-ball-first')) {
+          if (failedEscapes.size > 40) failedEscapes.clear();
+          const tried = failedEscapes.get(aiIntended.key) ?? [];
+          failedEscapes.set(aiIntended.key, [...tried, aiIntended.shot]);
+        }
+      }
+      aiIntended = null;
       if (match.config.career && last.shooter === 0) {
         const rec = match.record.racks.flatMap((r) => r.shots).at(-1);
         if (rec && rec.player === 0) {
@@ -1125,6 +1135,35 @@ function endPlayback(): void {
   dirty = true;
 }
 
+/** Escapes the computer tried and missed with, by position: after "replace the balls" it tries another. */
+const failedEscapes = new Map<string, ShotInput[]>();
+/** The computer's shot in play: what it meant to play, from which position. */
+let aiIntended: { key: string; shot: ShotInput } | null = null;
+
+const positionKey = (bs: readonly BallState[]): string =>
+  bs
+    .filter((b) => b.state !== 'pocketed')
+    .map((b) => `${b.id}:${b.pos.x.toFixed(3)},${b.pos.y.toFixed(3)}`)
+    .sort()
+    .join('|');
+
+/** How much a career match matters to the computer: 0 small events, 1 ranking events, 2 majors. */
+function aiStakes(m: Match): number {
+  const id = m.config.career?.event;
+  const e = id ? careerEvent(id) : undefined;
+  if (!e) return 0;
+  const kind = (e as { kind?: string }).kind;
+  if (kind === 'major' || kind === 'finals') return 2;
+  return kind === 'ranking' || e.tier >= 3 ? 1 : 0;
+}
+
+/** A computer snooker player who needs more snookers than it will play on for gives the frame up. */
+function aiConcedes(m: Match): boolean {
+  if (m.config.game !== 'snooker' || m.config.drill || m.rackResult) return false;
+  const level = m.config.ai ?? 3;
+  return shouldConcedeSnooker(m.state as SnookerState, balls, m.turn.player, snookerGrit(level, aiStakes(m)));
+}
+
 /** Lets the computer take its turn: answer a decision, or think, place the cue ball and play. */
 function maybeAiTurn(): void {
   if (!match || aiBusy || phase !== 'aim' || !aiTurn()) return;
@@ -1151,7 +1190,9 @@ function maybeAiTurn(): void {
     simTable,
     budgetMs: 1500,
     attack: m.config.aiAttack ?? 0,
+    failed: failedEscapes.get(positionKey(balls)) ?? [],
   };
+  const key = positionKey(balls);
   if (t.decision) {
     const choice = chooseDecision({
       ruleset: m.ruleset,
@@ -1184,6 +1225,19 @@ function maybeAiTurn(): void {
     window.setTimeout(decide, 1100);
     return;
   }
+  if (aiConcedes(m)) {
+    status(`${m.config.players[t.player]} needs too many snookers…`);
+    window.setTimeout(() => {
+      if (stale()) return;
+      aiBusy = false;
+      hud.setBusy(false);
+      syncCanReplay();
+      m.concede();
+      saveMatch();
+      syncTurn();
+    }, 1500);
+    return;
+  }
   status(`${m.config.players[t.player]} is thinking…`);
   const started = performance.now();
   void aiClient.choose(input).then(({ ai }) => {
@@ -1205,6 +1259,7 @@ function maybeAiTurn(): void {
       }
       aiLinedUp = true;
       syncCanReplay();
+      aiIntended = { key, shot: ai.intended };
       chooseCueBall(ai.shot.ball);
       if (ai.place) placeCue(ai.place, true);
       shot = { ...ai.shot };

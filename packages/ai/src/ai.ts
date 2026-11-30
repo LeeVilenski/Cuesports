@@ -1,8 +1,10 @@
 import { cloneBall, cueClearElevation, simulate, type BallState, type ShotInput } from '@cuesports/physics';
 import {
   canPlaceCueBall,
+  isSnookered,
   theD,
   type Judgement,
+  type SnookerState,
   type Ruleset,
   type ShotDeclaration,
   type Turn,
@@ -10,6 +12,7 @@ import {
 import { Rng, type TableSpec, type Vec2 } from '@cuesports/shared';
 import { bestPotEase, len, pathClear, potLine, sub, unit, type PotLine } from './geometry';
 import { skill as skillFor, type SkillProfile } from './skill';
+import { snookerSituation } from './snooker-plan';
 
 /**
  * Shot search: generate candidate shots (pots, safeties, breaks, cue-ball placements), simulate each
@@ -40,11 +43,19 @@ export interface AiInput<S = unknown, O = unknown> {
   attack?: number;
   /** Play the chosen shot exactly, without the player's errors (tests and diagnostics). */
   perfect?: boolean;
+  /**
+   * Shots this player already tried from this very position that failed to hit a ball on (the balls
+   * were replaced after a miss). It tries something else, and takes more care over it.
+   */
+  failed?: ShotInput[];
   now?: () => number;
 }
 
 export interface AiShot {
+  /** The shot as played, with the player's errors. */
   shot: ShotInput;
+  /** The shot the player meant to play. */
+  intended: ShotInput;
   decl: ShotDeclaration;
   /** Where to put the cue ball first (ball in hand). */
   place?: Vec2;
@@ -377,16 +388,21 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
   const hlR = rulesTable.playfield.length / 2 - cue.radius;
   const hwR = rulesTable.playfield.width / 2 - cue.radius;
   for (const spot of spots.slice(0, 1)) {
-    const reachable = targetBalls.some((t) =>
-      pathClear(input.balls, spot, t.pos, cue.radius * 0.5, [cue.id, t.id]),
+    // Snookered (no ball on can be hit full on both edges): a straight shot past the ball in the
+    // way is a gamble, so look properly at going off a cushion.
+    const ballsHere = input.balls.map((b) => (b.id === cueOf(input) ? { ...b, pos: spot } : b));
+    const reachable = !isSnookered(
+      ballsHere,
+      cueOf(input),
+      targetBalls.map((t) => t.id),
     );
     if (reachable && sk.level < 4) continue;
     // The cushion does not reflect like a mirror (pace, spin and friction bend the angle), so try a
-    // fan of aims around each mirror line and let the simulation find the ones that work.
-    const near = [...targetBalls]
-      .sort((a, b) => len(sub(a.pos, spot)) - len(sub(b.pos, spot)))
-      .slice(0, reachable ? 3 : 2);
-    const fan = reachable ? [0] : [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+    // fan of aims around each mirror line and let the simulation find the ones that work (the best
+    // are then refined: over a couple of metres a degree is more than a ball's width).
+    const near = [...targetBalls].sort((a, b) => len(sub(a.pos, spot)) - len(sub(b.pos, spot))).slice(0, 3);
+    const fan = reachable ? [0] : Array.from({ length: 13 }, (_, k) => k - 6);
+    const kickSpeeds = [1.8, 2.8];
     for (const t of near) {
       const mirrors: Vec2[] = [
         { x: 2 * hlR - t.pos.x, y: t.pos.y },
@@ -397,7 +413,7 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
       for (const m of mirrors) {
         const base = Math.atan2(m.y - spot.y, m.x - spot.x);
         for (const deg of fan) {
-          for (const speed of [1.8, 2.8]) {
+          for (const speed of kickSpeeds) {
             cands.push({
               shot: {
                 ball: cueOf(input),
@@ -515,6 +531,12 @@ function score(
     s += gain * 40;
   }
   if (j.fouls.length) s -= 300;
+  // Needing snookers, a shot that leaves it needing even more (a low colour after a red) is a step back.
+  if (needsSnookers(input)) {
+    const was = snookerSituation(input.state as SnookerState, input.balls, me).snookersNeeded;
+    const now = snookerSituation(j.state as SnookerState, j.balls, me).snookersNeeded;
+    if (now > was) s -= 400 * Math.min(3, now - was);
+  }
   const rulesTable = input.ruleset.table;
   const myTurn = j.turn.player === me && !j.turn.decision;
   if (myTurn) {
@@ -528,8 +550,30 @@ function score(
       j.turn.ballInHand !== 'none' ? 0.75 : bestPotEase(rulesTable, j.balls, j.turn.targets, j.turn.cueBall);
     const attack = Math.max(-1, Math.min(1, input.attack ?? 0));
     s -= (sk.safeties ? 300 : 120) * ease * (1 - 0.6 * attack);
+    // Needing snookers, the frame can only be won from the opponent's fouls: lay them.
+    if (needsSnookers(input) && !j.fouls.length && j.turn.ballInHand === 'none' && !j.turn.decision) {
+      const cueBall = j.turn.cueBall ?? 'cue';
+      if (isSnookered(j.balls, cueBall, j.turn.targets)) s += sk.safeties ? 600 : 250;
+    }
   }
   return s;
+}
+
+/** A snooker player who can't win on the points left: they need the opponent to foul. */
+function needsSnookers(input: AiInput): boolean {
+  if (!isSnooker(input.ruleset as Ruleset<unknown, unknown>)) return false;
+  const state = input.state as SnookerState;
+  if (!state?.scores) return false;
+  return snookerSituation(state, input.balls, input.me).snookersNeeded > 0;
+}
+
+/** Whether two shots from the same position are essentially the same stroke. */
+function sameStroke(a: ShotInput, b: ShotInput): boolean {
+  let d = Math.abs(a.aim - b.aim) % (2 * Math.PI);
+  if (d > Math.PI) d = 2 * Math.PI - d;
+  if (d > (0.8 * Math.PI) / 180) return false;
+  const r = a.speed / b.speed;
+  return r > 0.7 && r < 1.45;
 }
 
 function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | null): number {
@@ -556,6 +600,35 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
   // (Breaks, plants and kicks need the pace.)
   const force = c.label.startsWith('pot') ? Math.max(0, c.shot.speed - 3.5) * 70 : 0;
   return score(input, sk, j, beforePoints) - force;
+}
+
+/**
+ * The best few cushion escapes are retried with finer aims and other paces, so the one played hits
+ * the ball on with room to spare rather than just catching it.
+ */
+function refineKicks(input: AiInput, sk: SkillProfile, scored: { c: Candidate; s: number }[]): void {
+  const kicks = scored.filter((e) => e.c.label.startsWith('kick')).slice(0, 3);
+  for (const k of kicks) {
+    for (const [dAim, pace] of [
+      [-0.5, 1],
+      [-0.25, 1],
+      [0.25, 1],
+      [0.5, 1],
+      [0, 0.8],
+      [0, 1.25],
+    ] as const) {
+      const c: Candidate = {
+        ...k.c,
+        shot: {
+          ...k.c.shot,
+          aim: k.c.shot.aim + (dAim * Math.PI) / 180,
+          speed: clamp(k.c.shot.speed * pace, MIN_CUE, MAX_CUE),
+        },
+      };
+      scored.push({ c, s: evaluate(input, c, sk, null) });
+    }
+  }
+  scored.sort((a, b) => b.s - a.s);
 }
 
 /** Applies a player's errors to a shot. */
@@ -657,7 +730,18 @@ export function chooseShot(input: AiInput): AiShot {
 }
 
 function chooseShotWith(input: AiInput): AiShot {
-  const sk = skillFor(input.level);
+  const failed = input.failed ?? [];
+  // After failing from here, the player takes more care: tighter errors with each attempt.
+  const care = Math.max(0.45, 0.75 ** failed.length);
+  const base = skillFor(input.level);
+  const sk: SkillProfile = {
+    ...base,
+    aimSigma: base.aimSigma * care,
+    powerSigma: base.powerSigma * care,
+    tipSigma: base.tipSigma * care,
+    // and never picks a lesser shot on purpose.
+    sloppiness: failed.length ? 0 : base.sloppiness,
+  };
   const rng = new Rng(input.seed);
   const now = input.now ?? (() => Date.now());
   const start = now();
@@ -673,17 +757,29 @@ function chooseShotWith(input: AiInput): AiShot {
     if (now() - start > budget * 0.75 && scored.length >= 8) break;
   }
   scored.sort((a, b) => b.s - a.s);
+  const cueBall = input.balls.find((b) => b.id === cueOf(input));
+  const snookered =
+    !!cueBall &&
+    input.turn.ballInHand === 'none' &&
+    input.turn.targets.length > 0 &&
+    isSnookered(input.balls, cueOf(input), input.turn.targets);
+  if (snookered) refineKicks(input, sk, scored);
   if (sk.level >= 3) refineSpin(input, sk, scored, () => now() - start > budget * 0.85);
-  // Robustness: re-run the best few with errors and average.
-  if (sk.robustness > 0) {
-    for (const entry of scored.slice(0, sk.level >= 4 ? 8 : 5)) {
+  // Robustness: re-run the best few with errors and average. Snookered, every player looks at how
+  // reliably each escape hits the ball on before choosing one.
+  const reruns = snookered ? Math.max(sk.robustness, 4) : sk.robustness;
+  if (reruns > 0) {
+    const top = scored.slice(0, snookered ? 10 : sk.level >= 4 ? 8 : 5);
+    for (const entry of top) {
       let sum = entry.s;
-      for (let k = 0; k < sk.robustness; k++) sum += evaluate(input, entry.c, sk, rng);
-      entry.s = sum / (sk.robustness + 1);
-      if (now() - start > budget) break;
+      for (let k = 0; k < reruns; k++) sum += evaluate(input, entry.c, sk, rng);
+      entry.s = sum / (reruns + 1);
+      if (now() - start > budget * (snookered ? 1.6 : 1)) break;
     }
-    scored.sort((a, b) => b.s - a.s);
   }
+  // What it already tried from here and missed with is not tried again.
+  if (failed.length) for (const e of scored) if (failed.some((f) => sameStroke(e.c.shot, f))) e.s -= 800;
+  scored.sort((a, b) => b.s - a.s);
   let pick = scored[0];
   if (pick && rng.next() < sk.sloppiness) {
     // A weaker player sometimes picks a lesser shot, but not one it can see is a foul.
@@ -693,14 +789,16 @@ function chooseShotWith(input: AiInput): AiShot {
   }
   if (!pick) {
     const cue = input.balls.find((b) => b.id === cueOf(input))!;
+    const fallback: ShotInput = {
+      ball: cueOf(input),
+      aim: Math.atan2(-cue.pos.y, -cue.pos.x),
+      elevation: 0,
+      tip: { a: 0, b: 0 },
+      speed: 2,
+    };
     return {
-      shot: {
-        ball: cueOf(input),
-        aim: Math.atan2(-cue.pos.y, -cue.pos.x),
-        elevation: 0,
-        tip: { a: 0, b: 0 },
-        speed: 2,
-      },
+      shot: fallback,
+      intended: fallback,
       decl: {},
       label: 'no shot found',
       score: -1e5,
@@ -709,6 +807,7 @@ function chooseShotWith(input: AiInput): AiShot {
   }
   return {
     shot: input.perfect ? pick.c.shot : withErrors(pick.c.shot, sk, rng),
+    intended: pick.c.shot,
     decl: pick.c.decl,
     ...(pick.c.place ? { place: pick.c.place } : {}),
     // A "safety" that keeps the table (it pots something on the way) is really an attacking shot.
