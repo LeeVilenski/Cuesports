@@ -291,7 +291,7 @@ describe('XP from play', () => {
 
   it('trains on the challenges', () => {
     for (const t of TRAINING) expect(CHALLENGES.some((c) => c.id === t.id)).toBe(true);
-    const t = TRAINING.find((x) => x.id === 'bank')!;
+    const t = TRAINING.find((x) => x.id === 'baulk-safety')!;
     expect(trainingXp(t, 3).cushion).toBeGreaterThan(trainingXp(t, 0).cushion!);
     const s = train(newCareer(), t, 3);
     expect(s.trainingReady).toBe(false);

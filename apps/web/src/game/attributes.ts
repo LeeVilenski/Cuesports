@@ -46,7 +46,7 @@ export const ATTRS: { id: Attr; label: string; low: string; trained: string }[] 
     id: 'cushion',
     label: 'Cushion craft',
     low: 'Your guide lines with the cue ball on the cushion, or the cue raised over a ball or the rail: none at first',
-    trained: 'Pots off the cushion, banks, kicks and escapes',
+    trained: 'Pots and safeties with the cue ball on the cushion, banks, kicks and escapes',
   },
   {
     id: 'rest',
@@ -399,16 +399,22 @@ export interface Training {
   attrs: Attr[];
 }
 
-/** Training sessions: the challenges, each working on one or two attributes. */
+/**
+ * Training sessions: the challenges, each working on the skills it actually tests. A drill for a
+ * hard-shot skill puts you in that situation, so that skill sets your guide: Cushion craft with the
+ * cue ball tight on the cushion, Rest play out of reach, Composure on pressure shots.
+ */
 export const TRAINING: Training[] = [
-  { id: 'straight-in', attrs: ['cueing'] },
-  { id: 'thin-cut', attrs: ['vision', 'cueing'] },
-  { id: 'long-red', attrs: ['cueing', 'nerve'] },
-  { id: 'stop-shot', attrs: ['position', 'spin', 'touch'] },
-  { id: 'screw-back', attrs: ['spin', 'position'] },
-  { id: 'bank', attrs: ['cushion', 'vision'] },
+  { id: 'fine-cut', attrs: ['vision'] },
   { id: 'combination', attrs: ['vision'] },
-  { id: 'three-balls', attrs: ['touch', 'vision'] },
+  { id: 'long-red', attrs: ['cueing'] },
+  { id: 'screw-back', attrs: ['spin', 'position'] },
+  { id: 'stop-shot', attrs: ['position', 'touch'] },
+  { id: 'three-balls', attrs: ['position', 'vision'] },
+  { id: 'rail-cut', attrs: ['cushion'] },
+  { id: 'baulk-safety', attrs: ['cushion', 'touch'] },
+  { id: 'rest-cut', attrs: ['rest'] },
+  { id: 'pressure-run', attrs: ['nerve', 'position'] },
 ];
 
 /** XP from a training session: something for trying, more for each star. */
