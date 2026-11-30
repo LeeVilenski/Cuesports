@@ -24,6 +24,7 @@ const CLOTHES = [
 ];
 const FORMAL = ['#111111', '#16181d', '#1c1c24', '#2a1e1e', '#e9e4da', '#3a1020', '#12223a'];
 const SKIN = ['#f1c9a5', '#e0ac7e', '#c68a5c', '#8d5a3b', '#5c3a24', '#f5d7bd'];
+const SHOES = ['#141414', '#2a1d14', '#3b2a1e', '#1e2230', '#d8d8d8'];
 const HAIR = ['#1a120c', '#3a2414', '#6b4a2a', '#a8a29a', '#c9a060', '#222222'];
 
 const pick = <T>(b: RoomBuilder, xs: T[]): T => xs[b.rng.int(xs.length)]!;
@@ -93,6 +94,7 @@ const lookOf = (b: RoomBuilder, formal: boolean, legs: string[]): Record<PersonP
   legs: tone(b, pick(b, legs)),
   skin: tone(b, pick(b, SKIN), 0.55),
   hair: tone(b, pick(b, HAIR), 0.5),
+  shoes: tone(b, pick(b, SHOES), 0.5),
 });
 
 /** A seated spectator at (x, y) on a seat at height z, facing `rot`. */
