@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PhysicsEvent } from '@cuesports/physics';
-import { layoutSeed, positionRing, RING, ringEvents, ringRadius } from './position-ring';
+import { clippedCircle, layoutSeed, positionRing, RING, ringEvents, ringRadius } from './position-ring';
 
 const half = { x: 1.78, y: 0.89 };
 
@@ -69,5 +69,18 @@ describe('the Position ring', () => {
     });
     expect(b.centre.x - a.centre.x).toBeCloseTo(0.1);
     expect(b.centre.y).toBeCloseTo(a.centre.y);
+  });
+
+  it('is cut off at the cushions', () => {
+    const ring = { centre: { x: 1.6, y: 0.8 }, radius: 0.4 };
+    const pts = clippedCircle(ring, 1, half, 64);
+    for (const p of pts) {
+      expect(Math.abs(p.x)).toBeLessThanOrEqual(half.x);
+      expect(Math.abs(p.y)).toBeLessThanOrEqual(half.y);
+    }
+    // Away from the cushions it is still a circle.
+    const left = pts[32]!;
+    expect(left.x).toBeCloseTo(1.2);
+    expect(left.y).toBeCloseTo(0.8);
   });
 });

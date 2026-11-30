@@ -119,3 +119,20 @@ export function layoutSeed(key: string): number {
   for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
   return h >>> 0;
 }
+
+/**
+ * The ring's outline cut off at the cushions: `n` points round the circle at radius `r` (a share
+ * of the ring's radius), each held inside the cloth. Along a cushion the outer and inner edges of
+ * the rim meet, so the rim stops there and the disc runs straight along the cushion.
+ */
+export function clippedCircle(ring: PositionRing, scale: number, half: Vec2, n: number): Vec2[] {
+  const pts: Vec2[] = [];
+  for (let k = 0; k <= n; k++) {
+    const a = (k / n) * Math.PI * 2;
+    pts.push({
+      x: clamp(ring.centre.x + Math.cos(a) * ring.radius * scale, -half.x, half.x),
+      y: clamp(ring.centre.y + Math.sin(a) * ring.radius * scale, -half.y, half.y),
+    });
+  }
+  return pts;
+}

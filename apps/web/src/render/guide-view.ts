@@ -1,6 +1,5 @@
 import {
   BufferGeometry,
-  CircleGeometry,
   Float32BufferAttribute,
   Group,
   Line,
@@ -8,10 +7,9 @@ import {
   LineLoop,
   Mesh,
   MeshBasicMaterial,
-  RingGeometry,
 } from 'three';
 import type { Guide, GuideShape } from '../game/guide';
-import type { PositionRing } from '../game/position-ring';
+import { clippedCircle, type PositionRing, type Vec2 } from '../game/position-ring';
 
 const Z = 0.0015;
 
@@ -25,34 +23,56 @@ export class GuideView {
   );
   private readonly object = this.line('#f2c14e', 0.9);
   private readonly tangent = this.line('#9fd3ff', 0.5);
-  /** The Position ring (career): a dark disc with a darker rim, a unit circle scaled to size. */
-  private readonly ring = new Group();
+  /** The Position ring (career): a dark disc with a darker rim, cut off at the cushions. */
+  private readonly disc = this.ringMesh(0.22);
+  private readonly rim = this.ringMesh(0.5);
 
   constructor() {
     this.group.add(this.ghost);
     this.group.renderOrder = 2;
-    const disc = new Mesh(
-      new CircleGeometry(1, 64),
-      new MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.22, depthWrite: false }),
-    );
-    const rim = new Mesh(
-      new RingGeometry(0.94, 1, 64),
-      new MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.5, depthWrite: false }),
-    );
-    // Under the guide lines.
-    disc.renderOrder = rim.renderOrder = 1;
-    this.ring.add(disc, rim);
-    this.ring.position.z = Z * 0.5;
-    this.ring.visible = false;
-    this.group.add(this.ring);
   }
 
-  /** Shows (or hides) the Position ring. */
-  setRing(r: PositionRing | null): void {
-    this.ring.visible = r !== null;
+  private ringMesh(opacity: number): Mesh {
+    const m = new Mesh(
+      new BufferGeometry(),
+      new MeshBasicMaterial({ color: '#000000', transparent: true, opacity, depthWrite: false }),
+    );
+    // Under the guide lines.
+    m.renderOrder = 1;
+    m.visible = false;
+    this.group.add(m);
+    return m;
+  }
+
+  /** Shows (or hides) the Position ring, inside `half` (half the playfield: the cushion noses). */
+  setRing(r: PositionRing | null, half?: Vec2): void {
+    this.disc.visible = this.rim.visible = r !== null;
     if (!r) return;
-    this.ring.position.set(r.centre.x, r.centre.y, Z * 0.5);
-    this.ring.scale.set(r.radius, r.radius, 1);
+    const box = half ?? { x: Infinity, y: Infinity };
+    const N = 96;
+    const z = Z * 0.5;
+    const outer = clippedCircle(r, 1, box, N);
+    const inner = clippedCircle(r, 0.94, box, N);
+    // The disc: a fan from the centre (always on the cloth) out to the inner edge of the rim.
+    const disc: number[] = [];
+    for (let k = 0; k < N; k++) {
+      const a = inner[k]!;
+      const b = inner[k + 1]!;
+      disc.push(r.centre.x, r.centre.y, z, a.x, a.y, z, b.x, b.y, z);
+    }
+    // The rim: a band between the two edges; where both lie on a cushion it has no width.
+    const rim: number[] = [];
+    for (let k = 0; k < N; k++) {
+      const [i0, i1, o0, o1] = [inner[k]!, inner[k + 1]!, outer[k]!, outer[k + 1]!];
+      rim.push(i0.x, i0.y, z, o0.x, o0.y, z, o1.x, o1.y, z, i0.x, i0.y, z, o1.x, o1.y, z, i1.x, i1.y, z);
+    }
+    this.set3(this.disc, disc);
+    this.set3(this.rim, rim);
+  }
+
+  private set3(m: Mesh, pts: number[]): void {
+    m.geometry.setAttribute('position', new Float32BufferAttribute(pts, 3));
+    m.geometry.computeBoundingSphere();
   }
 
   private line(color: string, opacity: number): Line {

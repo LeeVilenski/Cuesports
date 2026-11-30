@@ -910,6 +910,7 @@ function updateRing(t: ShotTuning | null, cue: BallState | undefined, now: numbe
     const rest = result.final.find((b) => b.id === cueBallId);
     const end = pocket ? pocket.position : rest ? { x: rest.pos.x, y: rest.pos.y } : null;
     if (!end) return;
+    const half = { x: game.table.playfield.length / 2, y: game.table.playfield.width / 2 };
     const ring = positionRing({
       rating,
       pace,
@@ -917,10 +918,10 @@ function updateRing(t: ShotTuning | null, cue: BallState | undefined, now: numbe
       events: result.events,
       cue: cueBallId,
       seed: layoutSeed(layout),
-      half: { x: game.table.playfield.length / 2, y: game.table.playfield.width / 2 },
+      half,
     });
     ringShown = { layout, ring };
-    guideView.setRing(ring);
+    guideView.setRing(ring, half);
     dirty = true;
   });
 }
