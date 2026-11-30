@@ -2946,7 +2946,7 @@ function updatePlayers(dt: number, cue: BallState | undefined): void {
     // The customiser: player 1 stands for inspection, everyone else sits.
     players.forEach((p, i) => {
       p.chair.visible = false;
-      if (p.update(dt, i === 0 ? { kind: 'watch', at: previewSpot() } : { kind: 'sit' })) dirty = true;
+      if (p.update(dt, i === 0 ? { kind: 'watch', at: previewSpot() } : { kind: 'sit' }, dirty)) dirty = true;
       p.group.visible = i === 0;
     });
     cueView.group.visible = false;
@@ -2960,7 +2960,7 @@ function updatePlayers(dt: number, cue: BallState | undefined): void {
     p.chair.visible = inMatch;
     const here = i === 0 || inMatch;
     const want = playerWants(i, cue, gap);
-    if (p.update(menu.isOpen ? 0 : dt, here ? want : { kind: 'sit' })) dirty = true;
+    if (p.update(menu.isOpen ? 0 : dt, here ? want : { kind: 'sit' }, dirty)) dirty = true;
     // The player at the table would block the aim cam while aiming: cue only.
     const blocks =
       i === activePlayer() && rig.mode === 'aim' && phase !== 'playing' && !menu.isOpen && !replaying;

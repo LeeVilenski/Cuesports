@@ -1,5 +1,5 @@
 import { Hand } from './hands';
-import { buildHead } from './head';
+import { buildHead, type Face } from './head';
 import { limbChain, limbTube, type LimbChain } from './limb';
 import {
   BoxGeometry,
@@ -204,6 +204,8 @@ export interface FigureParts {
   torso: Object3D;
   hips: Object3D;
   head: Object3D;
+  /** The face's moving parts: gaze, lids and brows. */
+  face: Face;
   neck: Object3D;
   /** Per side ('l' / 'r'). */
   limbs: Record<'l' | 'r', FigureLimbs>;
@@ -315,7 +317,8 @@ export function buildFigure(
 
   // Head: one sculpted surface with the face, hair and any beard grown from it. Local +z is
   // the face, +y up.
-  const head = buildHead(look, { geo, mat: (m) => track.mat(m) as typeof m });
+  const face = buildHead(look, { geo, mat: (m) => track.mat(m) as typeof m });
+  const head = face.group;
   head.scale.setScalar(1.12);
 
   const sleeveMat = shirt;
@@ -420,5 +423,5 @@ export function buildFigure(
 
     limbs[side] = { shoulder, arm, leg, hand, shoe, parts };
   }
-  return { torso, hips, head, neck, limbs };
+  return { torso, hips, head, face, neck, limbs };
 }
