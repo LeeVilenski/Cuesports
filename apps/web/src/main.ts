@@ -93,7 +93,7 @@ import { cueBonus } from './game/economy';
 import { AGENT, enterEvent, gainsItems, playMatch, shotGains, train, type GainItem } from './game/agent';
 import { matchSituation, rackBadge } from './game/rack-story';
 import { shotFeats, snookered, type Spot } from './game/feats';
-import { layoutSeed, positionRing } from './game/position-ring';
+import { layoutSeed, positionRing, type PositionRing } from './game/position-ring';
 import {
   applyTuning,
   ATTRS,
@@ -854,48 +854,77 @@ function shotInput(cue: BallState, p: number, t: ShotTuning | null): ShotInput {
 
 // ---------------------------------------------------------------------------------------------
 // The Position ring (career only): where the cue ball will stop, roughly. The shot as it stands is
-// simulated quietly once the aim and power settle; the ring's size comes from your Position.
+// simulated quietly over and over as you aim (one at a time), and the ring drawn glides towards
+// each answer, so it moves smoothly; its size comes from your Position.
 
 /** The balls as they lie, as a key: the ring belongs to this layout. */
 const layoutKey = (): string =>
   balls
     .map((b) => (b.state === 'pocketed' ? b.id : `${b.id}${b.pos.x.toFixed(4)},${b.pos.y.toFixed(4)}`))
     .join(';');
-/** The shot (and layout) the ring was last asked for, when it changed, and the answer. */
-let ringWant = '';
-let ringWantSince = 0;
+/** The shot (and layout) the ring was last asked for, and the answer. */
 let ringAsked = '';
 let ringBusy = false;
-let ringShown: { layout: string; ring: ReturnType<typeof positionRing> } | null = null;
-/** How long the shot must hold still before the ring is worked out (ms). */
-const RING_SETTLE = 120;
+let ringShown: { layout: string; ring: PositionRing } | null = null;
+/** The ring as drawn, gliding towards ringShown, and when it was last moved. */
+let ringDrawn: PositionRing | null = null;
+let ringT = 0;
+/** How quickly the ring glides to a new answer: about 63% of the way in this many seconds. */
+const RING_GLIDE = 0.06;
+
+function hideRing(): void {
+  if (!ringShown && !ringDrawn) return;
+  ringShown = null;
+  ringDrawn = null;
+  guideView.setRing(null);
+  dirty = true;
+}
+
+/** Moves the drawn ring part of the way to the latest answer. */
+function glideRing(now: number): void {
+  const dt = Math.min(0.1, Math.max(0, (now - ringT) / 1000));
+  ringT = now;
+  const target = ringShown?.ring;
+  if (!target) return;
+  const half = { x: game.table.playfield.length / 2, y: game.table.playfield.width / 2 };
+  if (!ringDrawn) ringDrawn = target;
+  else {
+    const k = 1 - Math.exp(-dt / RING_GLIDE);
+    const d = ringDrawn;
+    const next = {
+      centre: {
+        x: d.centre.x + (target.centre.x - d.centre.x) * k,
+        y: d.centre.y + (target.centre.y - d.centre.y) * k,
+      },
+      radius: d.radius + (target.radius - d.radius) * k,
+    };
+    // Close enough: settle on it (and stop redrawing).
+    const done =
+      Math.hypot(next.centre.x - target.centre.x, next.centre.y - target.centre.y) < 0.0005 &&
+      Math.abs(next.radius - target.radius) < 0.0005;
+    if (done && d === target) return;
+    ringDrawn = done ? target : next;
+  }
+  guideView.setRing(ringDrawn, half);
+  dirty = true;
+}
 
 function updateRing(t: ShotTuning | null, cue: BallState | undefined, now: number): void {
   const live = t && cue && cue.state !== 'pocketed' && phase === 'aim' && !placing && !menu.isOpen && !viewer;
   if (!live) {
-    if (ringShown) {
-      ringShown = null;
-      guideView.setRing(null);
-      dirty = true;
-    }
-    ringWant = '';
+    hideRing();
+    ringT = now;
     return;
   }
   const layout = layoutKey();
-  if (ringShown && ringShown.layout !== layout) {
-    ringShown = null;
-    guideView.setRing(null);
-    dirty = true;
-  }
+  if (ringShown && ringShown.layout !== layout) hideRing();
+  glideRing(now);
   // In bar mode the ring follows the bar as you pull it; otherwise the last power you played.
   const p = Math.min(hud.strokeMode === 'bar' && stroking ? pull : hud.power, t.maxPower);
   const input = withClearance(shotInput(cue, p, t));
   const want = `${layout}|${cueId}|${input.aim.toFixed(4)}|${input.speed.toFixed(2)}|${input.tip.a.toFixed(3)},${input.tip.b.toFixed(3)}|${input.elevation.toFixed(3)}`;
-  if (want !== ringWant) {
-    ringWant = want;
-    ringWantSince = now;
-  }
-  if (ringBusy || ringAsked === want || now - ringWantSince < RING_SETTLE) return;
+  // One simulation at a time: the next starts as soon as this one is back.
+  if (ringBusy || ringAsked === want) return;
   ringBusy = true;
   ringAsked = want;
   const cueBallId = cueId;
@@ -921,7 +950,6 @@ function updateRing(t: ShotTuning | null, cue: BallState | undefined, now: numbe
       half,
     });
     ringShown = { layout, ring };
-    guideView.setRing(ring, half);
     dirty = true;
   });
 }
