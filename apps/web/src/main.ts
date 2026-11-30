@@ -854,7 +854,7 @@ function shotInput(cue: BallState, p: number, t: ShotTuning | null): ShotInput {
 
 // ---------------------------------------------------------------------------------------------
 // The Position ring (career only): where the cue ball will stop, roughly. The shot as it stands is
-// simulated quietly over and over as you aim (one at a time), and the ring drawn glides towards
+// simulated quietly over and over as you aim (a few times a second), and the ring drawn glides towards
 // each answer, so it moves smoothly; its size comes from your Position.
 
 /** The balls as they lie, as a key: the ring belongs to this layout. */
@@ -870,7 +870,10 @@ let ringShown: { layout: string; ring: PositionRing } | null = null;
 let ringDrawn: PositionRing | null = null;
 let ringT = 0;
 /** How quickly the ring glides to a new answer: about 63% of the way in this many seconds. */
-const RING_GLIDE = 0.06;
+const RING_GLIDE = 0.2;
+/** At most one simulation this often (ms), so the ring doesn't chase every flick of the aim. */
+const RING_EVERY = 150;
+let ringAskedAt = -Infinity;
 
 function hideRing(): void {
   if (!ringShown && !ringDrawn) return;
@@ -923,8 +926,9 @@ function updateRing(t: ShotTuning | null, cue: BallState | undefined, now: numbe
   const p = Math.min(hud.strokeMode === 'bar' && stroking ? pull : hud.power, t.maxPower);
   const input = withClearance(shotInput(cue, p, t));
   const want = `${layout}|${cueId}|${input.aim.toFixed(4)}|${input.speed.toFixed(2)}|${input.tip.a.toFixed(3)},${input.tip.b.toFixed(3)}|${input.elevation.toFixed(3)}`;
-  // One simulation at a time: the next starts as soon as this one is back.
-  if (ringBusy || ringAsked === want) return;
+  // One simulation at a time, and no more often than RING_EVERY.
+  if (ringBusy || ringAsked === want || now - ringAskedAt < RING_EVERY) return;
+  ringAskedAt = now;
   ringBusy = true;
   ringAsked = want;
   const cueBallId = cueId;
