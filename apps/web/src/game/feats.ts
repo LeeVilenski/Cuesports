@@ -141,6 +141,7 @@ export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx:
     names.push('Left them snookered');
     add('touch', 8);
     add('vision', 3);
+    add('position', 6);
   }
   return { names, xp };
 }

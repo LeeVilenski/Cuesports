@@ -93,10 +93,12 @@ import { cueBonus } from './game/economy';
 import { AGENT, enterEvent, gainsItems, playMatch, shotGains, train, type GainItem } from './game/agent';
 import { matchSituation, rackBadge } from './game/rack-story';
 import { shotFeats, snookered, type Spot } from './game/feats';
+import { layoutSeed, positionRing } from './game/position-ring';
 import {
   applyTuning,
   ATTRS,
   PRESSURE_BALL,
+  runXp,
   shotTuning,
   shotXp,
   sumXp,
@@ -837,12 +839,91 @@ function shoot(p: number): void {
   strikeSnookered =
     !!t && !!match && match.turn.ballInHand === 'none' && snookeredNow(cueId, match.turn.targets);
   if (t) p = Math.min(p, t.maxPower);
+  strike(shotInput(cue, p, t), decl, p);
+}
+
+/** The shot as it would be struck at power p: the cue's weight, and your career limits. */
+function shotInput(cue: BallState, p: number, t: ShotTuning | null): ShotInput {
   let input = {
     ...shot,
     speed: strokeSpeed(powerToSpeed(p, game.maxSpeed), shot.tip, cue.mass, DEFAULT_CUE.mass),
   };
   if (t) input = applyTuning(input, t);
-  strike(input, decl, p);
+  return input;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Position ring (career only): where the cue ball will stop, roughly. The shot as it stands is
+// simulated quietly once the aim and power settle; the ring's size comes from your Position.
+
+/** The balls as they lie, as a key: the ring belongs to this layout. */
+const layoutKey = (): string =>
+  balls
+    .map((b) => (b.state === 'pocketed' ? b.id : `${b.id}${b.pos.x.toFixed(4)},${b.pos.y.toFixed(4)}`))
+    .join(';');
+/** The shot (and layout) the ring was last asked for, when it changed, and the answer. */
+let ringWant = '';
+let ringWantSince = 0;
+let ringAsked = '';
+let ringBusy = false;
+let ringShown: { layout: string; ring: ReturnType<typeof positionRing> } | null = null;
+/** How long the shot must hold still before the ring is worked out (ms). */
+const RING_SETTLE = 120;
+
+function updateRing(t: ShotTuning | null, cue: BallState | undefined, now: number): void {
+  const live = t && cue && cue.state !== 'pocketed' && phase === 'aim' && !placing && !menu.isOpen && !viewer;
+  if (!live) {
+    if (ringShown) {
+      ringShown = null;
+      guideView.setRing(null);
+      dirty = true;
+    }
+    ringWant = '';
+    return;
+  }
+  const layout = layoutKey();
+  if (ringShown && ringShown.layout !== layout) {
+    ringShown = null;
+    guideView.setRing(null);
+    dirty = true;
+  }
+  // In bar mode the ring follows the bar as you pull it; otherwise the last power you played.
+  const p = Math.min(hud.strokeMode === 'bar' && stroking ? pull : hud.power, t.maxPower);
+  const input = withClearance(shotInput(cue, p, t));
+  const want = `${layout}|${cueId}|${input.aim.toFixed(4)}|${input.speed.toFixed(2)}|${input.tip.a.toFixed(3)},${input.tip.b.toFixed(3)}|${input.elevation.toFixed(3)}`;
+  if (want !== ringWant) {
+    ringWant = want;
+    ringWantSince = now;
+  }
+  if (ringBusy || ringAsked === want || now - ringWantSince < RING_SETTLE) return;
+  ringBusy = true;
+  ringAsked = want;
+  const cueBallId = cueId;
+  const rating = t.position;
+  const pace = input.speed / game.maxSpeed;
+  void sim.run(simTable, balls.map(cloneBall), structuredClone(input), true).then(({ result }) => {
+    ringBusy = false;
+    // The table has moved on (a shot, a new rack): this one is stale.
+    if (phase !== 'aim' || layoutKey() !== layout) return;
+    const drop = result.events.find((e) => e.type === 'pocket' && e.ball === cueBallId);
+    const pocket = drop?.type === 'pocket' ? game.table.pockets.find((k) => k.id === drop.pocket) : undefined;
+    const rest = result.final.find((b) => b.id === cueBallId);
+    const end = pocket ? pocket.position : rest ? { x: rest.pos.x, y: rest.pos.y } : null;
+    if (!end) return;
+    const half = { x: game.table.playfield.length / 2, y: game.table.playfield.width / 2 };
+    const ring = positionRing({
+      rating,
+      pace,
+      end,
+      events: result.events,
+      cue: cueBallId,
+      seed: layoutSeed(layout),
+      half,
+    });
+    ringShown = { layout, ring };
+    guideView.setRing(ring, half);
+    dirty = true;
+  });
 }
 
 /** The quick-play object-ball line (a fixed 35 cm), for a guide drawn as a shape. */
@@ -1066,6 +1147,18 @@ function endPlayback(): void {
           });
           careerXp = sumXp(careerXp, feats.xp);
           rackFeats.push(...feats.names);
+          // Pots in a row this visit: Position, from the second one on.
+          if (rec.potted.length && !rec.fouls.length) {
+            const shots = match.record.racks.find((r) => r.shots.includes(rec))?.shots ?? [];
+            let run = 0;
+            for (let i = shots.length - 1; i >= 0; i--) {
+              const s = shots[i]!;
+              if (s.player !== 0 || s.isBreak || s.fouls.length || !s.potted.length) break;
+              run++;
+            }
+            const gain = runXp(run);
+            if (gain) careerXp = sumXp(careerXp, { position: gain });
+          }
           // A hard ball potted, cleanly, trains the skill for that kind of shot.
           if (rec.potted.length && !rec.fouls.length) {
             if (strikeFelt >= PRESSURE_BALL)
@@ -2892,6 +2985,7 @@ function frame(now: number): void {
         )
       : null;
   hud.setLimits(tuning);
+  updateRing(tuning, cue, now);
   const speed = powerToSpeed(hud.power, game.maxSpeed);
   // 3-cushion is hard to read without a longer line: on to the first cushion and a stub of the
   // rebound, in the career too (whatever your Vision), unless it is switched off.

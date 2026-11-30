@@ -23,16 +23,27 @@ export class SimClient {
     }
   }
 
-  run(table: TableSpec, balls: BallState[], shot: ShotInput): Promise<{ result: ShotResult; ms: number }> {
+  run(
+    table: TableSpec,
+    balls: BallState[],
+    shot: ShotInput,
+    /** No frames, only where the balls end up (the Position ring). */
+    preview = false,
+  ): Promise<{ result: ShotResult; ms: number }> {
     if (!this.worker) {
       const t0 = performance.now();
-      const result = simulate(table, balls, shot, { sampleRate: 120 });
+      const result = simulate(
+        table,
+        balls,
+        shot,
+        preview ? { sampleRate: 0, maxTime: 40 } : { sampleRate: 120 },
+      );
       return Promise.resolve({ result, ms: performance.now() - t0 });
     }
     const id = this.next++;
     return new Promise((resolve) => {
       this.pending.set(id, resolve);
-      this.worker!.postMessage({ id, table, balls, shot } satisfies SimRequest);
+      this.worker!.postMessage({ id, table, balls, shot, preview } satisfies SimRequest);
     });
   }
 }
