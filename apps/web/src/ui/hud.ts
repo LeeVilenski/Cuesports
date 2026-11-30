@@ -197,6 +197,33 @@ export class Hud {
       setTip(e);
     });
     this.spinBig.addEventListener('pointermove', (e) => e.buttons && setTip(e));
+    // Tapping anywhere outside the sheet closes it, keeping the chosen spin. That tap is
+    // swallowed so it doesn't also aim, shoot or press whatever sits under it.
+    let swallowClick = false;
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (this.spinPanel.hidden) return;
+        const t = e.target as Node;
+        if (this.spinPanel.contains(t) || this.spinMini.contains(t)) return;
+        this.spinPanel.hidden = true;
+        swallowClick = true;
+        e.stopPropagation();
+        e.preventDefault();
+      },
+      true,
+    );
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (!swallowClick) return;
+        swallowClick = false;
+        e.stopPropagation();
+        e.preventDefault();
+      },
+      true,
+    );
+    document.addEventListener('pointerup', () => setTimeout(() => (swallowClick = false)), true);
     this.elevInput.addEventListener('input', () => {
       this.elevation = Number(this.elevInput.value);
       this.elevOut.textContent = `${this.elevation}°`;
@@ -225,7 +252,6 @@ export class Hud {
           },
           'Reset',
         ),
-        h('button', { className: 'chip', onclick: () => this.toggle(this.spinPanel) }, 'Done'),
       ),
     );
 
