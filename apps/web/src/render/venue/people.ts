@@ -6,7 +6,7 @@ import { BufferGeometry, CapsuleGeometry, Quaternion, SphereGeometry, Vector3 } 
  * the person's left, z up, origin on the seat or the floor), and copied for every person.
  */
 
-export type PersonPart = 'top' | 'legs' | 'skin' | 'hair';
+export type PersonPart = 'top' | 'legs' | 'skin' | 'hair' | 'shoes';
 
 export interface PersonShape {
   part: PersonPart;
@@ -83,6 +83,20 @@ export function seatedShape(d: PersonDetail): PersonShape[] {
     ...head(-0.05, 0.73, d),
     { part: 'legs', geo: lap(-0.04, 0.36, 0.085), upper: false },
   ];
+  // Shins down from the knees to the floor a seat's height below, and a shoe on each.
+  const radial = d === 0 ? 5 : 6;
+  for (const s of [-1, 1]) {
+    shapes.push({
+      part: 'legs',
+      geo: limb(v(0.37, s * 0.1, 0.09), v(0.36, s * 0.1, -0.38), 0.06, radial),
+      upper: false,
+    });
+    const shoe = limb(v(0.32, s * 0.1, -0.4), v(0.45, s * 0.1, -0.4), 0.045, d === 0 ? 4 : 5);
+    shoe.translate(0, 0, 0.4);
+    shoe.scale(1, 1.15, 0.75);
+    shoe.translate(0, 0, -0.4);
+    shapes.push({ part: 'shoes', geo: shoe, upper: false });
+  }
   // Arms: from the shoulder down to the hands in the lap.
   if (d === 2)
     for (const s of [-1, 1])
