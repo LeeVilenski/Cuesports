@@ -3,9 +3,9 @@ import type { Attr, Ratings } from './attributes';
 import type { ShotRecord } from './record';
 
 /**
- * Shots worth more than a plain pot, for career XP: escaping a snooker, a combination, a plant,
- * a cannon (the cue ball off one ball and into another that drops), and leaving the other player
- * snookered.
+ * Shots worth more than a plain pot, for career XP: escaping a snooker, a double (a bank in pool:
+ * the potted ball off a cushion first), a combination, a plant, a cannon (the cue ball off one ball
+ * and into another that drops), and leaving the other player snookered.
  */
 
 export interface Spot {
@@ -69,6 +69,8 @@ export interface ShotContext {
   leftSnookered: boolean;
   /** Ball radius. */
   R: number;
+  /** What a ball potted off a cushion is called: a double (snooker, English pool) or a bank (default). */
+  bankWord?: 'Double' | 'Bank shot';
 }
 
 export interface Feats {
@@ -104,10 +106,18 @@ export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx:
   let combo = false;
   let plant = false;
   let cannon = false;
+  let banks = 0;
   for (const id of rec.potted) {
     const drop = events.find((e) => e.type === 'pocket' && e.ball === id)?.t ?? Infinity;
     const hit = events.find((e) => e.type === 'ball' && (e.a === id || e.b === id) && e.t < drop);
     if (!hit || hit.type !== 'ball') continue;
+    // Off a cushion after it was struck, and then into the pocket: a double.
+    if (
+      events.some(
+        (e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === id && e.t > hit.t && e.t < drop,
+      )
+    )
+      banks++;
     const by = hit.a === id ? hit.b : hit.a;
     if (by === cue) {
       // The cue ball reached it only after another ball: a cannon (carom) into the pocket.
@@ -120,6 +130,11 @@ export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx:
     const close = a && b ? Math.hypot(a.x - b.x, a.y - b.y) < 2 * ctx.R * 1.25 : false;
     if (close) plant = true;
     else combo = true;
+  }
+  if (banks) {
+    names.push(`${ctx.bankWord ?? 'Bank shot'}!${banks > 1 ? ` ×${banks}` : ''}`);
+    add('cushion', 5 * banks);
+    add('vision', 3 * banks);
   }
   if (combo) {
     names.push('Combination!');

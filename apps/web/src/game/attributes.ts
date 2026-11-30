@@ -349,10 +349,7 @@ export function shotXp(rec: ShotRecord, events: readonly PhysicsEvent[]): Partia
     const b = at(id);
     const long = cuePos && b ? Math.hypot(b.x - cuePos.x, b.y - cuePos.y) > 1.0 : false;
     add('cueing', long ? 4 : 1);
-    // A bank: the ball reached a cushion before it dropped.
-    const dropT = events.find((e) => e.type === 'pocket' && e.ball === id)?.t ?? Infinity;
-    if (events.some((e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === id && e.t < dropT))
-      add('cushion', 5);
+    // Doubles and banks are feats (feats.ts), named on the HUD.
   }
   if (pots) {
     const { a, b } = rec.shot.tip;

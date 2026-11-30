@@ -30,6 +30,8 @@ export interface ChallengeSpec {
   kind: ChallengeKind;
   /** pot / position: the ball to pot. safety: the ball to hit first. */
   ball?: string;
+  /** pot / position: the pocket it has to go in (any, if not given). */
+  pocket?: string;
   /** pot: it must reach a cushion before it drops. */
   bank?: boolean;
   /** pot: the cue ball must hit this ball first (a combination). */
@@ -123,11 +125,12 @@ export const CHALLENGES: ChallengeSpec[] = [
   {
     id: 'straight-in',
     title: 'Straight in',
-    goal: 'Pot the 1 in the corner.',
+    goal: 'Pot the 1 in the top corner.',
     table: 'nine-ball',
     balls: straight(),
     kind: 'pot',
     ball: '1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
@@ -138,28 +141,31 @@ export const CHALLENGES: ChallengeSpec[] = [
     balls: cut({ x: 0.75, y: 0.35 }, 'top-right', 35, 0.7),
     kind: 'pot',
     ball: '1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
     id: 'stop-shot',
     title: 'Stop shot',
-    goal: 'Pot the 1 and stop the cue ball dead, in the ring.',
+    goal: 'Pot the 1 in the top corner and stop the cue ball dead, in the ring.',
     table: 'nine-ball',
     balls: lineToCorner(-0.1, -0.3, 0.55),
     kind: 'position',
     ball: '1',
     target: { ...ringOnLine(-0.1, -0.3, 0.55 - 2 * R), r: [0.05, 0.1, 0.18] },
+    pocket: 'top-right',
     limit: 3,
   },
   {
     id: 'screw-back',
     title: 'Screw back',
-    goal: 'Pot the 1 and draw the cue ball back into the ring.',
+    goal: 'Pot the 1 in the top corner and draw the cue ball back into the ring.',
     table: 'nine-ball',
     balls: lineToCorner(-0.1, -0.3, 0.55),
     kind: 'position',
     ball: '1',
     target: { ...ringOnLine(-0.1, -0.3, SCREW_BACK_STOP), r: [0.1, 0.18, 0.28] },
+    pocket: 'top-right',
     limit: 3,
   },
   {
@@ -179,12 +185,13 @@ export const CHALLENGES: ChallengeSpec[] = [
   {
     id: 'combination',
     title: 'Combination',
-    goal: 'Hit the 1 first and pot the 2 with it.',
+    goal: 'Hit the 1 first and pot the 2 with it in the top corner.',
     table: 'nine-ball',
     balls: combination(),
     kind: 'pot',
     ball: '2',
     via: '1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
@@ -205,7 +212,7 @@ export const CHALLENGES: ChallengeSpec[] = [
   {
     id: 'long-red',
     title: 'Long red',
-    goal: 'Pot the red the length of a snooker table.',
+    goal: 'Pot the red in the top corner, the length of a snooker table.',
     table: 'snooker',
     balls: (() => {
       const cue = { x: -1.15, y: -0.45 };
@@ -214,6 +221,7 @@ export const CHALLENGES: ChallengeSpec[] = [
     })(),
     kind: 'pot',
     ball: 'red1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
@@ -221,22 +229,24 @@ export const CHALLENGES: ChallengeSpec[] = [
     title: 'The fine cut',
     goal: 'A thin one: cut the 1 into the top corner.',
     table: 'nine-ball',
-    balls: cut({ x: 0.9, y: 0.5 }, 'top-right', 58, 0.8),
+    balls: cut({ x: 0.5, y: 0.35 }, 'top-right', 65, 0.85),
     kind: 'pot',
     ball: '1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
     id: 'rail-cut',
     title: 'Off the cushion',
-    goal: 'The cue ball is tight on the cushion: cut the 1 into the corner.',
+    goal: 'The cue ball is tight on the cushion: cut the 1 into the top corner.',
     table: 'nine-ball',
     balls: [
-      ['cue', -0.25, tight(POOL.playfield.width / 2, POOL.balls.cue.radius)],
-      ['1', 0.75, 0.42],
+      ['cue', -1.0, tight(POOL.playfield.width / 2, POOL.balls.cue.radius)],
+      ['1', 0.45, 0.3],
     ],
     kind: 'pot',
     ball: '1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
@@ -256,7 +266,7 @@ export const CHALLENGES: ChallengeSpec[] = [
   {
     id: 'rest-cut',
     title: 'On the rest',
-    goal: 'Out of reach in the middle of the table: cut the red into the corner on the rest.',
+    goal: 'Out of reach in the middle of the table: cut the red into the top corner on the rest.',
     table: 'snooker',
     balls: [
       ['cue', -0.1, 0.05],
@@ -264,6 +274,7 @@ export const CHALLENGES: ChallengeSpec[] = [
     ],
     kind: 'pot',
     ball: 'red1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
@@ -357,6 +368,10 @@ export function judgeChallenge(spec: ChallengeSpec, run: ChallengeRun, result: S
     return { status: 'won', stars, message: `${Math.round(off * 100)}cm off the cushion.` };
   }
   if (!down.includes(ball)) return again(`Missed the ${name}.`);
+  if (spec.pocket) {
+    const into = result.events.find((e) => e.type === 'pocket' && e.ball === ball);
+    if (into?.type === 'pocket' && into.pocket !== spec.pocket) return again('Wrong pocket.');
+  }
   if (spec.via && firstContact(result, 'cue') !== spec.via) return again(`Hit the ${spec.via} first.`);
   if (spec.bank && !banked(result, ball)) return again('It has to come off a cushion.');
 

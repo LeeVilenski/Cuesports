@@ -1177,6 +1177,7 @@ function endPlayback(): void {
             snookeredBefore: strikeSnookered,
             leftSnookered,
             R: game.table.balls.cue.radius,
+            bankWord: DOUBLE_GAMES.has(game.id) ? 'Double' : 'Bank shot',
           });
           careerXp = sumXp(careerXp, feats.xp);
           rackFeats.push(...feats.names);
@@ -1875,6 +1876,9 @@ let rackXpStart: Partial<Ratings> = {};
 let rackFeats: string[] = [];
 
 /** Fancy shots as chips, for the XP pop and the rack sheet. */
+/** Games where a ball potted off a cushion is a double, not a bank. */
+const DOUBLE_GAMES = new Set(['snooker', 'slosh', 'billiards', 'english']);
+
 const featItems = (names: readonly string[]): GainItem[] =>
   names.map((label) => ({ label, value: '', kind: 'feat' }));
 
