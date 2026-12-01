@@ -7,8 +7,7 @@ export default defineConfig({
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
-  // A click or fill that can't find its target fails in 30s instead of using up the whole test.
-  use: { baseURL: 'http://localhost:4175', trace: 'off', actionTimeout: 30_000 },
+  use: { baseURL: 'http://localhost:4175', trace: 'off' },
   webServer: {
     command: 'pnpm build && pnpm preview --port 4175 --strictPort',
     url: 'http://localhost:4175',
