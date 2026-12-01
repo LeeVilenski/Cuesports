@@ -28,6 +28,7 @@ describe.each([SNOOKER_12FT, CHINESE_8BALL_9FT])('$id: six rails joined by the p
     for (const p of plan.pockets) {
       expect(selfIntersects(p.top)).toBe(false);
       expect(Math.abs(signedArea(p.top))).toBeGreaterThan(0.001);
+      expect(selfIntersects(p.hole)).toBe(false);
     }
   });
 });
@@ -46,7 +47,7 @@ if (process.env.SVG_OUT) {
   );
   const body = [
     ...plan.rails.map((r) => poly(r.timber, '#a25a40') + poly(r.cushion, '#2a8a4a')),
-    ...plan.pockets.map((p) => poly(p.top, '#c48d62')),
+    ...plan.pockets.map((p) => poly(p.hole, '#333') + poly(p.top, '#c48d62')),
     ...nose,
   ].join('\n');
   for (const [name, vb] of [

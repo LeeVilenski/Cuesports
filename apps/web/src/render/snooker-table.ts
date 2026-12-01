@@ -8,6 +8,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   Shape,
+  ShapeGeometry,
   type Texture,
   Vector2,
   Vector3,
@@ -19,7 +20,7 @@ import {
   type SnookerPocketMaterials,
   type Vec3,
 } from './snooker-pocket';
-import type { PocketPlan, SnookerPlan } from './snooker-rails';
+import type { CornerRing, PocketPlan, SnookerPlan } from './snooker-rails';
 
 /**
  * A full-size snooker table, after match tables such as the Riley Aristocrat:
@@ -254,7 +255,8 @@ export function buildSnookerBody(q: SnookerBodyParams): {
     g.add(cushion);
   }
   // The pockets' leather tops, joining the rails.
-  for (const pk of q.plan.pockets) g.add(pocketTop(pk, q.railTop, mats));
+  for (const pk of q.plan.pockets)
+    g.add(pk.ring ? cornerLeather(pk.ring, q.cushionTop, mats) : pocketTop(pk, q.railTop, mats));
 
   // The frieze, set well back under the rails (so the corner nets and ball rails hang clear of it),
   // with small recesses where the nets need room.
@@ -361,6 +363,7 @@ export function buildSnookerBody(q: SnookerBodyParams): {
         ballRadius: q.table.balls.object.radius,
         wellDepth: B.wellDepth,
         cloth: q.cloth,
+        ...(pk.pocket.kind === 'corner' ? { netTop: CORNER_NET_TOP } : {}),
       },
       mats,
     );
@@ -369,6 +372,9 @@ export function buildSnookerBody(q: SnookerBodyParams): {
   }
   return { group: g, runners, floorZ };
 }
+
+/** In a corner pocket the net hangs from just under the leather's lip, all round the hole. */
+const CORNER_NET_TOP = -0.006;
 
 /** Leather tiles for the grain: UVs in tiles of this many metres. */
 const LEATHER_TILE = 0.05;
@@ -508,6 +514,82 @@ function pocketTop(pk: PocketPlan, railTop: number, m: SnookerPocketMaterials): 
     const d = new Mesh(dashGeo, m.stitch);
     d.matrixAutoUpdate = false;
     d.matrix.copy(mx);
+    g.add(d);
+  }
+  return g;
+}
+
+/**
+ * A corner pocket's leather: a rounded band round the back of the hole, from one rail's end to the
+ * other, which makes the corner of the table. Its top is level with the cushions (below the wooden
+ * rails), rolled over into the hole on the inside and down the outside to a short apron, with a
+ * stitched seam near the top. Inside, its lip turns down a little way into the hole, and the net
+ * hangs from just under it.
+ */
+function cornerLeather(ring: CornerRing, cushionTop: number, m: SnookerPocketMaterials): Group {
+  const g = new Group();
+  const B = SNOOKER_BODY;
+  const ri = ring.inner;
+  const ro = ring.outer;
+  const top = cushionTop + 0.001;
+  const seam = top - 0.016;
+  const hem = B.railBottom - 0.006;
+  // The cross-section, (radius, height), from the bottom of the lining in the hole, over the top,
+  // and down the outside to the hem.
+  const prof: [number, number][] = [
+    // Just inside the hole's cloth lining, so the leather is what shows.
+    [ri - 0.0005, CORNER_NET_TOP - 0.004],
+    [ri - 0.0015, CORNER_NET_TOP + 0.004],
+    [ri - 0.0015, top - 0.012],
+    [ri + 0.0015, top - 0.006],
+    [ri + 0.005, top - 0.0018],
+    [ri + 0.011, top - 0.0003],
+    [(ri + ro) / 2, top],
+    [ro - 0.011, top - 0.0003],
+    [ro - 0.005, top - 0.0018],
+    [ro - 0.0005, top - 0.006],
+    [ro + 0.0015, top - 0.011],
+    [ro + 0.002, seam + 0.002],
+    [ro + 0.0012, seam],
+    [ro + 0.002, seam - 0.002],
+    [ro + 0.002, hem + 0.004],
+    [ro + 0.001, hem],
+    [ro - 0.003, hem],
+  ];
+  let sweep = ring.a1 - ring.a0;
+  sweep = Math.atan2(Math.sin(sweep), Math.cos(sweep));
+  const steps = 40;
+  const c = ring.centre;
+  const at = (a: number, r: number, z: number) =>
+    new Vector3(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, z);
+  const grid: Vector3[][] = [];
+  for (let k = 0; k <= steps; k++) {
+    const a = ring.a0 + (sweep * k) / steps;
+    grid.push(prof.map(([r, z]) => at(a, r, z)));
+  }
+  g.add(new Mesh(gridMesh(grid, LEATHER_TILE), m.leather));
+  // The two ends, against the rails' ends: the cross-section, closed along the bottom.
+  for (const a of [ring.a0, ring.a1]) {
+    const shape = new Shape(prof.map(([r, z]) => new Vector2(r, z)));
+    const geo = new ShapeGeometry(shape);
+    const pos = geo.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const v = at(a, pos.getX(i), pos.getY(i));
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    geo.computeVertexNormals();
+    g.add(new Mesh(geo, m.leather));
+  }
+  // Stitching along the seam.
+  const up = new Vector3(0, 0, 1);
+  const dashGeo = new BoxGeometry(0.004, 0.0011, 0.0008);
+  const n = Math.round((Math.abs(sweep) * ro) / 0.006);
+  for (let k = 1; k < n; k++) {
+    const a = ring.a0 + (sweep * k) / n;
+    const out = new Vector3(Math.cos(a), Math.sin(a), 0);
+    const d = new Mesh(dashGeo, m.stitch);
+    d.matrixAutoUpdate = false;
+    d.matrix.makeBasis(new Vector3(-out.y, out.x, 0), up, out).setPosition(at(a, ro + 0.0024, seam + 0.0045));
     g.add(d);
   }
   return g;

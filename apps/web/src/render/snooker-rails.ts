@@ -1,4 +1,4 @@
-import type { Segment, TableGeometry } from '@cuesports/physics';
+import { dropOutline, type Segment, type TableGeometry } from '@cuesports/physics';
 import type { PocketSpec, Vec2 } from '@cuesports/shared';
 
 /**
@@ -41,6 +41,21 @@ export interface PocketPlan {
   rim: Vec2[];
   /** The back of the pocket opening (the leather lining it). */
   back: Vec2[];
+  /**
+   * The hole cut in the cloth and lined down through the slate, where the net hangs from. For a
+   * middle pocket it is the physics drop area; a corner pocket's opens on back to its leather.
+   */
+  hole: Vec2[];
+  /** A corner pocket's leather: a quarter ring about `centre`, from angle a0 to a1. */
+  ring?: CornerRing;
+}
+
+export interface CornerRing {
+  centre: Vec2;
+  inner: number;
+  outer: number;
+  a0: number;
+  a1: number;
 }
 
 export interface RailPlan {
@@ -70,8 +85,14 @@ export interface SnookerPlanDims {
 
 /** Gap between a rail's end and the pocket block, so the joint reads. */
 export const JOINT_GAP = 0.0015;
-/** Radius of the rounded outside corners of the corner pocket blocks. */
-const CORNER_RADIUS = 0.04;
+/**
+ * Outer radius of a corner pocket's leather, which is the table's corner. The rails run on to it;
+ * the leather is a band round the back of the hole, narrower than a rail, so the inner part of each
+ * rail's end faces into the hole.
+ */
+export const CORNER_RING = 0.13;
+/** Width of a corner pocket's leather band. */
+export const CORNER_LEATHER = 0.05;
 /** How far short of the start of the knuckle (or the cushion's cut end) the rails stop. */
 const JOINT_MARGIN = 0.012;
 /** How far the back of the cushion rubber runs in under the rail. */
@@ -146,9 +167,15 @@ function lines(j: JawPlan, dims: SnookerPlanDims) {
  * A straight joint across the rail on jaw j's side of its pocket: where it meets the back of the
  * cushion and the outside. `gap` moves it that much further from the pocket.
  */
-function joint(j: JawPlan, dims: SnookerPlanDims, gap: number): { back: Vec2; edge: Vec2 } {
+function joint(
+  j: JawPlan,
+  dims: SnookerPlanDims,
+  gap: number,
+  ring?: CornerRing,
+): { back: Vec2; edge: Vec2 } {
   const l = lines(j, dims);
-  const s = Math.min(dot(j.t1, j.u), dot(j.cut, j.u)) - JOINT_MARGIN - gap;
+  // At a corner the rail runs on to where the leather ring starts, level with its centre.
+  const s = (ring ? dot(ring.centre, j.u) : Math.min(dot(j.t1, j.u), dot(j.cut, j.u)) - JOINT_MARGIN) - gap;
   const at = (q: Vec2) => add(q, j.u, s - dot(q, j.u));
   return { back: at(l.back), edge: at(l.edge) };
 }
@@ -156,8 +183,20 @@ function joint(j: JawPlan, dims: SnookerPlanDims, gap: number): { back: Vec2; ed
 export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerPlan {
   const hx = dims.hl + dims.cushionWidth + dims.railWidth;
   const hy = dims.hw + dims.cushionWidth + dims.railWidth;
-  // The corner pockets are leather-covered blocks with rounded corners, not a quarter circle.
-  const cornerRadius = CORNER_RADIUS;
+  // The corners are the corner pockets' leathers.
+  const cornerRadius = CORNER_RING;
+  const ringOf = (p: PocketSpec): CornerRing | undefined => {
+    if (p.kind !== 'corner') return undefined;
+    const sx = Math.sign(p.position.x);
+    const sy = Math.sign(p.position.y);
+    return {
+      centre: { x: sx * (hx - CORNER_RING), y: sy * (hy - CORNER_RING) },
+      inner: CORNER_RING - CORNER_LEATHER,
+      outer: CORNER_RING,
+      a0: Math.atan2(0, sx),
+      a1: Math.atan2(sy, 0),
+    };
+  };
 
   const jaws = new Map<string, [JawPlan, JawPlan]>();
   const pockets: PocketPlan[] = [];
@@ -166,7 +205,8 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
     jaws.set(p.id, j);
     // The joints with the rails: straight cuts across the rail, just short of where the cushion
     // starts to turn into the pocket.
-    const ends = j.map((jj) => joint(jj, dims, 0));
+    const ring = ringOf(p);
+    const ends = j.map((jj) => joint(jj, dims, 0, ring));
     const P = p.position;
     const backSegs = geo.segments.filter((s) => s.id.startsWith(`back:${p.id}:`));
     const back = [backSegs[0]!.a, ...backSegs.map((s) => s.b)];
@@ -214,12 +254,31 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
       ...edge.slice().reverse().slice(1, -1),
       ...joint0.slice().reverse().slice(0, -1),
     ];
+    // A corner's leather is the quarter ring itself.
+    const ringTop = ring
+      ? [
+          ...arc(
+            ring.centre,
+            ring.outer,
+            ringPoint(ring, ring.a0, ring.outer),
+            ringPoint(ring, ring.a1, ring.outer),
+          ),
+          ...arc(
+            ring.centre,
+            ring.inner,
+            ringPoint(ring, ring.a1, ring.inner),
+            ringPoint(ring, ring.a0, ring.inner),
+          ),
+        ]
+      : null;
     pockets.push({
       pocket: p,
-      top: dedupe(top),
+      top: ringTop ? dedupe(ringTop) : dedupe(top),
       edge,
       rim: dedupe([...joint0, ...edge, ...joint1]),
       back,
+      hole: ring ? openHole(dropOutline(geo, p.id), ring) : dropOutline(geo, p.id),
+      ...(ring ? { ring } : {}),
     });
   }
 
@@ -231,8 +290,10 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
     const b = all.find((x) => near(x.jj.t1, seg.b));
     if (!a || !b) continue;
     // From a's joint to b's, a little short of each so the joints read.
-    const ja = joint(a.jj, dims, JOINT_GAP);
-    const jb = joint(b.jj, dims, JOINT_GAP);
+    const pa = geo.pockets.find((p) => p.id === a.id)!;
+    const pb = geo.pockets.find((p) => p.id === b.id)!;
+    const ja = joint(a.jj, dims, JOINT_GAP, ringOf(pa));
+    const jb = joint(b.jj, dims, JOINT_GAP, ringOf(pb));
     const timber = [ja.edge, ja.back, jb.back, jb.edge];
 
     // The rubber: cut end at a, its knuckle, the nose to b, b's knuckle and cut end, and back
@@ -246,6 +307,62 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
     rails.push({ timber, cushion, face: [ja.edge, jb.edge], out: a.jj.out });
   }
   return { cornerRadius, pockets, rails };
+}
+
+const ringPoint = (r: CornerRing, a: number, radius: number): Vec2 => ({
+  x: r.centre.x + Math.cos(a) * radius,
+  y: r.centre.y + Math.sin(a) * radius,
+});
+
+/** Distance from c along a unit direction to the first crossing of a closed outline. */
+function rayToOutline(o: readonly Vec2[], c: Vec2, d: Vec2): number {
+  let best = Infinity;
+  for (let i = 0; i < o.length; i++) {
+    const a = o[i]!;
+    const b = o[(i + 1) % o.length]!;
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const den = d.x * ey - d.y * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((a.x - c.x) * ey - (a.y - c.y) * ex) / den;
+    const u = ((a.x - c.x) * d.y - (a.y - c.y) * d.x) / den;
+    if (t > 0 && u >= 0 && u <= 1) best = Math.min(best, t);
+  }
+  return best;
+}
+
+/**
+ * A corner pocket's hole: the physics drop area, opened on back to the inside of the leather ring
+ * (behind the drop, where no ball can reach, so nothing about potting changes).
+ */
+function openHole(drop: readonly Vec2[], ring: CornerRing): Vec2[] {
+  const c = ring.centre;
+  const steps = 240;
+  let sweep = ring.a1 - ring.a0;
+  sweep = Math.atan2(Math.sin(sweep), Math.cos(sweep));
+  const inRing = (a: number) => {
+    let d = a - ring.a0;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    return sweep > 0 ? d >= -1e-9 && d <= sweep + 1e-9 : d <= 1e-9 && d >= sweep - 1e-9;
+  };
+  const at = (a: number, r: number): Vec2 => ({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r });
+  const dropAt = (a: number) => rayToOutline(drop, c, { x: Math.cos(a), y: Math.sin(a) });
+  // Angles all round, plus the ring's two ends, where the outline steps out to the ring and back.
+  const angles = Array.from({ length: steps }, (_, k) => -Math.PI + (2 * Math.PI * k) / steps);
+  angles.push(ring.a0, ring.a1);
+  angles.sort((a, b) => a - b);
+  const out: Vec2[] = [];
+  for (const a of angles) {
+    const rd = dropAt(a);
+    const isEnd = Math.abs(a - ring.a0) < 1e-12 || Math.abs(a - ring.a1) < 1e-12;
+    if (isEnd) {
+      // Going anticlockwise: into the ring at its first end, out of it at its last.
+      const first = Math.abs(a - (sweep > 0 ? ring.a0 : ring.a1)) < 1e-12;
+      const r = Math.max(rd, ring.inner);
+      out.push(...(first ? [at(a, rd), at(a, r)] : [at(a, r), at(a, rd)]));
+    } else out.push(at(a, inRing(a) ? Math.max(rd, ring.inner) : rd));
+  }
+  return dedupe(out);
 }
 
 function dedupe(pts: Vec2[]): Vec2[] {

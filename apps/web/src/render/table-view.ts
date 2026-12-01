@@ -340,7 +340,14 @@ export function buildTableView(
   );
   // The holes are exactly the physics drop areas: a ball over one of these falls.
   const drops = new Map(table.pockets.map((p) => [p.id, dropOutline(geo, p.id)]));
-  for (const outline of drops.values()) clothShape.holes.push(toPath(outline));
+  // Snooker corner holes open on back past the drop area to the leather (where no ball can go).
+  const holes = new Map(
+    table.pockets.map((p) => [
+      p.id,
+      plan?.pockets.find((q) => q.pocket.id === p.id)?.hole ?? drops.get(p.id)!,
+    ]),
+  );
+  for (const outline of holes.values()) clothShape.holes.push(toPath(outline));
   const clothGeo = new ShapeGeometry(clothShape, 32);
   const pos = clothGeo.getAttribute('position');
   const uv = clothGeo.getAttribute('uv');
@@ -411,7 +418,7 @@ export function buildTableView(
 
   // Pockets: a hole dropping below the slate. Pool tables have a black liner round the back of the
   // hole over a dark well; snooker tables have leathers, cloth-lined holes, nets and ball rails.
-  if (snooker) woodMat.color.set('#a25a40'); // Polished mahogany, against dark brown leathers.
+  if (snooker) woodMat.color.set('#a25a40'); // Polished mahogany, against the tan leathers.
   const linerMat = new MeshStandardMaterial({ color: '#141414', roughness: 0.38, metalness: 0 });
   const wallMat = new MeshStandardMaterial({ color: '#0b0b0b', roughness: 0.9, side: BackSide });
   const floorMat = new MeshStandardMaterial({ color: '#151210', roughness: 1 });
@@ -430,7 +437,7 @@ export function buildTableView(
     const inner = backRadius(geo, p.id);
 
     if (snooker) {
-      snookerPockets.push({ pocket: p, outline, centre });
+      snookerPockets.push({ pocket: p, outline: holes.get(p.id)!, centre });
       continue;
     }
 

@@ -158,7 +158,7 @@ export interface SnookerPocketMaterials {
 }
 
 export function snookerPocketMaterials(): SnookerPocketMaterials {
-  const leatherMap = leatherTexture('#5a3322');
+  const leatherMap = leatherTexture('#c48d62');
   leatherMap.wrapS = leatherMap.wrapT = RepeatWrapping;
   const net = netTexture();
   net.wrapS = net.wrapT = RepeatWrapping;
@@ -171,7 +171,7 @@ export function snookerPocketMaterials(): SnookerPocketMaterials {
       side: DoubleSide,
       envMapIntensity: 3,
     }),
-    stitch: new MeshStandardMaterial({ color: '#cdb48e', roughness: 0.8, envMapIntensity: 3 }),
+    stitch: new MeshStandardMaterial({ color: '#e8d9bd', roughness: 0.8, envMapIntensity: 3 }),
     brass: new MeshStandardMaterial({
       color: '#c99a3e',
       roughness: 0.28,
@@ -205,6 +205,8 @@ export interface SnookerPocketParams {
   wellDepth: number;
   /** Cloth, for the lining of the hole. */
   cloth: MeshStandardMaterial;
+  /** Height the net hangs from (default: just under the slate). */
+  netTop?: number;
 }
 
 /** A flat bar (width w, thickness t) from a to b, with its face turned towards `face`. */
@@ -252,7 +254,7 @@ export function buildSnookerPocket(
   const floorZ = -q.wellDepth + R;
   const ringR = R * 1.12;
   const ringZ = floorZ + R * 0.35;
-  const netTop = -q.slate - 0.002;
+  const netTop = q.netTop ?? -q.slate - 0.002;
   const around = 48;
   const down = 16;
   const rim: Vec2[] = [];
