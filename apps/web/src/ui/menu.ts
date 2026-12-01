@@ -420,6 +420,9 @@ export class Menu {
 
   private home(): HTMLElement {
     this.quickSub.textContent = describe(this.config);
+    // With a match to resume, Resume and Quick match share a row so the home grid stays four rows
+    // tall and still fits a short landscape screen.
+    const resume = this.resumeTile();
     return h(
       'div',
       { className: 'home' },
@@ -433,8 +436,8 @@ export class Menu {
       h(
         'div',
         { className: 'tiles' },
-        this.resumeTile(),
-        this.tile('blue', 'play', 'Quick match', this.quickSub, () => this.start(), 'wide'),
+        resume,
+        this.tile('blue', 'play', 'Quick match', this.quickSub, () => this.start(), resume ? '' : 'wide'),
         this.tile('orange', 'cue', 'Play', 'Game, opponent, format', () => this.go('play')),
         this.tile('green', 'target', 'Practice', 'Free table', () => this.go('practice')),
         this.tile('yellow', 'trophy', 'Career', this.careerSub(), () => this.go('career')),
@@ -466,7 +469,6 @@ export class Menu {
         this.close();
         this.cb.onResume('match');
       },
-      'wide',
     );
   }
 
