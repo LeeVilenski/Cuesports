@@ -162,6 +162,7 @@ export interface SnookerPocketMaterials {
   stitch: MeshStandardMaterial;
   brass: MeshStandardMaterial;
   net: MeshStandardMaterial;
+  netCord: MeshStandardMaterial;
   wire: MeshStandardMaterial;
   strap: MeshStandardMaterial;
 }
@@ -175,7 +176,8 @@ export function snookerPocketMaterials(): SnookerPocketMaterials {
   return {
     leather: new MeshStandardMaterial({
       map: leatherMap,
-      roughness: 0.62,
+      color: '#9a6041',
+      roughness: 0.76,
       metalness: 0,
       side: DoubleSide,
       envMapIntensity: 3,
@@ -194,6 +196,7 @@ export function snookerPocketMaterials(): SnookerPocketMaterials {
       side: DoubleSide,
       envMapIntensity: 4,
     }),
+    netCord: new MeshStandardMaterial({ color: '#513727', roughness: 0.92, metalness: 0, envMapIntensity: 2 }),
     wire: new MeshStandardMaterial({ color: '#1c1c1c', roughness: 0.3, metalness: 0.1, envMapIntensity: 4 }),
     strap: new MeshStandardMaterial({ color: '#4a2a1a', roughness: 0.6, envMapIntensity: 4 }),
   };
@@ -295,6 +298,9 @@ export function buildSnookerPocket(
   const grid: Vector3[][] = [];
   const stitchTop: { p: Vector3; t: Vector3; n: Vector3 }[] = [];
   const stitchFlap: { p: Vector3; t: Vector3; n: Vector3 }[] = [];
+  // A softly rolled leather welt follows the exposed outer edge of the pocket iron.
+  // Keeping its centre on the swept surface makes the rim read as padded leather, not a flat decal.
+  const welt: Vector3[] = [];
   const at3 = (r: number, th: number, z: number) =>
     new Vector3(p.position.x + Math.cos(th) * r, p.position.y + Math.sin(th) * r, z);
   for (let i = 0; i <= rows; i++) {
@@ -307,6 +313,7 @@ export function buildSnookerPocket(
     const reach = p.kind === 'corner' ? 0.2 : 0.075;
     const overEdge = edge + 0.003 <= rIn + reach;
     const rOut = Math.min(edge + 0.003, rIn + reach);
+    welt.push(at3(rOut - 0.002, th, top + 0.0012));
     // The flap is deepest in the middle and rounds off towards the ends.
     const f = Math.cos(((th - at) / span) * (Math.PI / 2));
     const flap = 0.02 + 0.045 * Math.pow(Math.max(0, f), 1.3);
@@ -331,6 +338,11 @@ export function buildSnookerPocket(
     }
   }
   g.add(new Mesh(gridMesh(grid, 0.05), m.leather));
+  // Rounded, padded welt at the mouth: a small continuous leather roll, not a sharp planar edge.
+  // The tube follows the same swept arc as the leather and is deliberately restrained in scale.
+  if (welt.length > 2) {
+    g.add(new Mesh(new TubeGeometry(polyCurve(welt), rows * 2, 0.0032, 8, false), m.leather));
+  }
   // Stitching: short cream dashes along the top and round the bottom of the flap.
   const dash = (pts: typeof stitchTop, onTop: boolean) => {
     if (pts.length === 0) return;
@@ -380,12 +392,35 @@ export function buildSnookerPocket(
     plate.position.set(c.x, c.y, q.railTop + 0.0006);
     plate.rotation.z = Math.atan2(dir.y, dir.x);
     g.add(plate);
+
+    // The pocket iron turns down over the outside face of the cushion rail. This small return
+    // flange makes the fixing visibly wrap the rail instead of reading as a loose plate on top.
+    const face = onLong
+      ? new Vector3(c.x, Math.sign(e.y) * (q.hy + 0.0008), q.railTop - h / 2)
+      : new Vector3(Math.sign(e.x) * (q.hx + 0.0008), c.y, q.railTop - h / 2);
+    const returnPlate = new Mesh(
+      new BoxGeometry(onLong ? w : 0.0016, onLong ? 0.0016 : w, h),
+      m.brass,
+    );
+    returnPlate.position.copy(face);
+    g.add(returnPlate);
+
     for (const k of [-1, 1]) {
-      const screw = new Mesh(new CylinderGeometry(0.0026, 0.0026, 0.0012, 14), m.brass);
-      screw.rotation.x = Math.PI / 2;
       const sc = c.clone().addScaledVector(dir, k * 0.012);
-      screw.position.set(sc.x, sc.y, q.railTop + 0.0029);
-      g.add(screw);
+      const topScrew = new Mesh(new CylinderGeometry(0.0026, 0.0026, 0.0012, 14), m.brass);
+      topScrew.rotation.x = Math.PI / 2;
+      topScrew.position.set(sc.x, sc.y, q.railTop + 0.0029);
+      g.add(topScrew);
+
+      // Matching countersunk fixing on the vertical return, aligned with the top fixing.
+      const sideScrew = new Mesh(new CylinderGeometry(0.0023, 0.0023, 0.0014, 14), m.brass);
+      if (!onLong) sideScrew.rotation.z = Math.PI / 2;
+      sideScrew.position.set(
+        face.x + (onLong ? 0 : Math.sign(e.x) * 0.0015),
+        face.y + (onLong ? Math.sign(e.y) * 0.0015 : 0),
+        face.z + k * 0.004,
+      );
+      g.add(sideScrew);
     }
   }
 
@@ -446,6 +481,23 @@ export function buildSnookerPocket(
     for (let j = 0; j <= down; j++)
       uvs.setXY(k * (down + 1) + j, (k / around) * reps, (j / down) * depthReps);
   g.add(new Mesh(netGeo, m.net));
+  // Fine, individually modelled cords give the bag a woven silhouette at close range.
+  // The existing net texture remains underneath to keep the mesh legible at normal game distance.
+  const cordRadius = 0.00065;
+  for (let k = 0; k < around; k += 2) {
+    const strand = netGrid[k]!;
+    const points = strand.map((v) => ({ x: v.x, y: v.y, z: v.z }));
+    g.add(new Mesh(new TubeGeometry(polyCurve(points), down * 3, cordRadius, 5, false), m.netCord));
+  }
+  // Horizontal courses follow the natural sag of the bag and gather towards the bottom ring.
+  for (let j = 2; j < down; j += 2) {
+    const points: Vec3[] = [];
+    for (let k = 0; k <= around; k++) {
+      const v = netGrid[k]![j]!;
+      points.push({ x: v.x, y: v.y, z: v.z });
+    }
+    g.add(new Mesh(new TubeGeometry(polyCurve(points), around * 2, cordRadius, 5, false), m.netCord));
+  }
   const ring = new Mesh(new TorusGeometry(ringR, 0.004, 10, 40), m.brass);
   ring.position.set(q.centre.x, q.centre.y, ringZ);
   g.add(ring);
