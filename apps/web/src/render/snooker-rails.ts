@@ -91,9 +91,9 @@ export interface SnookerPlanDims {
 /** Gap between a rail's end and the pocket block, so the joint reads. */
 export const JOINT_GAP = 0.0015;
 /**
- * Outer radius of a corner pocket's leather, which is the table's corner. The rails run on to it;
- * the leather is a band round the back of the hole, narrower than a rail, so the inner part of each
- * rail's end faces into the hole.
+ * Smallest outer radius of a corner pocket's leather, which is the table's corner. The leather is
+ * a band round the back of the hole, narrower than a rail, so the inner part of each rail's end
+ * faces into the hole.
  */
 export const CORNER_RING = 0.13;
 /** Width of a corner pocket's leather band. */
@@ -175,10 +175,23 @@ function joint(
 export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerPlan {
   const hx = dims.hl + dims.cushionWidth + dims.railWidth;
   const hy = dims.hw + dims.cushionWidth + dims.railWidth;
-  // The corners are the corner pockets' leathers.
-  const cornerRadius = CORNER_RING;
+  // The corners are the corner pockets' leathers. Each rail ends square where its cushion is cut off
+  // (so no wood overhangs the opening), and the corner leather starts there.
+  const ringRadius = Math.max(
+    CORNER_RING,
+    ...geo.pockets
+      .filter((p) => p.kind === 'corner')
+      .flatMap((p) =>
+        [0, 1].map((i) => {
+          const j = jawPlan(geo, p, i, dims);
+          // From the cut to the outside of the table, along the rail.
+          return Math.abs(j.u.x) > 0 ? hx - Math.abs(j.cut.x) : hy - Math.abs(j.cut.y);
+        }),
+      ),
+  );
+  const cornerRadius = ringRadius;
   const leathers = new Map<string, PocketLeather>();
-  for (const p of geo.pockets) leathers.set(p.id, leatherOf(p, hx, hy));
+  for (const p of geo.pockets) leathers.set(p.id, leatherOf(p, hx, hy, ringRadius));
 
   const jaws = new Map<string, [JawPlan, JawPlan]>();
   const pockets: PocketPlan[] = [];
@@ -221,7 +234,7 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
 }
 
 /** The leather for a pocket: a quarter ring at a corner, straight across a middle pocket. */
-function leatherOf(p: PocketSpec, hx: number, hy: number): PocketLeather {
+function leatherOf(p: PocketSpec, hx: number, hy: number, ring: number): PocketLeather {
   const sx = Math.sign(p.position.x) || 1;
   const sy = Math.sign(p.position.y) || 1;
   const inside: Vec2[] = [];
@@ -233,17 +246,17 @@ function leatherOf(p: PocketSpec, hx: number, hy: number): PocketLeather {
   let sweep: number;
   let stop: number;
   if (p.kind === 'corner') {
-    centre = { x: sx * (hx - CORNER_RING), y: sy * (hy - CORNER_RING) };
-    inner = CORNER_RING - CORNER_LEATHER;
+    centre = { x: sx * (hx - ring), y: sy * (hy - ring) };
+    inner = ring - CORNER_LEATHER;
     a0 = Math.atan2(0, sx);
     sweep = Math.atan2(Math.sin(Math.atan2(sy, 0) - a0), Math.cos(Math.atan2(sy, 0) - a0));
     stop = 0;
-    const n = Math.ceil((Math.abs(sweep) * CORNER_RING) / step);
+    const n = Math.ceil((Math.abs(sweep) * ring) / step);
     for (let k = 0; k <= n; k++) {
       const a = a0 + (sweep * k) / n;
       const d = { x: Math.cos(a), y: Math.sin(a) };
       inside.push(add(centre, d, inner));
-      outside.push(add(centre, d, CORNER_RING));
+      outside.push(add(centre, d, ring));
     }
   } else {
     centre = { x: p.position.x, y: p.position.y };

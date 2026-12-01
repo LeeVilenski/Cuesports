@@ -99,18 +99,15 @@ export const SNOOKER_12FT: TableSpec = {
   pockets: sixPockets(
     SNOOKER_L,
     SNOOKER_W,
-    // Tight, lively snooker pockets: an 86 mm corner and a 105 mm middle between the cushion noses
-    // (about 1.6 and 2 balls, like a match table cut to the WPBSA templates), a small knuckle that
-    // throws back balls clipping the jaw, a short shelf and a dead pocket back.
-    // The corner facings close in towards the back (145°, not parallel at 135°): a ball that hits
-    // the cushion before the pocket rebounds into the far facing and is thrown back out unless it
-    // is barely rolling; only a ball already running along the cushion, or a few millimetres off
-    // it, drops at medium pace, and nothing that touches the cushion drops when struck firmly
-    // (playtest: cushion-first pots dropped at any pace, then still up to medium pace).
+    // Snooker pockets as on match tables cut to the WPBSA templates: an 88 mm corner (3½ in) and a
+    // 102 mm middle (4 in) between the cushion noses, the jaws running straight back so the pocket
+    // stays that wide to its back (the opening must not narrow past the fall of the slate), and the
+    // cushions rounding into the pocket on a large radius (the WPBSA middle layout has 3⅛ in),
+    // with a short shelf and a dead pocket back.
     {
-      mouthWidth: 0.086,
-      jawAngle: 145,
-      jawRadius: 0.015,
+      mouthWidth: 0.088,
+      jawAngle: 135,
+      jawRadius: 0.04,
       shelfDepth: 0.015,
       dropSag: 0.01,
       fallRadius: 0.045,
@@ -118,9 +115,9 @@ export const SNOOKER_12FT: TableSpec = {
       backRestitution: 0.15,
     },
     {
-      mouthWidth: 0.105,
-      jawAngle: 100,
-      jawRadius: 0.015,
+      mouthWidth: 0.102,
+      jawAngle: 90,
+      jawRadius: 0.05,
       shelfDepth: 0.015,
       dropSag: 0.008,
       fallRadius: 0.05,
