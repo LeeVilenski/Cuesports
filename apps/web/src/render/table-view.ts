@@ -320,6 +320,21 @@ export function buildTableView(
         sheenColor: sheenOf(0.16),
       })
     : new MeshStandardMaterial({ map: clothTexture(table, ex, ey, clothHex), roughness: 0.92, metalness: 0 });
+  // A visible slate bed under the baize. Keep the pocket drop areas open through the slate.
+  if (snooker) {
+    const slateShape = toShape([
+      { x: -ex, y: -ey },
+      { x: ex, y: -ey },
+      { x: ex, y: ey },
+      { x: -ex, y: ey },
+    ]);
+    for (const outline of drops.values()) slateShape.holes.push(toPath(outline));
+    const slateMat = new MeshStandardMaterial({ color: '#343638', roughness: 0.94, metalness: 0 });
+    const slate = new Mesh(new ExtrudeGeometry(slateShape, { depth: 0.045, bevelEnabled: false }), slateMat);
+    slate.position.z = -0.045;
+    group.add(slate);
+  }
+
   const cloth = new Mesh(clothGeo, clothMat);
   group.add(cloth);
 
