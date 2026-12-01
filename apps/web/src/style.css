@@ -624,12 +624,17 @@ input {
   display: none; /* race / best-of: shown on the result bar instead */
 }
 
+/* Nothing else to show in the middle (8-ball, the rail shows the balls on): no empty column. */
+.top .scoreboard .mid:has(> small:only-child) {
+  display: none;
+}
+
 /* The ball rail: every ball in order, as on a TV broadcast; potted balls fade to grey. */
 .scoreboard .rail {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 5px;
   padding: 3px 8px 4px;
   /* Both borders always take their pixel, so switching between one line and two never changes the
      width (and so never flips back). */
@@ -692,6 +697,41 @@ input {
   transform: scale(0.82);
 }
 
+/* Blackball's plain reds and yellows carry no number disc. */
+.rail .rb.plain {
+  background: var(--c);
+}
+
+/* Runs of balls: one for rotation games; each player's group and the 8 in 8-ball. */
+.rail .rail-seg {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 1px 2px;
+  border-radius: 10px;
+}
+
+/* The group of the player at the table. */
+.rail .rail-seg.mine {
+  background: rgba(242, 193, 78, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(242, 193, 78, 0.45);
+}
+
+.rail-label {
+  margin-right: 2px;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.scoreboard .mid .snookers {
+  color: #ef6f6c;
+  font-weight: 700;
+}
+
 /* Narrow screens: the two players stack, each name across the width, the ball on beside them. */
 @media (max-width: 560px) {
   .top .scoreboard .strip {
@@ -732,9 +772,24 @@ input {
     max-width: none;
   }
 
-  /* Phones in portrait: the rail always has its own line. */
+  /* Phones in portrait: the rail always has its own line, and its balls shrink to fit it. */
   .top .scoreboard > .rail {
     flex-basis: 100%;
+    gap: 3px;
+    padding-inline: 4px;
+  }
+
+  .rail .rail-seg {
+    gap: 2px;
+  }
+
+  .rail .rb {
+    flex: 0 1 17px;
+    width: auto;
+    min-width: 11px;
+    height: auto;
+    aspect-ratio: 1;
+    font-size: 8px;
   }
 }
 

@@ -15,6 +15,8 @@ import {
   type StraightState,
   type PyramidState,
   type CaromState,
+  type EnglishState,
+  type Group,
   ENGLISH_BILLIARDS,
   type BilliardsOptions,
   type BilliardsState,
@@ -121,6 +123,8 @@ export interface FramePoints {
   break: number;
   /** Snooker only: points left on the table. */
   remaining: number | null;
+  /** Points (or balls) to win the game, for games played to a target. */
+  target?: number;
 }
 
 /**
@@ -293,6 +297,18 @@ export class Match {
 
   /** Snooker frame points, break and points remaining, or null for pool. */
   get framePoints(): FramePoints | null {
+    const fp = this.rawFramePoints();
+    const target = (this.options as { target?: unknown } | null)?.target;
+    return fp && typeof target === 'number' ? { ...fp, target } : fp;
+  }
+
+  /** Blackball and Chinese 8-ball: each player's group (null while the table is open). */
+  get groups(): readonly [Group | null, Group | null] | null {
+    if (this.config.game !== 'english' && this.config.game !== 'chinese-8ball') return null;
+    return (this.state as EnglishState).groups;
+  }
+
+  private rawFramePoints(): FramePoints | null {
     if (this.config.game === 'slosh') {
       const sl = this.state as SloshState;
       return { points: sl.scores, break: sl.break, remaining: null };
