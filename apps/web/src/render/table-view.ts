@@ -29,6 +29,7 @@ import {
 } from 'three';
 import { type Vec3 } from './snooker-pocket';
 import { buildPoolBody } from './pool-table';
+import { buildSnookerCushionAssemblies } from './snooker-cushions';
 import { buildSnookerBody, slab } from './snooker-table';
 import { clothColour, clothTexture, woodTexture } from './textures';
 
@@ -337,20 +338,12 @@ export function buildTableView(
   const cushionOuter = railOutline(geo, hl + CUSHION_WIDTH + 0.01, hw + CUSHION_WIDTH + 0.01, 0.012);
   const cushionShape = toShape(cushionOuter.slice().reverse());
   cushionShape.holes.push(toPath(innerOutline(geo)));
-  // Snooker cushions have a rounded nose: the bevel rounds the top edge back from the nose line,
-  // which stays where the physics has it.
-  const nose = snooker ? 0.005 : 0;
   const below = 0.01;
-  const cushionGeo = new ExtrudeGeometry(cushionShape, {
-    depth: cushionTop + below - 2 * nose,
-    bevelEnabled: nose > 0,
-    bevelThickness: nose,
-    bevelSize: nose,
-    bevelOffset: -nose,
-    bevelSegments: 4,
-  });
-  // Pool cushions slope: low at the nose, rising to meet the rail (just under its rounded edge).
-  if (!snooker)
+  if (snooker) {
+    // Build the snooker cushions as six separate rail runs, with independent angled jaw facings.
+    group.add(buildSnookerCushionAssemblies(geo, CUSHION_WIDTH, cushionTop, below, cushionMat));
+  } else {
+    const cushionGeo = new ExtrudeGeometry(cushionShape, { depth: cushionTop + below, bevelEnabled: false });
     slopeTop(
       cushionGeo,
       innerOutline(geo),
@@ -359,9 +352,10 @@ export function buildTableView(
       railTop - 0.0045 + below,
       CUSHION_WIDTH,
     );
-  const cushions = new Mesh(cushionGeo, cushionMat);
-  cushions.position.z = -below + nose;
-  group.add(cushions);
+    const cushions = new Mesh(cushionGeo, cushionMat);
+    cushions.position.z = -below;
+    group.add(cushions);
+  }
 
   // Wooden rails with cut-outs around the pockets.
   const wood = woodTexture();
