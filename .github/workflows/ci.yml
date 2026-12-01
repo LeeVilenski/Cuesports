@@ -57,7 +57,7 @@ jobs:
 
   # One check named "e2e" that passes only when every shard did.
   e2e:
-    if: always()
+    if: ${{ !cancelled() }}
     needs: e2e-shard
     runs-on: ubuntu-latest
     steps:

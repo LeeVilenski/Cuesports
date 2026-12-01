@@ -127,6 +127,17 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   const start = await page.evaluate(() => window.__cuesports.state().match!);
   expect(start.turn).toMatchObject({ player: 0, isBreak: true, ballInHand: 'behind-head-string' });
 
+  // The toast hides itself after a few seconds, which a busy CI machine can outlast before the check
+  // below, so note the moment it shows instead.
+  await page.evaluate(() => {
+    const toast = document.querySelector<HTMLElement>('.toast')!;
+    const seen = new MutationObserver(() => {
+      if (toast.hidden || !toast.textContent) return;
+      seen.disconnect();
+      toast.dataset.shown = '1';
+    });
+    seen.observe(toast, { attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
+  });
   await page.evaluate(() => window.__cuesports.shoot(0.9));
   await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, { timeout: 30_000 });
   await page.evaluate(() => window.__cuesports.fastForward());
@@ -134,7 +145,7 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   const after = await page.evaluate(() => window.__cuesports.state().match!);
   expect(after.turn.isBreak).toBe(false);
   expect(after.message).not.toMatch(/\{p\d\}/);
-  await expect(page.locator('.toast')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveAttribute('data-shown', '1');
   expect(errors).toEqual([]);
 });
 
