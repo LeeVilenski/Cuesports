@@ -349,82 +349,6 @@ input {
   pointer-events: none;
 }
 
-.scoreboard {
-  position: absolute;
-  top: calc(56px + var(--safe-t));
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  background: var(--glass);
-  border: 1px solid var(--glass-line);
-  border-radius: 12px;
-  overflow: hidden;
-  font-size: 14px;
-  pointer-events: none;
-  backdrop-filter: blur(6px);
-}
-
-.scoreboard[hidden] {
-  display: none;
-}
-
-.scoreboard .side {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  opacity: 0.6;
-}
-
-.scoreboard .side.active {
-  opacity: 1;
-  background: rgba(242, 193, 78, 0.18);
-  box-shadow: inset 0 -2px 0 var(--accent);
-}
-
-.scoreboard .name {
-  max-width: 28vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.scoreboard .score {
-  font-weight: 700;
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
-}
-
-.scoreboard .fouls {
-  color: #ef6f6c;
-  font-size: 10px;
-  letter-spacing: 2px;
-}
-
-.scoreboard .mid {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 2px 8px;
-  color: var(--muted);
-  font-size: 10px;
-}
-
-.ball-on .dot {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 50%, #f7f3e8 0 38%, var(--c) 40%);
-  color: #111;
-  font-size: 10px;
-  font-weight: 700;
-}
-
 .toast {
   position: absolute;
   top: calc(104px + var(--safe-t));
@@ -552,127 +476,321 @@ input {
   }
 }
 
-.scoreboard .frames {
-  font-size: 11px;
-  color: var(--muted);
-}
-
 /* ---------------------------------------------------------------------------------------------
    Less intrusive match HUD (playtest: the scoreboard and sheets covered too much of the table).
    These rules override the earlier ones. */
 
-/* Scoreboard: a compact strip in the top bar, beside the menu button. Names get all the room the
-   bar has (they only shorten when it runs out); rotation games add the ball rail underneath. */
-.top .scoreboard {
-  position: static;
-  translate: none;
+/* ---- Scoreboard ---------------------------------------------------------------------------
+   A broadcast-style bug in the top bar: the game's badge, each player's name and score (the
+   player at the table lit in the game's accent), what wins the match in the middle, and a band
+   under it (or beside it, when there is room) with the ball rail or the frame's notes.
+   Each game sets --sb-accent / --sb-ink; the family (pool, snooker, carom) sets the panel. */
+.scoreboard {
+  --sb-accent: var(--accent);
+  --sb-ink: #17120a;
+  --sb-bg: linear-gradient(180deg, rgba(24, 29, 40, 0.94), rgba(9, 12, 19, 0.94));
+  --sb-line: rgba(255, 255, 255, 0.1);
+  --sb-well: rgba(0, 0, 0, 0.3);
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
   flex: 0 1 auto;
-  flex-direction: column;
   min-width: 0;
   margin-inline: auto;
-  font-size: 12px;
+  overflow: hidden;
+  border: 1px solid var(--sb-line);
   border-radius: 10px;
+  background: var(--sb-bg);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(6px);
+  font-family: var(--font);
+  pointer-events: none;
 }
 
-.scoreboard .strip {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
+.scoreboard[hidden] {
+  display: none;
 }
 
-.top .scoreboard .strip {
-  height: 36px;
+/* A hairline of the game's colour along the top edge. */
+.scoreboard::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--sb-accent) 20% 80%, transparent);
+  opacity: 0.8;
 }
 
 .top:has(.scoreboard:not([hidden])) .status {
   display: none;
 }
 
-.scoreboard .side {
+.scoreboard .strip {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: stretch;
   min-width: 0;
+  height: 38px;
+}
+
+/* The game's ball. */
+.scoreboard .badge {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 34px;
+  background: color-mix(in srgb, var(--sb-accent) 16%, transparent);
+  border-right: 1px solid var(--sb-line);
+}
+
+.scoreboard .bb {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  font: 700 9px/1 var(--font);
+  color: #111;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.55) 0 8%, transparent 26%),
+    radial-gradient(circle, #fff 0 40%, transparent 42%), var(--c);
+  box-shadow:
+    inset -2px -3px 4px rgba(0, 0, 0, 0.4),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.scoreboard .bb.stripe {
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.55) 0 8%, transparent 26%),
+    radial-gradient(circle, #fff 0 40%, transparent 42%),
+    linear-gradient(#f7f3e8 0 22%, var(--c) 22% 78%, #f7f3e8 78%);
+}
+
+.scoreboard .bb.plain {
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.6) 0 10%, transparent 30%), var(--c);
+}
+
+/* A player: name, then score (mirrored on the right, so both scores meet in the middle). */
+.scoreboard .side {
+  position: relative;
+  display: flex;
   flex: 0 1 auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding-left: 11px;
+  color: var(--muted);
+  transition: color 0.25s;
 }
 
-.top .scoreboard .side {
-  gap: 5px;
-  padding: 0 8px;
+.scoreboard .side.p1 {
+  flex-direction: row-reverse;
+  padding: 0 11px 0 0;
 }
 
-.top .scoreboard .name {
+.scoreboard .name {
   min-width: 2ch;
   max-width: 22ch;
-}
-
-.top .scoreboard .score {
-  font-size: 15px;
-}
-
-.top .scoreboard .frames {
-  font-size: 10px;
-}
-
-.top .scoreboard .mid {
-  flex: 0 0 auto;
-  flex-direction: row;
-  gap: 6px;
-  padding: 0 6px;
-  font-size: 10px;
+  overflow: hidden;
+  font: 600 15px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
-.top .scoreboard .mid small:first-child {
-  display: none; /* race / best-of: shown on the result bar instead */
+.scoreboard .score {
+  display: grid;
+  align-self: stretch;
+  place-items: center;
+  min-width: 34px;
+  padding: 0 7px;
+  font: 700 20px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  transition:
+    background 0.25s,
+    color 0.25s;
 }
 
-/* Nothing else to show in the middle (8-ball, the rail shows the balls on): no empty column. */
-.top .scoreboard .mid:has(> small:only-child) {
+.scoreboard .side.active {
+  color: var(--text);
+}
+
+.scoreboard .side.active .score {
+  color: var(--sb-ink);
+  background: var(--sb-accent);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+
+/* The player at the table: a bar of the accent under their name. */
+.scoreboard .name {
+  padding: 3px 0;
+}
+
+.scoreboard .side.active .name {
+  box-shadow: inset 0 -2px 0 var(--sb-accent);
+}
+
+.scoreboard .fouls {
+  color: #ef6f6c;
+  font-size: 8px;
+  letter-spacing: 1px;
+}
+
+.scoreboard .tag {
+  padding: 2px 5px;
+  border-radius: 4px;
+  font: 700 9px/1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sb-ink);
+  background: var(--sb-accent);
+}
+
+/* The middle: what wins (race to, best of, first to), frames won either side in points games. */
+.scoreboard .mid {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--sb-well);
+  border-inline: 1px solid var(--sb-line);
+}
+
+.scoreboard .mid:not(:has(> *)) {
   display: none;
 }
 
-/* The ball rail: every ball in order, as on a TV broadcast; potted balls fade to grey. */
-.scoreboard .rail {
+.scoreboard .goal {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.scoreboard .goal .lbl {
+  font: 600 8px/1 var(--font);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.scoreboard .goal .num {
+  font: 700 15px/1 var(--font-display);
+  color: var(--sb-accent);
+}
+
+.scoreboard .side.p0 .fr {
+  margin-right: 7px;
+}
+
+.scoreboard .side.p1 .fr {
+  margin-left: 7px;
+}
+
+/* Frames won (points games over several frames): a small pill beside the points. */
+.scoreboard .fr {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 55%, transparent);
+  border-radius: 5px;
+  font: 700 13px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--sb-accent);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+/* The band: the ball rail or the frame's notes. On the names' line when it fits, else below. */
+.scoreboard .band {
+  display: flex;
+  flex: 1 0 auto;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 3px 8px 4px;
+  padding: 3px 10px;
+  background: var(--sb-well);
   /* Both borders always take their pixel, so switching between one line and two never changes the
      width (and so never flips back). */
   border-top: 1px solid transparent;
-  border-left: 1px solid var(--glass-line);
-  background: rgba(0, 0, 0, 0.22);
+  border-left: 1px solid var(--sb-line);
 }
 
-/* Wide screens: the rail sits on the same line as the names when it fits, and wraps under them
-   when it does not (names are never shortened to make room for it). */
-.top .scoreboard {
-  flex-direction: row;
-  flex-wrap: wrap;
+.scoreboard.wrapped {
+  flex-direction: column;
 }
 
-.top .scoreboard > .strip,
-.top .scoreboard > .rail {
-  flex: 1 0 auto;
-}
-
-.top .scoreboard.wrapped > .rail {
-  border-top-color: var(--glass-line);
+.scoreboard.wrapped > .band {
+  border-top-color: var(--sb-line);
   border-left-color: transparent;
 }
 
-.rail .rb {
+/* For a moment while the board measures itself: everything at its natural width. */
+.scoreboard.measure {
+  flex-direction: row;
+}
+
+.scoreboard.measure > * {
+  flex: none;
+}
+
+.scoreboard .note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 9px/1 var(--font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.scoreboard .note + .note {
+  padding-left: 7px;
+  border-left: 1px solid var(--sb-line);
+}
+
+.scoreboard .note b {
+  font: 700 13px/1 var(--font-display);
+  letter-spacing: 0.03em;
+  color: var(--text);
+}
+
+.scoreboard .note.hot b {
+  color: var(--sb-accent);
+}
+
+.scoreboard .note.warn,
+.scoreboard .note.warn b {
+  color: #ef6f6c;
+}
+
+/* Balls: on the rail, in notes, as the ball on. Potted balls fade to grey. */
+.scoreboard .rb {
   display: inline-grid;
+  flex: 0 0 auto;
   place-items: center;
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  font-size: 8.5px;
-  font-weight: 700;
+  font: 700 8.5px/1 var(--font);
   font-variant-numeric: tabular-nums;
-  line-height: 1;
   color: #111;
-  /* A white number disc on the ball's colour; stripes get a white band top and bottom. */
-  background: radial-gradient(circle, #fff 0 42%, transparent 44%), var(--c);
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.5) 0 7%, transparent 24%),
+    radial-gradient(circle, #fff 0 42%, transparent 44%), var(--c);
   box-shadow: inset -2px -2px 3px rgba(0, 0, 0, 0.35);
   transition:
     opacity 0.35s,
@@ -680,110 +798,176 @@ input {
     transform 0.35s;
 }
 
-.rail .rb.stripe {
+.scoreboard .rb.stripe {
   background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.5) 0 7%, transparent 24%),
     radial-gradient(circle, #fff 0 42%, transparent 44%),
     linear-gradient(#f7f3e8 0 20%, var(--c) 20% 80%, #f7f3e8 80%);
 }
 
-.rail .rb.on {
-  outline: 2px solid var(--accent);
+.scoreboard .rb.plain {
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.55) 0 8%, transparent 28%), var(--c);
+}
+
+.scoreboard .note .rb {
+  width: 11px;
+  height: 11px;
+}
+
+.scoreboard .rb.on {
+  outline: 2px solid var(--sb-accent);
   outline-offset: 1px;
 }
 
-.rail .rb.down {
-  opacity: 0.28;
-  filter: grayscale(1);
-  transform: scale(0.82);
+.scoreboard .mid .rb.on {
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
 }
 
-/* Blackball's plain reds and yellows carry no number disc. */
-.rail .rb.plain {
-  background: var(--c);
+.scoreboard .rb.down {
+  opacity: 0.25;
+  filter: grayscale(1);
+  transform: scale(0.8);
 }
 
 /* Runs of balls: one for rotation games; each player's group and the 8 in 8-ball. */
-.rail .rail-seg {
+.scoreboard .rail-seg {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   gap: 3px;
   min-width: 0;
-  padding: 1px 2px;
+  padding: 2px 3px;
   border-radius: 10px;
 }
 
-/* The group of the player at the table. */
-.rail .rail-seg.mine {
-  background: rgba(242, 193, 78, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(242, 193, 78, 0.45);
+.scoreboard .rail-seg.mine {
+  background: color-mix(in srgb, var(--sb-accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sb-accent) 50%, transparent);
 }
 
-.rail-label {
+.scoreboard .rail-label {
   margin-right: 2px;
-  font-size: 9px;
-  letter-spacing: 0.06em;
+  font: 600 8px/1 var(--font);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-.scoreboard .mid .snookers {
-  color: #ef6f6c;
-  font-weight: 700;
+/* Snooker, slosh, billiards, pyramid: a baize-green panel, names in plain capitals. */
+.scoreboard.sb-snooker {
+  --sb-bg: linear-gradient(180deg, rgba(18, 64, 42, 0.95), rgba(6, 32, 20, 0.95));
+  --sb-line: rgba(232, 195, 106, 0.18);
+  --sb-well: rgba(0, 0, 0, 0.25);
 }
 
-/* Narrow screens: the two players stack, each name across the width, the ball on beside them. */
+.sb-snooker .name {
+  font: 600 14px/1 var(--font);
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.sb-snooker .score {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+/* Carom: the blue of a carom cloth. */
+.scoreboard.sb-carom {
+  --sb-bg: linear-gradient(180deg, rgba(20, 44, 78, 0.95), rgba(8, 20, 40, 0.95));
+  --sb-line: rgba(160, 200, 255, 0.14);
+}
+
+/* Narrow screens: the players stack, each name across the width, what wins beside them. */
 @media (max-width: 560px) {
-  .top .scoreboard .strip {
+  .scoreboard .strip {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'a m'
-      'b m';
+      'badge a m'
+      'badge b m';
     height: auto;
   }
 
-  .top .scoreboard .strip > .side:first-child {
+  .scoreboard .badge {
+    grid-area: badge;
+    width: 28px;
+  }
+
+  .scoreboard .bb {
+    width: 18px;
+    height: 18px;
+    font-size: 8px;
+  }
+
+  .scoreboard .side.p0 {
     grid-area: a;
+    border-bottom: 1px solid var(--sb-line);
   }
 
-  .top .scoreboard .strip > .side:last-child {
+  .scoreboard .side.p1 {
     grid-area: b;
+    flex-direction: row;
+    padding: 0 0 0 11px;
   }
 
-  .top .scoreboard .strip > .mid {
-    grid-area: m;
-    flex-direction: column;
-    gap: 1px;
-    border-left: 1px solid var(--glass-line);
+  .scoreboard .side {
+    height: 26px;
   }
 
-  .top .scoreboard .side {
-    height: 22px;
-    padding: 0 8px;
-  }
-
-  .top .scoreboard .side .score {
-    margin-left: auto;
-    padding-left: 8px;
-  }
-
-  .top .scoreboard .name {
+  .scoreboard .name {
     max-width: none;
   }
 
-  /* Phones in portrait: the rail always has its own line, and its balls shrink to fit it. */
-  .top .scoreboard > .rail {
-    flex-basis: 100%;
-    gap: 3px;
-    padding-inline: 4px;
+  .scoreboard .score {
+    margin-left: auto;
+    min-width: 32px;
+    font-size: 18px;
   }
 
-  .rail .rail-seg {
+  .scoreboard .side.p1 .fr {
+    margin: 0 7px 0 0;
+  }
+
+  /* The player at the table: a bar down the left edge. */
+  .scoreboard .side.active .name {
+    box-shadow: none;
+  }
+
+  .scoreboard .side.active::after {
+    content: '';
+    position: absolute;
+    inset: 5px auto 5px 4px;
+    width: 3px;
+    border-radius: 1px;
+    background: var(--sb-accent);
+  }
+
+  .scoreboard .mid {
+    grid-area: m;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 9px;
+    border-right: 0;
+  }
+
+  /* The band always has its own line, and its balls shrink to fit it. */
+  .scoreboard > .band {
+    gap: 3px;
+    padding-inline: 4px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .scoreboard > .band.rail {
+    flex-wrap: nowrap;
+  }
+
+  .scoreboard .rail-seg {
     gap: 2px;
   }
 
-  .rail .rb {
+  .scoreboard .rail .rb {
     flex: 0 1 17px;
     width: auto;
     min-width: 11px;
@@ -791,12 +975,6 @@ input {
     aspect-ratio: 1;
     font-size: 8px;
   }
-}
-
-.top .ball-on .dot {
-  width: 18px;
-  height: 18px;
-  font-size: 9px;
 }
 
 /* Shot messages: one small note under the top bar that fades; tap to hide. */
@@ -1567,13 +1745,8 @@ body {
   background: rgba(255, 255, 255, 0.35);
 }
 
-.scoreboard,
 .toast {
   font-family: var(--font);
-}
-
-.scoreboard .score {
-  font-family: var(--font-display);
 }
 
 /* ---- Portrait ----------------------------------------------------------------------------- */

@@ -695,6 +695,7 @@ function syncTurn(): void {
   endPick();
   showPocketGlow();
   matchHud.showBoard({
+    game: match.config.game,
     players: match.config.players,
     score: match.score,
     raceTo: match.config.raceTo,
