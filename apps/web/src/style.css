@@ -1405,7 +1405,8 @@ body {
 
 .tiles {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* minmax(0, …): a long one-line subtitle must not widen its column past the screen edge. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
 }
 
@@ -1774,6 +1775,77 @@ body {
   font-family: var(--font);
 }
 
+/* ---- Short landscape (phones on their side) ----------------------------------------------- */
+
+/*
+ * ~360–420px of height: the home screen must fit without scrolling. Player / How to play / Settings
+ * move up beside the wordmark as icon buttons, which frees a whole row for the tiles.
+ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-auto-rows: auto;
+    align-content: safe center;
+    column-gap: var(--gap);
+  }
+
+  .home > * {
+    grid-column: 1 / -1;
+  }
+
+  .home > .brand {
+    grid-column: 1;
+    grid-row: 1;
+    flex-wrap: nowrap;
+    margin-bottom: 0;
+  }
+
+  .home > .utility {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    margin-top: 0;
+  }
+
+  .wordmark {
+    font-size: clamp(28px, 8vh, 40px);
+  }
+
+  .home .ubtn {
+    flex: none;
+    width: 44px;
+    min-height: 40px;
+  }
+
+  .home .ubtn > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .home .tile {
+    min-height: clamp(44px, 12.5vh, 80px);
+    padding-block: 4px;
+  }
+
+  .home .welcome {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .home .welcome .coach-btn {
+    padding: 6px 12px;
+  }
+
+  .app-status:empty {
+    display: none;
+  }
+}
+
 /* ---- Portrait ----------------------------------------------------------------------------- */
 
 @media (orientation: portrait) {
@@ -1783,7 +1855,7 @@ body {
 
   .home {
     width: 100%;
-    justify-content: flex-end;
+    justify-content: safe flex-end;
   }
 
   .brand {
@@ -1794,7 +1866,21 @@ body {
   }
 
   .tile {
-    min-height: clamp(62px, 9vh, 92px);
+    min-height: clamp(54px, 9vh, 92px);
+  }
+
+  /* Portrait has the height: Resume and Quick match each get a full row again. */
+  .tiles .paired {
+    grid-column: 1 / -1;
+  }
+
+  /* Half-width tiles are narrow here: let the subtitle wrap to a second line rather than cut off. */
+  .tile small {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.2;
   }
 
   .sub {

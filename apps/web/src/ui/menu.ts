@@ -421,8 +421,8 @@ export class Menu {
 
   private home(): HTMLElement {
     this.quickSub.textContent = describe(this.config);
-    // With a match to resume, Resume and Quick match share a row so the home grid stays four rows
-    // tall and still fits a short landscape screen.
+    // With a match to resume, Resume and Quick match share a row in landscape so the home grid stays
+    // four rows tall; portrait has the height to give each its own row (see .paired in the CSS).
     const resume = this.resumeTile();
     return h(
       'div',
@@ -438,7 +438,7 @@ export class Menu {
         'div',
         { className: 'tiles' },
         resume,
-        this.tile('blue', 'play', 'Quick match', this.quickSub, () => this.start(), resume ? '' : 'wide'),
+        this.tile('blue', 'play', 'Quick match', this.quickSub, () => this.start(), resume ? 'paired' : 'wide'),
         this.tile('orange', 'cue', 'Play', 'Game, opponent, format', () => this.go('play')),
         this.tile('green', 'target', 'Practice', 'Free table', () => this.go('practice')),
         this.tile('yellow', 'trophy', 'Career', this.careerSub(), () => this.go('career')),
@@ -449,9 +449,9 @@ export class Menu {
       h(
         'div',
         { className: 'utility' },
-        h('button', { className: 'ubtn', onclick: () => this.go('player') }, icon('user'), 'Player'),
-        h('button', { className: 'ubtn', onclick: () => this.go('help') }, icon('help'), 'How to play'),
-        h('button', { className: 'ubtn', onclick: () => this.go('settings') }, icon('settings'), 'Settings'),
+        h('button', { className: 'ubtn', title: 'Player', onclick: () => this.go('player') }, icon('user'), h('span', {}, 'Player')),
+        h('button', { className: 'ubtn', title: 'How to play', onclick: () => this.go('help') }, icon('help'), h('span', {}, 'How to play')),
+        h('button', { className: 'ubtn', title: 'Settings', onclick: () => this.go('settings') }, icon('settings'), h('span', {}, 'Settings')),
       ),
       this.status,
     );
@@ -470,6 +470,7 @@ export class Menu {
         this.close();
         this.cb.onResume('match');
       },
+      'paired',
     );
   }
 
