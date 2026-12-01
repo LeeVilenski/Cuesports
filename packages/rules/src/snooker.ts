@@ -28,8 +28,9 @@ import type { BallInHand, Foul, Judgement, Ruleset, ShotDeclaration, Turn } from
  *   (it adds to the break); the frame ends after that shot, or at once if the player due to play is the
  *   one who can't catch up.
  *
- * Not yet: angled cue ball in the jaws (counts as snookered), the "push stroke", "jump shot" and
- * "foul and a miss" refinements when a player needs snookers.
+ * - No miss is called when the offender needs snookers, before the stroke or once the penalty is added.
+ *
+ * Not yet: angled cue ball in the jaws (counts as snookered), the "push stroke" and "jump shot".
  */
 
 export const COLOURS = ['yellow', 'green', 'brown', 'blue', 'pink', 'black'] as const;
@@ -360,7 +361,14 @@ export function makeSnooker(table: TableSpec = SNOOKER_12FT): Ruleset<SnookerSta
 
         const failedToHit = fouls.some((f) => f.code === 'no-contact' || f.code === 'wrong-ball-first');
         const wasSnookered = isSnookered(before, 'cue', onIds);
-        const miss = failedToHit && (opts.missRule || !wasSnookered);
+        // No miss is called if the offender needed snookers, before the stroke or after the penalty:
+        // hitting the ball on can't help them, so the safety was a fair attempt to lay a snooker.
+        const behind = (pts: readonly number[], left: number) =>
+          (pts[other(shooter)] ?? 0) - (pts[shooter] ?? 0) > left;
+        const neededSnookers =
+          behind(state.scores, pointsRemaining(state, before)) ||
+          behind(scores, pointsRemaining({ ...state, on: 'red' }, balls));
+        const miss = failedToHit && !neededSnookers && (opts.missRule || !wasSnookered);
         const misses: [number, number] = [...state.misses];
         misses[shooter] = miss && !wasSnookered ? (misses[shooter] ?? 0) + 1 : 0;
         const foulMsg = `Foul: ${fouls[0]!.message}. ${penalty} to ${name(other(shooter))}.`;
