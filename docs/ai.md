@@ -70,9 +70,13 @@ position (position weight ±40%, pace error ±25%), safety (plays safe sooner an
 more) and nerve (on a pressure ball errors grow by up to 30%; strong nerve keeps it out, weak nerve
 doubles it).
 
-Self-play in 9-ball (5 racks each): the Pro pots about 1.5 balls per visit with under 2% fouls and
-averages about 0.9 s thinking on a desktop (budget 1.5 s); the Club player about 0.6 with 9% fouls; the
-Amateur about 0.5 with 17% fouls.
+Straight pool, 20 fixed layouts of seven balls, shooting until a miss (average run, tables
+cleared): Club 0.5 (0/20), Pro 3.25 (5/20), Elite 3.75 (9/20), World-class 5.5 (11/20). Before the
+search and position changes the Pro managed 3.35 (4/20).
+
+The search simulates with a physics step three times the game's (`SEARCH_DT`): about 3.5 times
+faster, with the balls ending within a millimetre or two of the game's result, so three times as
+many shots are looked at in the same time.
 
 In the game, the next shot starts half a second after the last ball drops, so a pot is seen to settle
 in the pocket before the camera moves on.
