@@ -247,7 +247,16 @@ function railOutline(geo: TableGeometry, hx: number, hy: number, clearance: numb
       out.push(p);
     }
   }
-  return out;
+  // Straight runs become single edges. Left as 4 mm steps, a sharp corner (where no pocket circle
+  // reaches it, as on a snooker table's tight corners) folds into a loop when a bevel offsets it by
+  // more than a step, and the triangulator then fills the cap right across the table.
+  return out.filter((p, i) => {
+    const a = out[(i - 1 + out.length) % out.length]!;
+    const b = out[(i + 1) % out.length]!;
+    const cross = (p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x);
+    const dot = (p.x - a.x) * (b.x - p.x) + (p.y - a.y) * (b.y - p.y);
+    return Math.abs(cross) > 1e-12 || dot <= 0;
+  });
 }
 
 const toShape = (pts: Vec2[]): Shape => new Shape(pts.map((p) => ({ x: p.x, y: p.y }) as never));
