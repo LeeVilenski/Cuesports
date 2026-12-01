@@ -523,7 +523,7 @@ function pocketTop(pk: PocketPlan, railTop: number, m: SnookerPocketMaterials): 
  * A corner pocket's leather: a rounded band round the back of the hole, from one rail's end to the
  * other, which makes the corner of the table. Its top is level with the cushions (below the wooden
  * rails), rolled over into the hole on the inside and down the outside to a short apron, with a
- * stitched seam near the top. Inside, its lip turns down a little way into the hole, and the net
+ * stitched seam near the top and a scalloped hem. Like the moulded leathers, it flares at its ends. Inside, its lip turns down a little way into the hole, and the net
  * hangs from just under it.
  */
 function cornerLeather(ring: CornerRing, cushionTop: number, m: SnookerPocketMaterials): Group {
@@ -558,19 +558,44 @@ function cornerLeather(ring: CornerRing, cushionTop: number, m: SnookerPocketMat
   ];
   let sweep = ring.a1 - ring.a0;
   sweep = Math.atan2(Math.sin(sweep), Math.cos(sweep));
-  const steps = 40;
+  const steps = 120;
   const c = ring.centre;
   const at = (a: number, r: number, z: number) =>
     new Vector3(c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, z);
+  // Moulded leathers flare at their ends, like a bell: the apron outwards and the lip into the
+  // hole, more the further down, and the top rises a little where it meets each rail.
+  const flare = (t: number) => {
+    const e = Math.min(t, 1 - t) / 0.2;
+    return e < 1 ? (1 - e) * (1 - e) : 0;
+  };
+  const mid = (ri + ro) / 2;
+  const shaped = (r: number, z: number, t: number): [number, number] => {
+    const f = flare(t);
+    const rise = 0.003 * f;
+    if (r >= mid) {
+      const d = Math.min(1, Math.max(0, (top - z) / (top - hem)));
+      return [r + 0.014 * f * Math.pow(d, 1.3), z + rise * (1 - d)];
+    }
+    const d = Math.min(1, Math.max(0, (top - z) / (top - CORNER_NET_TOP)));
+    return [r - 0.007 * f * Math.pow(d, 1.3), z + rise * (1 - d)];
+  };
+  // The hem is scalloped, as the leathers are cut.
+  const lobes = Math.max(4, Math.round((Math.abs(sweep) * ro) / 0.018));
+  const scallop = (t: number) => 0.004 * Math.sqrt(Math.abs(Math.sin(Math.PI * lobes * t)));
+  const hemAt = prof.length - 3;
+  const profAt = (t: number): [number, number][] =>
+    prof.map(([r, z], i) => shaped(r, i >= hemAt ? z - scallop(t) : z, t));
   const grid: Vector3[][] = [];
   for (let k = 0; k <= steps; k++) {
-    const a = ring.a0 + (sweep * k) / steps;
-    grid.push(prof.map(([r, z]) => at(a, r, z)));
+    const t = k / steps;
+    const a = ring.a0 + sweep * t;
+    grid.push(profAt(t).map(([r, z]) => at(a, r, z)));
   }
   g.add(new Mesh(gridMesh(grid, LEATHER_TILE), m.leather));
   // The two ends, against the rails' ends: the cross-section, closed along the bottom.
-  for (const a of [ring.a0, ring.a1]) {
-    const shape = new Shape(prof.map(([r, z]) => new Vector2(r, z)));
+  for (const t of [0, 1]) {
+    const a = ring.a0 + sweep * t;
+    const shape = new Shape(profAt(t).map(([r, z]) => new Vector2(r, z)));
     const geo = new ShapeGeometry(shape);
     const pos = geo.getAttribute('position');
     for (let i = 0; i < pos.count; i++) {
@@ -587,11 +612,13 @@ function cornerLeather(ring: CornerRing, cushionTop: number, m: SnookerPocketMat
   const row = (r: number, z: number, facing: 1 | -1) => {
     const n = Math.round((Math.abs(sweep) * r) / 0.006);
     for (let k = 1; k < n; k++) {
-      const a = ring.a0 + (sweep * k) / n;
+      const t = k / n;
+      const a = ring.a0 + sweep * t;
       const out = new Vector3(Math.cos(a) * facing, Math.sin(a) * facing, 0);
       const d = new Mesh(dashGeo, m.stitch);
       d.matrixAutoUpdate = false;
-      d.matrix.makeBasis(new Vector3(-out.y, out.x, 0), up, out).setPosition(at(a, r, z));
+      const [rr, zz] = shaped(r, z, t);
+      d.matrix.makeBasis(new Vector3(-out.y, out.x, 0), up, out).setPosition(at(a, rr, zz));
       g.add(d);
     }
   };
