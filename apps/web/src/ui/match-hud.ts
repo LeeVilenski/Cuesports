@@ -216,13 +216,16 @@ export class MatchHud {
             })(),
           )
         : '';
+    // How many racks or frames win the match (nothing to say in a one-frame match).
+    const race = (text: string) =>
+      raceTo > 1 ? h('small', { className: 'race', title: 'Racks or frames to win the match' }, text) : '';
     const snookers =
       frame && frame.remaining !== null ? snookersRequired(frame.points, frame.remaining, turn.targets) : 0;
     const mid = frame
       ? h(
           'div',
           { className: 'mid' },
-          h('small', {}, frame.remaining === null ? `race to ${raceTo}` : `best of ${raceTo * 2 - 1}`),
+          race(frame.remaining === null ? `race to ${raceTo}` : `best of ${raceTo * 2 - 1}`),
           // Games to a points (or balls) target say how far: "to 100".
           frame.target
             ? h('small', { className: 'target', title: 'Points to win' }, `to ${frame.target}`)
@@ -256,7 +259,7 @@ export class MatchHud {
       : h(
           'div',
           { className: 'mid' },
-          h('small', {}, `race to ${raceTo}`),
+          race(`race to ${raceTo}`),
           on,
           (turn.visits ?? 1) > 1 ? h('small', {}, `${turn.visits} visits`) : '',
         );

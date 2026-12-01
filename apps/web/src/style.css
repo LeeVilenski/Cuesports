@@ -620,13 +620,15 @@ input {
   white-space: nowrap;
 }
 
-.top .scoreboard .mid small:first-child {
-  display: none; /* race / best-of: shown on the result bar instead */
+/* Nothing to show in the middle (a one-frame 8-ball game, the rail showing the balls on). */
+.top .scoreboard .mid:not(:has(> *)) {
+  display: none;
 }
 
-/* Nothing else to show in the middle (8-ball, the rail shows the balls on): no empty column. */
-.top .scoreboard .mid:has(> small:only-child) {
-  display: none;
+/* The race is the match's frame: brighter than the notes beside it. */
+.scoreboard .mid .race {
+  color: var(--text, #fff);
+  font-weight: 700;
 }
 
 /* The ball rail: every ball in order, as on a TV broadcast; potted balls fade to grey. */
