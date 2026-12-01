@@ -1,4 +1,5 @@
 import type { PocketSpec, TableSpec, TableTrim, Vec2 } from '@cuesports/shared';
+import type { TableGeometry } from '@cuesports/physics';
 import {
   BoxGeometry,
   ExtrudeGeometry,
@@ -178,6 +179,8 @@ export interface SnookerBodyParams {
   hy: number;
   /** The cut-out in the rails for the cushions and pockets. */
   railHole: readonly Vec2[];
+  /** Exact straight rail runs between pocket jaws; one entry per timber section. */
+  railSegments: TableGeometry['segments'];
   pockets: readonly {
     pocket: PocketSpec;
     outline: readonly Vec2[];
@@ -212,41 +215,29 @@ export function buildSnookerBody(q: SnookerBodyParams): {
   roomLit(wood, 0.6);
   roomLit(dark, 0.8);
 
-  // Six independent mahogany rail sections. There is deliberately no continuous ring or
-  // wooden beam behind the pocket mouths: each section terminates at the leather/pocket opening.
+  // Six independent timber sections, one for each straight run between pocket jaws.
+  // They are positioned from the actual table-geometry rail segments, not guessed pocket gaps.
   const railWidth = q.trim.railWidth;
   const railHeight = q.railTop - B.railBottom;
   const railCentreZ = (q.railTop + B.railBottom) / 2;
-  const longSide = (sy: number, x0: number, x1: number) => {
-    const length = x1 - x0;
-    if (length <= 0.01) return;
-    const mesh = new Mesh(new BoxGeometry(length, railWidth, railHeight), wood);
-    mesh.position.set((x0 + x1) / 2, sy * (hy - railWidth / 2), railCentreZ);
-    g.add(mesh);
-  };
-  const shortSide = (sx: number, y0: number, y1: number) => {
-    const length = y1 - y0;
-    if (length <= 0.01) return;
-    const mesh = new Mesh(new BoxGeometry(railWidth, length, railHeight), wood);
-    mesh.position.set(sx * (hx - railWidth / 2), (y0 + y1) / 2, railCentreZ);
-    g.add(mesh);
-  };
-  const cornerGapX = q.pockets
-    .filter((pk) => pk.pocket.kind === 'corner')
-    .map((pk) => Math.abs(pk.pocket.position.x) + pk.pocket.mouthWidth * 0.62);
-  const endX = Math.min(...cornerGapX, hx - railWidth / 2);
-  const middle = q.pockets.find((pk) => pk.pocket.kind === 'middle');
-  const middleX = middle?.pocket.position.x ?? 0;
-  const middleGap = (middle?.pocket.mouthWidth ?? 0) * 0.62;
-  for (const sy of [-1, 1]) {
-    longSide(sy, -endX, middleX - middleGap);
-    longSide(sy, middleX + middleGap, endX);
+  for (const segment of q.railSegments) {
+    if (segment.kind !== 'rail') continue;
+    const dx = segment.b.x - segment.a.x;
+    const dy = segment.b.y - segment.a.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 0.01) continue;
+    const mx = (segment.a.x + segment.b.x) / 2;
+    const my = (segment.a.y + segment.b.y) / 2;
+    let nx = -dy / length;
+    let ny = dx / length;
+    if (mx * nx + my * ny < 0) { nx = -nx; ny = -ny; }
+    const timber = new Mesh(new BoxGeometry(length, railWidth, railHeight), wood);
+    timber.position.set(mx + nx * railWidth / 2, my + ny * railWidth / 2, railCentreZ);
+    timber.rotation.z = Math.atan2(dy, dx);
+    timber.castShadow = true;
+    timber.receiveShadow = true;
+    g.add(timber);
   }
-  const cornerGapY = q.pockets
-    .filter((pk) => pk.pocket.kind === 'corner')
-    .map((pk) => Math.abs(pk.pocket.position.y) + pk.pocket.mouthWidth * 0.62);
-  const endY = Math.min(...cornerGapY, hy - railWidth / 2);
-  for (const sx of [-1, 1]) shortSide(sx, -endY, endY);
 
   // The frieze, set well back under the rails (so the corner nets and ball rails hang clear of it),
   // with small recesses where the nets need room.
