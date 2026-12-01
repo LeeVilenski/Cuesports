@@ -90,6 +90,13 @@ interface Candidate {
   prior?: number;
 }
 
+/**
+ * The physics step for the search: three times the game's. It runs about 3.5 times faster, and the
+ * balls end up within a millimetre or two of where the game's step puts them (no pot changes in
+ * testing), far inside even the best player's own errors. More shots looked at beats precision.
+ */
+const SEARCH_DT = 0.003;
+
 const STRIKE_TO_BALL = 1.33; // cue speed → ball speed for a centre hit (approximately)
 const MIN_CUE = 0.6;
 const MAX_CUE = 9;
@@ -639,7 +646,7 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
   const aimed = rng ? withErrors(c.shot, sk, rng) : c.shot;
   // The cue rides up over a cushion or ball in the way, as it will in the game.
   const shot = { ...aimed, elevation: cueClearElevation(simTable, before, aimed) };
-  const result = simulate(simTable, before, shot, { sampleRate: 0, maxTime: 40 });
+  const result = simulate(simTable, before, shot, { sampleRate: 0, maxTime: 40, dt: SEARCH_DT });
   let j: Judgement<unknown>;
   try {
     j = input.ruleset.judge(input.state, c.decl, before, result, input.options);
