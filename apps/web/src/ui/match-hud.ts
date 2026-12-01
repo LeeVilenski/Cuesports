@@ -152,10 +152,10 @@ export class MatchHud {
       cb.onPushOut(this.pushOn);
     });
     this.toast.addEventListener('click', () => (this.toast.hidden = true));
+    window.addEventListener('resize', () => this.markWrap());
     // Shot messages sit just below the scoreboard, however tall it is.
     // The ball rail rides on the names' line when it fits; the board styles itself for either.
     new ResizeObserver(() => {
-      this.markWrap();
       document.documentElement.style.setProperty('--board-h', `${this.board.offsetHeight}px`);
     }).observe(this.board);
     this.root.append(
@@ -222,6 +222,8 @@ export class MatchHud {
           ? h('span', { className: 'fouls', title: 'Fouls in a row' }, '●'.repeat(turn.fouls))
           : '',
         h('span', { className: 'score' }, String(frame ? frame.points[i] : score[i])),
+        // Points games over several frames: frames won, in a pill beside the points.
+        frame && raceTo > 1 ? h('span', { className: 'fr', title: 'Frames won' }, String(score[i])) : '',
       );
 
     // The middle says what wins: the race (with frames won either side, in points games), or the
@@ -233,14 +235,10 @@ export class MatchHud {
         h('span', { className: 'lbl' }, label),
         h('span', { className: 'num' }, String(value)),
       );
-    const frames = (i: number) => h('span', { className: 'fr', title: 'Frames won' }, String(score[i]));
     const mid = h('div', { className: 'mid' });
-    if (raceTo > 1) {
-      const label = frame?.remaining !== null && frame ? 'best of' : 'race to';
-      const value = frame?.remaining !== null && frame ? raceTo * 2 - 1 : raceTo;
-      if (frame) mid.append(frames(0), goal(label, value), frames(1));
-      else mid.append(goal(label, value));
-    } else if (frame?.target) mid.append(goal('first to', frame.target));
+    const snooker = !!frame && frame.remaining !== null;
+    if (raceTo > 1) mid.append(snooker ? goal('best of', raceTo * 2 - 1) : goal('race to', raceTo));
+    else if (frame?.target) mid.append(goal('first to', frame.target));
     // No rail: the ball on sits in the middle.
     const target = turn.targets[0];
     if (!frame && !rail?.length && target) mid.append(this.ballDot(target, 'on'));
@@ -298,17 +296,39 @@ export class MatchHud {
       if (turn.cueBallChoices) note('', b('any ball'));
       else if (turn.cueBall && turn.cueBall !== 'cue') note('', 'playing', this.ballDot(turn.cueBall));
       if (turn.mustCall) note('', b('call your shots'));
-      if (raceTo > 1 && frame.target) note('', 'games to', b(frame.target));
+      if (raceTo > 1 && frame.target) note('', 'game to', b(frame.target));
     }
     if (!out.length) return null;
     return h('div', { className: 'band notes' }, ...out);
   }
 
-  /** Notes whether the band (rail or notes) has wrapped under the names (it then gets a top border). */
+  /**
+   * Puts the band (rail or notes) on the names' line when the top bar has room for both, else
+   * under them (`wrapped`). Measured from the natural widths, so the board is only as wide as it
+   * needs to be either way. Phones in portrait always stack.
+   */
   private markWrap(): void {
-    const strip = this.board.querySelector<HTMLElement>('.strip');
-    const band = this.board.querySelector<HTMLElement>('.band');
-    this.board.classList.toggle('wrapped', !!strip && !!band && band.offsetTop > strip.offsetTop);
+    const board = this.board;
+    const strip = board.querySelector<HTMLElement>('.strip');
+    const band = board.querySelector<HTMLElement>('.band');
+    const bar = board.parentElement;
+    if (!strip || !band || !bar || board.hidden) {
+      board.classList.remove('wrapped');
+      return;
+    }
+    if (window.matchMedia('(max-width: 560px)').matches) {
+      board.classList.add('wrapped');
+      return;
+    }
+    board.classList.add('measure');
+    const need = strip.offsetWidth + band.offsetWidth + 2;
+    board.classList.remove('measure');
+    const css = getComputedStyle(bar);
+    const gap = parseFloat(css.columnGap) || 0;
+    let room = bar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    for (const el of bar.children)
+      if (el !== board && (el as HTMLElement).offsetWidth) room -= (el as HTMLElement).offsetWidth + gap;
+    board.classList.toggle('wrapped', need > room);
   }
 
   /** The balls in order, potted ones greyed out; the ball on is ringed. */

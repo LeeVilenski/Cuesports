@@ -493,7 +493,7 @@ input {
   --sb-well: rgba(0, 0, 0, 0.3);
   position: relative;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   flex: 0 1 auto;
   min-width: 0;
   margin-inline: auto;
@@ -627,20 +627,12 @@ input {
 }
 
 /* The player at the table: a bar of the accent under their name. */
-.scoreboard .side.active::after {
-  content: '';
-  position: absolute;
-  left: 8px;
-  right: 41px;
-  bottom: 4px;
-  height: 2px;
-  border-radius: 1px;
-  background: var(--sb-accent);
+.scoreboard .name {
+  padding: 3px 0;
 }
 
-.scoreboard .side.p1.active::after {
-  left: 41px;
-  right: 8px;
+.scoreboard .side.active .name {
+  box-shadow: inset 0 -2px 0 var(--sb-accent);
 }
 
 .scoreboard .fouls {
@@ -697,12 +689,28 @@ input {
   color: var(--sb-accent);
 }
 
+.scoreboard .side.p0 .fr {
+  margin-right: 7px;
+}
+
+.scoreboard .side.p1 .fr {
+  margin-left: 7px;
+}
+
+/* Frames won (points games over several frames): a small pill beside the points. */
 .scoreboard .fr {
-  min-width: 14px;
-  font: 700 17px/1 var(--font-display);
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--sb-accent) 55%, transparent);
+  border-radius: 5px;
+  font: 700 13px/1 var(--font-display);
   font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: var(--text);
+  color: var(--sb-accent);
+  background: rgba(0, 0, 0, 0.2);
 }
 
 /* The band: the ball rail or the frame's notes. On the names' line when it fits, else below. */
@@ -720,9 +728,22 @@ input {
   border-left: 1px solid var(--sb-line);
 }
 
+.scoreboard.wrapped {
+  flex-direction: column;
+}
+
 .scoreboard.wrapped > .band {
   border-top-color: var(--sb-line);
   border-left-color: transparent;
+}
+
+/* For a moment while the board measures itself: everything at its natural width. */
+.scoreboard.measure {
+  flex-direction: row;
+}
+
+.scoreboard.measure > * {
+  flex: none;
 }
 
 .scoreboard .note {
@@ -904,12 +925,22 @@ input {
     font-size: 18px;
   }
 
+  .scoreboard .side.p1 .fr {
+    margin: 0 7px 0 0;
+  }
+
   /* The player at the table: a bar down the left edge. */
-  .scoreboard .side.active::after,
-  .scoreboard .side.p1.active::after {
+  .scoreboard .side.active .name {
+    box-shadow: none;
+  }
+
+  .scoreboard .side.active::after {
+    content: '';
+    position: absolute;
     inset: 5px auto 5px 4px;
     width: 3px;
-    height: auto;
+    border-radius: 1px;
+    background: var(--sb-accent);
   }
 
   .scoreboard .mid {
@@ -920,13 +951,8 @@ input {
     border-right: 0;
   }
 
-  .scoreboard .mid .fr {
-    font-size: 15px;
-  }
-
   /* The band always has its own line, and its balls shrink to fit it. */
   .scoreboard > .band {
-    flex-basis: 100%;
     gap: 3px;
     padding-inline: 4px;
     flex-wrap: wrap;
