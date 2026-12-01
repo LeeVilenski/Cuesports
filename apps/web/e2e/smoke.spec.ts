@@ -131,9 +131,11 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   // below, so note the moment it shows instead.
   await page.evaluate(() => {
     const toast = document.querySelector<HTMLElement>('.toast')!;
+    const log: string[] = [];
+    (window as unknown as { toastLog: string[] }).toastLog = log;
     const seen = new MutationObserver(() => {
-      if (toast.hidden || !toast.textContent) return;
-      seen.disconnect();
+      log.push(`${Math.round(performance.now())}ms hidden=${toast.hidden} ${toast.textContent}`);
+      if (toast.hidden || !toast.textContent || toast.dataset.shown) return;
       toast.dataset.shown = '1';
     });
     seen.observe(toast, { attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
@@ -145,7 +147,13 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   const after = await page.evaluate(() => window.__cuesports.state().match!);
   expect(after.turn.isBreak).toBe(false);
   expect(after.message).not.toMatch(/\{p\d\}/);
-  await expect(page.locator('.toast')).toHaveAttribute('data-shown', '1');
+  const shown = await page.evaluate(() => document.querySelector<HTMLElement>('.toast')!.dataset.shown);
+  expect(
+    shown,
+    `toast after the break (message "${after.message}"): ${await page.evaluate(() =>
+      (window as unknown as { toastLog: string[] }).toastLog.join(' | '),
+    )}`,
+  ).toBe('1');
   expect(errors).toEqual([]);
 });
 

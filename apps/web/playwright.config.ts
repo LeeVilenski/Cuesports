@@ -6,6 +6,9 @@ export default defineConfig({
   // Every test opens its own page, so they can run in any order and be split across CI shards.
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
+  // Each test draws the table in software WebGL, which wants the whole CI runner: two at once on one
+  // runner starve each other and miss timings. CI splits the suite across runners instead.
+  workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: 'http://localhost:4175', trace: 'off' },
   webServer: {
