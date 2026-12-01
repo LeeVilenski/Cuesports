@@ -29,7 +29,7 @@ import {
   BRIDGE_HALF_SPAN,
   BRIDGE_MAX_HEIGHT,
   BRIDGE_V,
-  bridgeTilt,
+  bridgeFit,
   GRIP_AXIS,
   type HandShape,
 } from './hands';
@@ -145,9 +145,9 @@ function handBridge(st: StanceInput, t: TableFrame, kbReach: number): number {
     const p = { x: st.ball.x + b.x * v, y: st.ball.y + b.y * v };
     const surface = Math.abs(p.x) > t.hl || Math.abs(p.y) > t.hw ? t.railTop : 0;
     const height = Math.max(BRIDGE_FLAT_HEIGHT, st.R + (back + kb) * se - 0.008 - surface);
-    const { tilt, ahead } = bridgeTilt(height);
+    const { pitch, ahead } = bridgeFit(height);
     // A raised hand's palm is up off the cloth; a flat one lies behind the V.
-    const palm = tilt < 0.6 ? 0.07 : 0.02;
+    const palm = pitch < 0.45 ? 0.07 : 0.02;
     return { v, ahead, palm, from: v - ahead - 0.012, to: v + palm };
   };
   const balls = (st.others ?? [])
@@ -917,7 +917,7 @@ export class Character {
         anchor = add(hand, v3(0, 0, BRIDGE_FLAT_HEIGHT - 0.02));
         const t = this.table;
         const surface = t && (Math.abs(hand.x) > t.hl || Math.abs(hand.y) > t.hw) ? t.railTop : 0;
-        const { tilt } = bridgeTilt(anchor.z - surface, L.hand.scale);
+        const tilt = L.hand.poseBridge(anchor.z - surface);
         const c = Math.cos(tilt);
         const sn = Math.sin(tilt);
         hy = add(scale(flatY, c), v3(0, 0, -sn));
