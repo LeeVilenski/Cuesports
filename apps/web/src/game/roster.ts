@@ -80,7 +80,7 @@ export interface TourPlayer extends Character {
   attack: number;
   style: string;
   home: TourId;
-  /** Level on the home tour (1–5, as the computer levels). */
+  /** Level on the home tour (1–7, as the computer levels). */
   level: number;
   /** Tours they also play some events on. */
   sides: TourId[];
@@ -179,6 +179,19 @@ const STYLES = [
 export const PROS = 16;
 export const HOPEFULS = 8;
 
+/**
+ * Levels down a tour, strongest first: the pros on a curve from 7.0 (World-class) at the top to
+ * 4.0 at sixteenth, so the top four or five are a class apart and the rest bunch up; then the
+ * hopefuls from 4.5 down to 3.0.
+ */
+export function rosterLevel(i: number): number {
+  if (i < PROS) return Math.round((4 + 3 * (1 - i / (PROS - 1)) ** 1.6) * 10) / 10;
+  return Math.round((4.5 - (1.5 * (i - PROS)) / (HOPEFULS - 1)) * 10) / 10;
+}
+
+/** The crossover table is in old levels (a pro tour 1.4 wide): it stretches with the tours. */
+const CROSSOVER_SCALE = 1.6;
+
 function makeRoster(): Omit<TourPlayer, keyof Character>[] {
   const rng = new Rng(20261128);
   const used = new Set<string>();
@@ -190,11 +203,7 @@ function makeRoster(): Omit<TourPlayer, keyof Character>[] {
       let name = pickName();
       while (used.has(name)) name = pickName();
       used.add(name);
-      // Pros from 5.0 down to 3.6; hopefuls from 3.4 down to 2.4.
-      const level =
-        i < PROS
-          ? Math.round((5 - (1.4 * i) / (PROS - 1)) * 10) / 10
-          : Math.round((3.4 - (1.0 * (i - PROS)) / (HOPEFULS - 1)) * 10) / 10;
+      const level = rosterLevel(i);
       // The top half of the pros play a side tour or two.
       const others = TOURS.map((x) => x.id).filter((x) => x !== t.id);
       const sides: TourId[] = [];
@@ -243,7 +252,7 @@ export const tourPlayer = (id: string): TourPlayer | undefined => TOUR_PLAYERS.f
 export function levelOn(p: TourPlayer, tour: TourId): number | null {
   if (p.home === tour) return p.level;
   if (!p.sides.includes(tour)) return null;
-  return Math.max(1, Math.round((p.level + CROSSOVER[p.home][tour]) * 10) / 10);
+  return Math.max(1, Math.round((p.level + CROSSOVER_SCALE * CROSSOVER[p.home][tour]) * 10) / 10);
 }
 
 /** Everyone who plays a tour, with their level on it, strongest first. */

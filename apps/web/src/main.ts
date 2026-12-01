@@ -138,7 +138,7 @@ import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800-italic.css';
-import { chooseDecision, shouldConcedeSnooker, snookerGrit } from '@cuesports/ai';
+import { chooseDecision, shouldConcedeSnooker, snookerGrit, thinkMs } from '@cuesports/ai';
 import { AiClient } from './game/ai-client';
 import {
   advance as tutorialAdvance,
@@ -1356,7 +1356,7 @@ function maybeAiTurn(): void {
     level: m.config.ai ?? 3,
     seed: (Math.random() * 2 ** 31) | 0,
     simTable,
-    budgetMs: 1500,
+    budgetMs: thinkMs(m.config.ai ?? 3),
     attack: m.config.aiAttack ?? 0,
     ...(m.config.aiTraits ? { traits: m.config.aiTraits } : {}),
     pressure: careerPressure(t.player)?.pressure ?? 0,

@@ -79,26 +79,26 @@ export const VENUES: Venue[] = [
  */
 const REGULARS: Omit<CircuitPlayer, keyof Character>[] = [
   { id: 'gaz', name: 'Gaz Doyle', look: 1, attack: 0.8, style: 'Pots everything, fears nothing', level: 1.9 },
-  { id: 'priya', name: 'Priya Shah', look: 6, attack: -0.4, style: 'Patient, safety first', level: 2.9 },
-  { id: 'viktor', name: 'Viktor Lenz', look: 3, attack: 0.2, style: 'Cold, precise, relentless', level: 3.9 },
+  { id: 'priya', name: 'Priya Shah', look: 6, attack: -0.4, style: 'Patient, safety first', level: 3.3 },
+  { id: 'viktor', name: 'Viktor Lenz', look: 3, attack: 0.2, style: 'Cold, precise, relentless', level: 4.4 },
   {
     id: 'cal',
     name: 'Cal "The Wire" Marlow',
     look: 5,
     attack: 0.5,
     style: 'The one everyone wants to beat',
-    level: 4.9,
+    level: 5.4,
   },
-  { id: 'jo', name: 'Jo Fenn', look: 7, attack: 0.3, style: 'Quick and loose', level: 1.4 },
-  { id: 'eddie', name: 'Eddie Burke', look: 2, attack: -0.6, style: 'Grinds you down', level: 3.4 },
-  { id: 'nia', name: 'Nia Osei', look: 0, attack: 0.1, style: 'Steady all-rounder', level: 2.7 },
-  { id: 'tom', name: 'Tom Okafor', look: 4, attack: 0.6, style: 'Loves a long pot', level: 4.2 },
-  { id: 'mei', name: 'Mei Tanaka', look: 3, attack: -0.2, style: 'Sharp safety player', level: 3.6 },
-  { id: 'rob', name: 'Rob Hale', look: 2, attack: 0, style: 'Old-school club player', level: 1.7 },
-  { id: 'dani', name: 'Dani Cruz', look: 0, attack: 0.4, style: 'Plays the percentages', level: 2.5 },
-  { id: 'lewis', name: 'Lewis Grant', look: 7, attack: -0.3, style: 'Careful cueing', level: 3.2 },
-  { id: 'sam', name: 'Sam Petrov', look: 4, attack: 0.7, style: 'Breaks hard, runs out', level: 4.5 },
-  { id: 'ola', name: 'Ola Nilsen', look: 6, attack: -0.1, style: 'Never gives up', level: 2.2 },
+  { id: 'jo', name: 'Jo Fenn', look: 7, attack: 0.3, style: 'Quick and loose', level: 1.3 },
+  { id: 'eddie', name: 'Eddie Burke', look: 2, attack: -0.6, style: 'Grinds you down', level: 3.9 },
+  { id: 'nia', name: 'Nia Osei', look: 0, attack: 0.1, style: 'Steady all-rounder', level: 3.0 },
+  { id: 'tom', name: 'Tom Okafor', look: 4, attack: 0.6, style: 'Loves a long pot', level: 4.8 },
+  { id: 'mei', name: 'Mei Tanaka', look: 3, attack: -0.2, style: 'Sharp safety player', level: 4.1 },
+  { id: 'rob', name: 'Rob Hale', look: 2, attack: 0, style: 'Old-school club player', level: 1.6 },
+  { id: 'dani', name: 'Dani Cruz', look: 0, attack: 0.4, style: 'Plays the percentages', level: 2.7 },
+  { id: 'lewis', name: 'Lewis Grant', look: 7, attack: -0.3, style: 'Careful cueing', level: 3.6 },
+  { id: 'sam', name: 'Sam Petrov', look: 4, attack: 0.7, style: 'Breaks hard, runs out', level: 5.1 },
+  { id: 'ola', name: 'Ola Nilsen', look: 6, attack: -0.1, style: 'Never gives up', level: 2.3 },
 ];
 
 const LOCAL_STYLES = [
@@ -116,7 +116,7 @@ const LOCAL_STYLES = [
   'Plays the percentages',
 ];
 
-/** Locals: the rest of each field, from 1.0 up to 5.0. */
+/** Locals: the rest of each field, from 1.0 up to 5.5. */
 export const LOCALS = 26;
 
 function makeCircuit(): CircuitPlayer[] {
@@ -131,7 +131,7 @@ function makeCircuit(): CircuitPlayer[] {
       look: (i * 3) % 8,
       attack: Math.round((((i * 37) % 21) / 10 - 1) * 10) / 10,
       style,
-      level: Math.round((1 + (4 * i) / (LOCALS - 1)) * 10) / 10,
+      level: Math.round((1 + (4.5 * i) / (LOCALS - 1)) * 10) / 10,
       ...characterOf(id, style),
     };
   });
@@ -189,7 +189,7 @@ export const EVENTS: CareerEvent[] = [
     tier: 1,
     game: 'nine-ball',
     raceTo: [3, 3, 4],
-    levels: [1.8, 3],
+    levels: [2, 3.5],
     reward: 'ferrule:ivory',
   },
   {
@@ -199,7 +199,7 @@ export const EVENTS: CareerEvent[] = [
     tier: 1,
     game: 'ten-ball',
     raceTo: [3, 3, 4],
-    levels: [1.8, 3],
+    levels: [2, 3.5],
     reward: 'cloth.pool:#7a1f2b',
   },
   {
@@ -209,7 +209,7 @@ export const EVENTS: CareerEvent[] = [
     tier: 1,
     game: 'snooker',
     raceTo: [2, 2, 3],
-    levels: [1.8, 3],
+    levels: [2, 3.5],
     reward: 'waistcoat:#3a1f52',
     reds: 6,
   },
@@ -221,7 +221,7 @@ export const EVENTS: CareerEvent[] = [
     tier: 2,
     game: 'snooker',
     raceTo: [2, 3, 3],
-    levels: [2.8, 4],
+    levels: [3, 4.5],
     reward: 'wood:rosewood',
     reds: 10,
   },
@@ -232,7 +232,7 @@ export const EVENTS: CareerEvent[] = [
     tier: 2,
     game: 'nine-ball',
     raceTo: [4, 4, 5],
-    levels: [2.8, 4],
+    levels: [3, 4.5],
     reward: 'wrap:#a3201c',
   },
   // The arena.
@@ -243,7 +243,7 @@ export const EVENTS: CareerEvent[] = [
     tier: 3,
     game: 'snooker',
     raceTo: [3, 3, 4],
-    levels: [3.8, 5],
+    levels: [4, 5.5],
     reward: 'wood:ebony',
     reds: 15,
   },
@@ -254,7 +254,7 @@ export const EVENTS: CareerEvent[] = [
     tier: 3,
     game: 'nine-ball',
     raceTo: [5, 5, 7],
-    levels: [3.8, 5],
+    levels: [4, 5.5],
     reward: 'ferrule:black',
   },
 ];
@@ -268,7 +268,7 @@ EVENTS.push(
     tier: 1,
     game: 'billiards',
     raceTo: [1, 1, 1],
-    levels: [2, 3],
+    levels: [2.2, 3.5],
     reward: 'waistcoat:#5c3d12',
     target: 50,
   },
@@ -279,7 +279,7 @@ EVENTS.push(
     tier: 2,
     game: 'three-cushion',
     raceTo: [1, 1, 1],
-    levels: [3, 4],
+    levels: [3.2, 4.5],
     reward: 'wrap:#c9a227',
     target: 10,
   },
@@ -291,7 +291,7 @@ EVENTS.push(
     game: 'pyramid',
     pyramid: 'neva',
     raceTo: [2, 2, 3],
-    levels: [3, 4],
+    levels: [3.2, 4.5],
     reward: 'cloth.pool:#5a2f7a',
   },
 );
@@ -573,8 +573,8 @@ export function draw(entrants: Entrant[], seed: number): Entrant[] {
   return [first!, ...others, ...(top ? [top] : [])];
 }
 
-/** Win chance for a against b in a career bracket. */
-const edge = (a: number, b: number) => Math.min(0.85, Math.max(0.15, 0.5 + 0.18 * (a - b)));
+/** Win chance for a against b in a career bracket: a level's difference is worth 12 points. */
+const edge = (a: number, b: number) => Math.min(0.88, Math.max(0.12, 0.5 + 0.12 * (a - b)));
 
 /**
  * Plays out the rest of a bracket without you (after you went out, or an event you weren't in):
@@ -638,7 +638,7 @@ export function recordMatch(state: CareerState, won: boolean, seed: number): Car
     const b = ids[i + 1]!;
     if (a === YOU || b === YOU) winners.push(won ? YOU : opp.id);
     else {
-      const p = Math.min(0.85, Math.max(0.15, 0.5 + 0.18 * (levelOf(run, a) - levelOf(run, b))));
+      const p = edge(levelOf(run, a), levelOf(run, b));
       winners.push(rng.next() < p ? a : b);
     }
   }
@@ -721,4 +721,4 @@ export function saveCareer(s: CareerState): void {
 }
 
 /** The tier of venue a circuit player's level makes them a regular at. */
-export const regularTier = (level: number): number => (level < 2 ? 0 : level < 2.9 ? 1 : level < 3.9 ? 2 : 3);
+export const regularTier = (level: number): number => (level < 2 ? 0 : level < 3.4 ? 1 : level < 4.4 ? 2 : 3);

@@ -1583,6 +1583,8 @@ body {
 .levels button {
   padding: 4px 8px;
   font-size: 13px;
+  /* Seven levels: rows of four and three, evenly. */
+  flex: 1 1 22%;
 }
 
 .game-pick {

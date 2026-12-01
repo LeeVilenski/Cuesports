@@ -165,7 +165,7 @@ export function tourEvent(tour: TourId, season: number, week: number, kind: Tour
     tier: level,
     game,
     raceTo: kind === 'finals' ? raceTo.slice(-3) : raceTo,
-    levels: level === 2 ? [2.4, 3.6] : [3.6, 5],
+    levels: level === 2 ? [3, 4.5] : [4, 7],
     reward: '',
     tour,
     kind,

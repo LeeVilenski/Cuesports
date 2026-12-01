@@ -67,6 +67,14 @@ export function chooseTours(s: CareerState, ids: TourId[]): CareerState {
 
 export const challengeKey = (tour: TourId): string => `${tour}-ch`;
 
+/**
+ * A level on the scale the season 0 money was tuned for (pros 3.6–5, hopefuls 2.4–3.4), so the
+ * opening tables keep their shape as the tours' levels change.
+ */
+function tunedLevel(level: number): number {
+  return level >= 4 ? 3.6 + (1.4 * (level - 4)) / 3 : 2.4 + (level - 3) / 1.5;
+}
+
 /** Season 0: a ranking already in place when the career starts, so the tables have shape. */
 function baseline(key: string): Record<string, number> {
   const [tour, ch] = key.split('-') as [TourId, string | undefined];
@@ -77,10 +85,11 @@ function baseline(key: string): Record<string, number> {
   if (ch) {
     TOUR_PLAYERS.filter((p) => p.home === tour)
       .slice(PROS)
-      .forEach((p) => (out[p.id] = Math.round(300 * vary() * Math.max(0, p.level - 2) ** 2)));
+      .forEach((p) => (out[p.id] = Math.round(300 * vary() * Math.max(0, tunedLevel(p.level) - 2) ** 2)));
     return out;
   }
-  for (const f of tourField(tour)) out[f.id] = Math.round(4000 * vary() * Math.max(0, f.level - 2.5) ** 3);
+  for (const f of tourField(tour))
+    out[f.id] = Math.round(4000 * vary() * Math.max(0, tunedLevel(f.level) - 2.5) ** 3);
   return out;
 }
 
@@ -190,7 +199,7 @@ export function ordinal(n: number): string {
 export function fieldFor(s: CareerState, e: TourEvent, seed: number, withYou: boolean): Entrant[] {
   const size = 2 ** rounds(e) - (withYou ? 1 : 0);
   const players = tourField(e.tour);
-  const level = (id: string) => players.find((p) => p.id === id)?.level ?? 2.5;
+  const level = (id: string) => players.find((p) => p.id === id)?.level ?? 3;
   const rng = new Rng(seed);
   const shuffle = <T>(xs: T[]) => {
     for (let i = xs.length - 1; i > 0; i--) {
@@ -213,9 +222,12 @@ export function fieldFor(s: CareerState, e: TourEvent, seed: number, withYou: bo
     ids = [...pool.slice(0, 8), ...shuffle(pool.slice(8)).slice(0, Math.max(0, size - 8))];
   } else {
     const home = TOUR_PLAYERS.filter((p) => p.home === e.tour);
-    const hopefuls = home.slice(PROS, PROS + HOPEFULS).map((p) => p.id);
-    const fallers = home.slice(PROS - 8, PROS).map((p) => p.id);
-    ids = [...shuffle(hopefuls), ...shuffle(fallers)].slice(0, size);
+    const hopefuls = shuffle(home.slice(PROS, PROS + HOPEFULS).map((p) => p.id));
+    const fallers = shuffle(home.slice(PROS - 8, PROS).map((p) => p.id));
+    // Pros on the way down take a quarter of the places (two of seven at a Challenge event; half
+    // of Q-School), the hopefuls the rest.
+    const pros = e.kind === 'qschool' ? Math.ceil(size / 2) : Math.max(1, Math.round(size / 4));
+    ids = [...fallers.slice(0, pros), ...hopefuls, ...fallers.slice(pros)].slice(0, size);
   }
   // Short of players: fill from the rest of the tour.
   for (const p of players) if (ids.length < size && !ids.includes(p.id)) ids.push(p.id);

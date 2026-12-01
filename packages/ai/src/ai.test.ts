@@ -339,7 +339,9 @@ describe('skill levels', () => {
     expect(skill(2.4).safeties).toBe(false);
     expect(m.safeties).toBe(true);
     expect(skill(3)).toBe(b);
-    expect(skill(9)).toBe(skill(5));
+    expect(skill(9)).toBe(skill(7));
+    expect(skill(6).aimSigma).toBeLessThan(skill(5).aimSigma);
+    expect(skill(7).aimSigma).toBeLessThan(skill(6).aimSigma);
   });
 });
 
