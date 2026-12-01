@@ -698,8 +698,9 @@ input {
 }
 
 /* Runs of balls: one for rotation games; each player's group and the 8 in 8-ball. */
-.rail .seg {
+.rail .rail-seg {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 3px;
   min-width: 0;
@@ -708,7 +709,7 @@ input {
 }
 
 /* The group of the player at the table. */
-.rail .seg.mine {
+.rail .rail-seg.mine {
   background: rgba(242, 193, 78, 0.16);
   box-shadow: inset 0 0 0 1px rgba(242, 193, 78, 0.45);
 }
@@ -773,7 +774,7 @@ input {
     padding-inline: 4px;
   }
 
-  .rail .seg {
+  .rail .rail-seg {
     gap: 2px;
   }
 

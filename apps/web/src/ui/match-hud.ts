@@ -203,17 +203,19 @@ export class MatchHud {
       );
     const target = turn.targets[0];
     const art = target ? ballArt(target) : null;
-    const on = target
-      ? h(
-          'span',
-          { className: 'ball-on', title: `Ball on: the ${target}` },
-          (() => {
-            const dot = h('span', { className: 'dot' }, target);
-            dot.style.setProperty('--c', art!.stripe ?? art!.base);
-            return dot;
-          })(),
-        )
-      : '';
+    // With a rail and several balls on (8-ball), the rail shows them; no single ball to name.
+    const on =
+      target && !(rail?.length && turn.targets.length > 1)
+        ? h(
+            'span',
+            { className: 'ball-on', title: `Ball on: the ${target}` },
+            (() => {
+              const dot = h('span', { className: 'dot' }, art!.number ?? '');
+              dot.style.setProperty('--c', art!.stripe ?? art!.base);
+              return dot;
+            })(),
+          )
+        : '';
     const snookers =
       frame && frame.remaining !== null ? snookersRequired(frame.points, frame.remaining, turn.targets) : 0;
     const mid = frame
@@ -296,7 +298,7 @@ export class MatchHud {
         h(
           'span',
           {
-            className: `seg${seg.seat === undefined ? '' : ` seat${seg.seat === player ? ' mine' : ''}`}`,
+            className: `rail-seg${seg.seat === undefined ? '' : ` seat${seg.seat === player ? ' mine' : ''}`}`,
           },
           seg.label ? h('span', { className: 'rail-label' }, seg.label) : '',
           ...seg.balls.map(ballDot),
