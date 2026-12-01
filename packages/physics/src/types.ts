@@ -42,6 +42,14 @@ export type PhysicsEvent =
       kind: 'rail' | 'jaw' | 'pocket';
       pocket?: string;
       speed: number;
+      /**
+       * The ball's whole speed going into the contact (`speed` is the part of it into the cushion):
+       * together they give the angle it came in at. Always set by the simulation.
+       */
+      incoming?: number;
+      /** Where the ball's centre was at the contact (always set by the simulation). */
+      x?: number;
+      y?: number;
     }
   | { type: 'pocket'; t: number; ball: string; pocket: string }
   | { type: 'off-table'; t: number; ball: string }

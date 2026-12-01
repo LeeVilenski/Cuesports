@@ -70,6 +70,8 @@ export interface ShotContext {
   leftSnookered: boolean;
   /** Ball radius. */
   R: number;
+  /** Where the pockets drop (for telling a real bank or kick from a ball brushing the cushion by a pocket). */
+  pockets?: readonly Spot[];
   /** What a ball potted off a cushion is called: a double (snooker, English pool) or a bank (default). */
   bankWord?: 'Double' | 'Bank shot';
 }
@@ -78,6 +80,38 @@ export interface Feats {
   /** In words, for the HUD: "Plant!", "Escaped the snooker". */
   names: string[];
   xp: Partial<Ratings>;
+}
+
+export type CushionHit = Extract<PhysicsEvent, { type: 'cushion' }>;
+
+/** A cushion contact that counts as playing off the cushion: a real rebound, not a brush. */
+const MIN_CUSHION_SPEED = 0.15;
+/** Shallower than this into the cushion (degrees) is a ball running along it, not off it. */
+const MIN_CUSHION_ANGLE = 12;
+/** Within this many ball radii of a pocket, the cushion is "the pocket's own": no bank, no kick. */
+const NEAR_POCKET_R = 8;
+
+/**
+ * Whether a rail contact is one you played off: hit with some pace and at a real angle (not
+ * running along it), well
+ * away from the pocket `pocket` (if given), and away from each of `awayFrom` (the ball's own
+ * start, the ball it goes on to hit), so a ball sitting on the cushion, or a cue ball that clips
+ * the cushion on the way into a ball tight on it, doesn't count.
+ */
+export function offCushion(
+  e: CushionHit,
+  R: number,
+  pocket: Spot | undefined,
+  awayFrom: readonly (Spot | null)[],
+  awayR: number,
+): boolean {
+  if (e.kind !== 'rail' || e.speed < MIN_CUSHION_SPEED) return false;
+  // Into the cushion at a real angle, not glancing along it.
+  if (e.incoming && e.speed < e.incoming * Math.sin((MIN_CUSHION_ANGLE * Math.PI) / 180)) return false;
+  if (e.x === undefined || e.y === undefined) return true;
+  const p = { x: e.x, y: e.y };
+  if (pocket && Math.hypot(p.x - pocket.x, p.y - pocket.y) < NEAR_POCKET_R * R) return false;
+  return awayFrom.every((a) => !a || Math.hypot(p.x - a.x, p.y - a.y) > awayR * R);
 }
 
 /** The fancy parts of one of your shots, and the XP they earn on top of shotXp's. */
@@ -93,9 +127,22 @@ export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx:
   };
 
   const firstBall = events.find((e) => e.type === 'ball')?.t ?? Infinity;
+  const pocketOf = (id: string): Spot | undefined => {
+    const into = events.find((e) => e.type === 'pocket' && e.ball === id);
+    return into?.type === 'pocket' ? ctx.pockets?.find((p) => p.id === into.pocket) : undefined;
+  };
+  // A kick: off a cushion before the first ball, away from where the cue ball started, the ball it
+  // hits, and the pocket that ball goes in.
+  const first = rec.firstHit;
   const kicked =
-    !!rec.firstHit &&
-    events.some((e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === cue && e.t < firstBall);
+    !!first &&
+    events.some(
+      (e) =>
+        e.type === 'cushion' &&
+        e.ball === cue &&
+        e.t < firstBall &&
+        offCushion(e, ctx.R, pocketOf(first), [at(cue), at(first)], 4),
+    );
   if (kicked) add('cushion', 4);
   if (ctx.snookeredBefore && rec.firstHit) {
     names.push('Escaped the snooker');
@@ -118,9 +165,27 @@ export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx:
     const hit = events.find((e) => e.type === 'ball' && (e.a === id || e.b === id) && e.t < drop);
     if (!hit || hit.type !== 'ball') continue;
     // Off a cushion after it was struck, and then into the pocket: a double.
+    // Off a cushion after it was struck (not one it was sitting on), and not the one by its pocket.
+    // A ball that rattled in another pocket's jaws first is a fluke, not a bank.
+    const into = events.find((e) => e.type === 'pocket' && e.ball === id);
+    const rattled = events.some(
+      (e) =>
+        e.type === 'cushion' &&
+        e.ball === id &&
+        e.kind === 'jaw' &&
+        e.t < drop &&
+        into?.type === 'pocket' &&
+        e.pocket !== into.pocket,
+    );
     if (
+      !rattled &&
       events.some(
-        (e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === id && e.t > hit.t && e.t < drop,
+        (e) =>
+          e.type === 'cushion' &&
+          e.ball === id &&
+          e.t > hit.t &&
+          e.t < drop &&
+          offCushion(e, ctx.R, pocketOf(id), [at(id)], 2),
       )
     )
       banks++;

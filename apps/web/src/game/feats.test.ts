@@ -124,6 +124,76 @@ describe('shotFeats', () => {
     expect(shotFeats(rec({ firstHit: null }), [rail], ctx).names).toEqual([]);
   });
 
+  describe('off the cushion, not just touching it', () => {
+    const pockets = [spot('tr', 1.3, 0.66)];
+    const c2 = { ...ctx, pockets };
+    const rail = (t: number, b: string, x: number, y: number, speed = 1): PhysicsEvent =>
+      ({ type: 'cushion', t, ball: b, segment: 's', kind: 'rail', speed, x, y }) as never;
+    const into = (t: number, id: string): PhysicsEvent => ({ type: 'pocket', t, ball: id, pocket: 'tr' });
+    const before = (o: [string, number, number][]) => o as ShotRecord['before'];
+
+    it('no bank for a ball that brushes the cushion by its pocket', () => {
+      const r = rec({
+        potted: ['1'],
+        before: before([
+          ['cue', 0, 0],
+          ['1', 0.9, 0.5],
+        ]),
+      });
+      const brush = [ball(0.1, 'cue', '1'), rail(0.4, '1', 1.2, 0.6), into(0.6, '1')];
+      expect(shotFeats(r, brush, c2).names).toEqual([]);
+      // Off the far side cushion and back to the corner: a bank.
+      const bank = [ball(0.1, 'cue', '1'), rail(0.4, '1', 0.6, -0.6), into(0.9, '1')];
+      expect(shotFeats(r, bank, c2).names).toEqual(['Bank shot!']);
+      // Rolling along the cushion (no pace into it) is no bank.
+      const roll = [ball(0.1, 'cue', '1'), rail(0.4, '1', 0.6, -0.6, 0.05), into(0.9, '1')];
+      expect(shotFeats(r, roll, c2).names).toEqual([]);
+    });
+
+    it('no bank for a ball glancing along the cushion, or one that rattled another pocket first', () => {
+      const r = rec({
+        potted: ['1'],
+        before: before([
+          ['cue', 0, 0],
+          ['1', 0.5, 0.58],
+        ]),
+      });
+      // 5° into the cushion: running along it.
+      const glance = { ...(rail(0.3, '1', 0.8, 0.6, 0.2) as object), incoming: 2.3 } as PhysicsEvent;
+      expect(shotFeats(r, [ball(0.1, 'cue', '1'), glance, into(0.6, '1')], c2).names).toEqual([]);
+      // Into the jaws of the far pocket, out, off the cushion and the length of the table: a fluke.
+      const jaw = { type: 'cushion', t: 0.4, ball: '1', segment: 'j', kind: 'jaw', pocket: 'bl', speed: 2 };
+      const fluke = [ball(0.1, 'cue', '1'), jaw as PhysicsEvent, rail(0.6, '1', 0.4, -0.6), into(2, '1')];
+      expect(shotFeats(r, fluke, c2).names).toEqual([]);
+    });
+
+    it('no kick for a cue ball that clips the cushion into a ball tight on it, or by its pocket', () => {
+      const r = rec({
+        potted: ['1'],
+        before: before([
+          ['cue', 0, 0.3],
+          ['1', 1.0, 0.6],
+        ]),
+      });
+      // The cue ball touches the cushion a ball's width from the 1: not a kick.
+      const clip = [rail(0.3, 'cue', 0.95, 0.6), ball(0.31, 'cue', '1'), into(0.5, '1')];
+      expect(shotFeats(r, clip, c2).names).toEqual([]);
+      // Off the cushion right by the pocket the 1 goes in: not a kick either.
+      const r2 = rec({
+        potted: ['1'],
+        before: before([
+          ['cue', 0, 0.3],
+          ['1', 0.9, 0.3],
+        ]),
+      });
+      const byPocket = [rail(0.3, 'cue', 1.15, 0.6), ball(0.5, 'cue', '1'), into(0.8, '1')];
+      expect(shotFeats(r2, byPocket, c2).names).toEqual([]);
+      // Off the far cushion and back into the 1: a kick.
+      const kick = [rail(0.3, 'cue', 0.4, -0.6), ball(0.6, 'cue', '1'), into(0.9, '1')];
+      expect(shotFeats(r2, kick, c2).names).toEqual(['Kick shot!']);
+    });
+  });
+
   it('gives nothing for a foul or a plain pot', () => {
     expect(shotFeats(rec({ fouls: ['x'] }), [], { ...ctx, leftSnookered: true }).names).toEqual([]);
     expect(shotFeats(rec({ potted: ['1'] }), [ball(0.2, 'cue', '1'), pocket(0.6, '1')], ctx).names).toEqual(
