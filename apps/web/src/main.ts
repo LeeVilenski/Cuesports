@@ -968,12 +968,7 @@ function defaultObject(g: NonNullable<ReturnType<typeof computeGuide>>): { x: nu
 /** Your career ratings for this shot: in a career match on your turn, or a training session. */
 function careerTuning(): ShotTuning | null {
   if (challenge?.training)
-    return shotTuning(
-      career.player,
-      challenge.spec.table,
-      { ...shotSituation(), pressure: 0 },
-      cueBonus(career),
-    );
+    return shotTuning(career.player, challenge.spec.table, shotSituation(), cueBonus(career));
   if (!match?.config.career || aiTurn()) return null;
   return shotTuning(career.player, match.config.game, shotSituation(), cueBonus(career));
 }
@@ -1005,7 +1000,13 @@ function shotSituation(): ShotSituation {
     ? chooseTool({ ball: { x: cue.pos.x, y: cue.pos.y }, R, shot: cleared, gap: 0.015, others }, tableFrame)
         .tool !== 'hand'
     : false;
-  const pr = match?.config.career ? careerPressure() : null;
+  // A training drill sets its own pressure; a career match has the score's.
+  const drill = challenge?.training ? challenge.spec.pressure : undefined;
+  const pr = drill
+    ? { pressure: drill.level, kind: drill.kind }
+    : match?.config.career
+      ? careerPressure()
+      : null;
   return {
     pressure: pr?.pressure ?? 0,
     ...(pr?.kind ? { pressureKind: pr.kind } : {}),
@@ -1176,6 +1177,7 @@ function endPlayback(): void {
             snookeredBefore: strikeSnookered,
             leftSnookered,
             R: game.table.balls.cue.radius,
+            bankWord: DOUBLE_GAMES.has(game.id) ? 'Double' : 'Bank shot',
           });
           careerXp = sumXp(careerXp, feats.xp);
           rackFeats.push(...feats.names);
@@ -1874,6 +1876,9 @@ let rackXpStart: Partial<Ratings> = {};
 let rackFeats: string[] = [];
 
 /** Fancy shots as chips, for the XP pop and the rack sheet. */
+/** Games where a ball potted off a cushion is a double, not a bank. */
+const DOUBLE_GAMES = new Set(['snooker', 'slosh', 'billiards', 'english']);
+
 const featItems = (names: readonly string[]): GainItem[] =>
   names.map((label) => ({ label, value: '', kind: 'feat' }));
 

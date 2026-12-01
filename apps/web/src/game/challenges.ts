@@ -10,11 +10,13 @@ import { firstContact, type BallAt } from './record';
  *   attempt; stars for how few attempts it took.
  * - position: pot `ball` and stop the cue ball inside the target ring; stars for how close.
  * - clear: pot every object ball, playing on from where they stop; stars for how few shots.
+ * - safety: hit `ball` first, pot nothing, and bring the cue ball back behind a line across the
+ *   table (the baulk line); stars for how close to the bottom cushion it stops.
  *
  * Scratching (or fouling the cue ball off) always ends the attempt.
  */
 
-export type ChallengeKind = 'pot' | 'position' | 'clear';
+export type ChallengeKind = 'pot' | 'position' | 'clear' | 'safety';
 
 export interface ChallengeSpec {
   id: string;
@@ -26,8 +28,10 @@ export interface ChallengeSpec {
   /** Starting layout; the cue ball is 'cue'. */
   balls: BallAt[];
   kind: ChallengeKind;
-  /** pot / position: the ball to pot. */
+  /** pot / position: the ball to pot. safety: the ball to hit first. */
   ball?: string;
+  /** pot / position: the pocket it has to go in (any, if not given). */
+  pocket?: string;
   /** pot: it must reach a cushion before it drops. */
   bank?: boolean;
   /** pot: the cue ball must hit this ball first (a combination). */
@@ -38,10 +42,25 @@ export interface ChallengeSpec {
   limit: number;
   /** clear: most shots for 3 and 2 stars (1 star is anything within `limit`). */
   shots?: [number, number];
+  /**
+   * safety: the cue ball has to finish behind the line x = `x` (towards the bottom cushion, −x);
+   * 3 and 2 stars within `r` metres of that cushion, 1 star anywhere behind the line.
+   */
+  behind?: { x: number; r: [number, number] };
+  /** Played as pressure shots (0–1): in career training, Composure sets your guide. */
+  pressure?: { level: number; kind: string };
 }
 
 const POOL = AMERICAN_POOL_9FT;
 const R = POOL.balls.object.radius;
+const SNOOKER = SNOOKER_12FT;
+/** The snooker baulk line (its marking). */
+const BAULK_X = (() => {
+  const m = SNOOKER.markings.find((x) => x.type === 'line' && x.id === 'baulk');
+  return m && m.type === 'line' ? m.a.x : -SNOOKER.playfield.length / 2 + 0.737;
+})();
+/** A ball's centre when it rests against a cushion (just off the nose, so it isn't touching). */
+const tight = (half: number, r: number): number => half - r - 0.0005;
 
 const pocketAt = (table: TableSpec, id: string): Vec2 => {
   const p = table.pockets.find((x) => x.id === id)!;
@@ -106,11 +125,12 @@ export const CHALLENGES: ChallengeSpec[] = [
   {
     id: 'straight-in',
     title: 'Straight in',
-    goal: 'Pot the 1 in the corner.',
+    goal: 'Pot the 1 in the top corner.',
     table: 'nine-ball',
     balls: straight(),
     kind: 'pot',
     ball: '1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
@@ -121,33 +141,36 @@ export const CHALLENGES: ChallengeSpec[] = [
     balls: cut({ x: 0.75, y: 0.35 }, 'top-right', 35, 0.7),
     kind: 'pot',
     ball: '1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
     id: 'stop-shot',
     title: 'Stop shot',
-    goal: 'Pot the 1 and stop the cue ball dead, in the ring.',
+    goal: 'Pot the 1 in the top corner and stop the cue ball dead, in the ring.',
     table: 'nine-ball',
     balls: lineToCorner(-0.1, -0.3, 0.55),
     kind: 'position',
     ball: '1',
     target: { ...ringOnLine(-0.1, -0.3, 0.55 - 2 * R), r: [0.05, 0.1, 0.18] },
+    pocket: 'top-right',
     limit: 3,
   },
   {
     id: 'screw-back',
     title: 'Screw back',
-    goal: 'Pot the 1 and draw the cue ball back into the ring.',
+    goal: 'Pot the 1 in the top corner and draw the cue ball back into the ring.',
     table: 'nine-ball',
     balls: lineToCorner(-0.1, -0.3, 0.55),
     kind: 'position',
     ball: '1',
     target: { ...ringOnLine(-0.1, -0.3, SCREW_BACK_STOP), r: [0.1, 0.18, 0.28] },
+    pocket: 'top-right',
     limit: 3,
   },
   {
     id: 'bank',
-    title: 'Off the cushion',
+    title: 'Bank shot',
     goal: 'Bank the 1 off a cushion and into a pocket.',
     table: 'nine-ball',
     balls: [
@@ -162,12 +185,13 @@ export const CHALLENGES: ChallengeSpec[] = [
   {
     id: 'combination',
     title: 'Combination',
-    goal: 'Hit the 1 first and pot the 2 with it.',
+    goal: 'Hit the 1 first and pot the 2 with it in the top corner.',
     table: 'nine-ball',
     balls: combination(),
     kind: 'pot',
     ball: '2',
     via: '1',
+    pocket: 'top-right',
     limit: 3,
   },
   {
@@ -188,7 +212,7 @@ export const CHALLENGES: ChallengeSpec[] = [
   {
     id: 'long-red',
     title: 'Long red',
-    goal: 'Pot the red the length of a snooker table.',
+    goal: 'Pot the red in the top corner, the length of a snooker table.',
     table: 'snooker',
     balls: (() => {
       const cue = { x: -1.15, y: -0.45 };
@@ -197,7 +221,77 @@ export const CHALLENGES: ChallengeSpec[] = [
     })(),
     kind: 'pot',
     ball: 'red1',
+    pocket: 'top-right',
     limit: 3,
+  },
+  {
+    id: 'fine-cut',
+    title: 'The fine cut',
+    goal: 'A thin one: cut the 1 into the top corner.',
+    table: 'nine-ball',
+    balls: cut({ x: 0.5, y: 0.35 }, 'top-right', 65, 0.85),
+    kind: 'pot',
+    ball: '1',
+    pocket: 'top-right',
+    limit: 3,
+  },
+  {
+    id: 'rail-cut',
+    title: 'Off the cushion',
+    goal: 'The cue ball is tight on the cushion: cut the 1 into the top corner.',
+    table: 'nine-ball',
+    balls: [
+      ['cue', -1.0, tight(POOL.playfield.width / 2, POOL.balls.cue.radius)],
+      ['1', 0.45, 0.3],
+    ],
+    kind: 'pot',
+    ball: '1',
+    pocket: 'top-right',
+    limit: 3,
+  },
+  {
+    id: 'baulk-safety',
+    title: 'Safety from baulk',
+    goal: 'Cue ball tight on the baulk cushion: hit the red, pot nothing, and bring the cue ball back behind the baulk line.',
+    table: 'snooker',
+    balls: [
+      ['cue', -tight(SNOOKER.playfield.length / 2, SNOOKER.balls.cue.radius), -0.25],
+      ['red1', 0.9, 0.3],
+    ],
+    kind: 'safety',
+    ball: 'red1',
+    behind: { x: BAULK_X, r: [0.08, 0.25] },
+    limit: 3,
+  },
+  {
+    id: 'rest-cut',
+    title: 'On the rest',
+    goal: 'Out of reach in the middle of the table: cut the red into the top corner on the rest.',
+    table: 'snooker',
+    balls: [
+      ['cue', -0.1, 0.05],
+      ['red1', 1.25, 0.5],
+    ],
+    kind: 'pot',
+    ball: 'red1',
+    pocket: 'top-right',
+    limit: 3,
+  },
+  {
+    id: 'pressure-run',
+    title: 'Run-out on',
+    goal: 'The match on the last three balls: pot them all. Every shot is a pressure shot.',
+    table: 'nine-ball',
+    balls: [
+      ['cue', -0.55, -0.1],
+      ['7', 0.9, -0.42],
+      ['8', 0.35, 0.45],
+      ['9', -0.85, 0.45],
+    ],
+    kind: 'clear',
+    limit: 4,
+    shots: [3, 4],
+    pressure: { level: 0.6, kind: 'Run-out on' },
   },
 ];
 
@@ -261,7 +355,23 @@ export function judgeChallenge(spec: ChallengeSpec, run: ChallengeRun, result: S
   }
 
   const ball = spec.ball!;
-  if (!down.includes(ball)) return again(`Missed the ${ball.replace(/\d+$/, '')}.`);
+  const name = ball.replace(/\d+$/, '');
+  if (spec.kind === 'safety') {
+    if (firstContact(result, 'cue') !== ball) return again(`Hit the ${name} first.`);
+    if (down.length) return again('Nothing goes in on a safety.');
+    const cue = result.final.find((b) => b.id === 'cue')!;
+    const b = spec.behind!;
+    if (cue.pos.x >= b.x) return again('The cue ball has to come back behind the line.');
+    const t = spec.table === 'snooker' ? SNOOKER : POOL;
+    const off = Math.max(0, cue.pos.x + t.playfield.length / 2 - cue.radius);
+    const stars = off <= b.r[0] ? 3 : off <= b.r[1] ? 2 : 1;
+    return { status: 'won', stars, message: `${Math.round(off * 100)}cm off the cushion.` };
+  }
+  if (!down.includes(ball)) return again(`Missed the ${name}.`);
+  if (spec.pocket) {
+    const into = result.events.find((e) => e.type === 'pocket' && e.ball === ball);
+    if (into?.type === 'pocket' && into.pocket !== spec.pocket) return again('Wrong pocket.');
+  }
   if (spec.via && firstContact(result, 'cue') !== spec.via) return again(`Hit the ${spec.via} first.`);
   if (spec.bank && !banked(result, ball)) return again('It has to come off a cushion.');
 

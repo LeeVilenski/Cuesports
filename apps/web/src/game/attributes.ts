@@ -46,7 +46,7 @@ export const ATTRS: { id: Attr; label: string; low: string; trained: string }[] 
     id: 'cushion',
     label: 'Cushion craft',
     low: 'Your guide lines with the cue ball on the cushion, or the cue raised over a ball or the rail: none at first',
-    trained: 'Pots off the cushion, banks, kicks and escapes',
+    trained: 'Pots and safeties with the cue ball on the cushion, banks, kicks and escapes',
   },
   {
     id: 'rest',
@@ -334,7 +334,7 @@ export function applyTuning(s: ShotInput, t: ShotTuning): ShotInput {
 // XP from play
 
 /** XP earned by one of your shots in a career match. */
-export function shotXp(rec: ShotRecord, events: readonly PhysicsEvent[]): Partial<Ratings> {
+export function shotXp(rec: ShotRecord, _events: readonly PhysicsEvent[]): Partial<Ratings> {
   const g: Partial<Ratings> = {};
   const add = (a: Attr, n: number) => (g[a] = (g[a] ?? 0) + n);
   if (rec.fouls.length || rec.isBreak) return g;
@@ -349,10 +349,7 @@ export function shotXp(rec: ShotRecord, events: readonly PhysicsEvent[]): Partia
     const b = at(id);
     const long = cuePos && b ? Math.hypot(b.x - cuePos.x, b.y - cuePos.y) > 1.0 : false;
     add('cueing', long ? 4 : 1);
-    // A bank: the ball reached a cushion before it dropped.
-    const dropT = events.find((e) => e.type === 'pocket' && e.ball === id)?.t ?? Infinity;
-    if (events.some((e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === id && e.t < dropT))
-      add('cushion', 5);
+    // Doubles and banks are feats (feats.ts), named on the HUD.
   }
   if (pots) {
     const { a, b } = rec.shot.tip;
@@ -360,15 +357,7 @@ export function shotXp(rec: ShotRecord, events: readonly PhysicsEvent[]): Partia
     if (rec.shot.speed < 1.2) add('touch', 2);
     if (rec.shot.elevation > 0.15) add('cushion', 2);
   } else if (rec.firstHit) add('touch', 1);
-  // Cue ball to a cushion before it reached a ball (a kick or an escape), and a legal hit.
-  const firstBall = events.find((e) => e.type === 'ball')?.t ?? Infinity;
-  if (
-    rec.firstHit &&
-    events.some(
-      (e) => e.type === 'cushion' && e.kind === 'rail' && e.ball === rec.shot.ball && e.t < firstBall,
-    )
-  )
-    add('cushion', 4);
+  // Kicks (the cue ball off a cushion first) are feats too (feats.ts).
   return g;
 }
 
@@ -399,16 +388,22 @@ export interface Training {
   attrs: Attr[];
 }
 
-/** Training sessions: the challenges, each working on one or two attributes. */
+/**
+ * Training sessions: the challenges, each working on the skills it actually tests. A drill for a
+ * hard-shot skill puts you in that situation, so that skill sets your guide: Cushion craft with the
+ * cue ball tight on the cushion, Rest play out of reach, Composure on pressure shots.
+ */
 export const TRAINING: Training[] = [
-  { id: 'straight-in', attrs: ['cueing'] },
-  { id: 'thin-cut', attrs: ['vision', 'cueing'] },
-  { id: 'long-red', attrs: ['cueing', 'nerve'] },
-  { id: 'stop-shot', attrs: ['position', 'spin', 'touch'] },
-  { id: 'screw-back', attrs: ['spin', 'position'] },
-  { id: 'bank', attrs: ['cushion', 'vision'] },
+  { id: 'fine-cut', attrs: ['vision'] },
   { id: 'combination', attrs: ['vision'] },
-  { id: 'three-balls', attrs: ['touch', 'vision'] },
+  { id: 'long-red', attrs: ['cueing'] },
+  { id: 'screw-back', attrs: ['spin', 'position'] },
+  { id: 'stop-shot', attrs: ['position', 'touch'] },
+  { id: 'three-balls', attrs: ['position', 'vision'] },
+  { id: 'rail-cut', attrs: ['cushion'] },
+  { id: 'baulk-safety', attrs: ['cushion', 'touch'] },
+  { id: 'rest-cut', attrs: ['rest'] },
+  { id: 'pressure-run', attrs: ['nerve', 'position'] },
 ];
 
 /** XP from a training session: something for trying, more for each star. */

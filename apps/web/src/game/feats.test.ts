@@ -90,10 +90,38 @@ describe('shotFeats', () => {
     } as never;
     const escape = shotFeats(rec({}), [kick, ball(0.6, 'cue', '1')], { ...ctx, snookeredBefore: true });
     expect(escape.names).toEqual(['Escaped the snooker']);
-    expect(escape.xp.cushion).toBe(8);
+    expect(escape.xp.cushion).toBe(12);
     expect(shotFeats(rec({}), [ball(0.2, 'cue', '1')], { ...ctx, leftSnookered: true }).names).toEqual([
       'Left them snookered',
     ]);
+  });
+
+  it('spots a double (a bank in pool), not a ball that was on the cushion before it was hit', () => {
+    const rail = (t: number, b: string): PhysicsEvent =>
+      ({ type: 'cushion', t, ball: b, segment: 's', kind: 'rail', speed: 1 }) as never;
+    const events = [ball(0.2, 'cue', '1'), rail(0.5, '1'), pocket(0.9, '1')];
+    const bank = shotFeats(rec({ potted: ['1'] }), events, ctx);
+    expect(bank.names).toEqual(['Bank shot!']);
+    expect(bank.xp).toMatchObject({ cushion: 5, vision: 3 });
+    expect(shotFeats(rec({ potted: ['1'] }), events, { ...ctx, bankWord: 'Double' }).names).toEqual([
+      'Double!',
+    ]);
+    // Touching the cushion before the cue ball reached it isn't a double.
+    expect(
+      shotFeats(rec({ potted: ['1'] }), [rail(0.1, '1'), ball(0.2, 'cue', '1'), pocket(0.9, '1')], ctx).names,
+    ).toEqual([]);
+  });
+
+  it('spots a kick shot, worth more when it pots', () => {
+    const rail = { type: 'cushion', t: 0.2, ball: 'cue', segment: 's', kind: 'rail', speed: 1 } as never;
+    const safe = shotFeats(rec({}), [rail, ball(0.5, 'cue', '1')], ctx);
+    expect(safe.names).toEqual(['Kick shot!']);
+    expect(safe.xp.cushion).toBe(4);
+    const potted = shotFeats(rec({ potted: ['1'] }), [rail, ball(0.5, 'cue', '1'), pocket(0.9, '1')], ctx);
+    expect(potted.names).toEqual(['Kick shot!']);
+    expect(potted.xp.cushion).toBe(8);
+    // No legal hit, no kick.
+    expect(shotFeats(rec({ firstHit: null }), [rail], ctx).names).toEqual([]);
   });
 
   it('gives nothing for a foul or a plain pot', () => {

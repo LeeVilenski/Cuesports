@@ -316,8 +316,12 @@ Each phase ships on its own and leaves the game playable.
      - **Rest play** (new): any shot where the player needs the rest or the spider.
      Each is trained by potting those shots cleanly. Old saves get Rest play at 1.
 
-   At 99 everything is exactly as in quick play. Training: one session between events, on eight of the
-   challenges, with XP by stars. Old careers start with ratings for the tier they reached. (The first
+   At 99 everything is exactly as in quick play. Training: one session between events, on eleven of the
+   challenges, with XP by stars. Each drill trains only what it tests, and a drill for a hard-shot skill
+   puts you in that situation so that skill sets your guide: Cushion craft has a cut with the cue ball
+   tight on the cushion and a safety from the baulk cushion back behind the baulk line (a bank is not a
+   cushion drill); Rest play a cut on the rest from the middle of a snooker table; Composure a
+   three-ball run-out where every shot is a pressure shot. Old careers start with ratings for the tier they reached. (The first
    version also scattered the aim, pace and tip at low ratings. That was taken out after playtesting:
    missing a pot you aimed right felt like pot luck.)
 3. **Pressure.** _Built._ `game/pressure.ts` reads the ball and the score: the money ball in 9-ball,

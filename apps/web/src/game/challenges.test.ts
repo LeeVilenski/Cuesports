@@ -1,8 +1,9 @@
-import { simulate, type BallState, type ShotInput } from '@cuesports/physics';
+import { cueClearElevation, simulate, type BallState, type ShotInput } from '@cuesports/physics';
 import { AMERICAN_POOL_9FT, SNOOKER_12FT, type TableSpec, type Vec2 } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
 import { CHALLENGES, judgeChallenge, newRun, type ChallengeSpec, type Verdict } from './challenges';
 import { compactBalls, expandBalls } from './record';
+import { chooseTool, type TableFrame } from '../render/character';
 
 const tableOf = (s: ChallengeSpec): TableSpec => (s.table === 'snooker' ? SNOOKER_12FT : AMERICAN_POOL_9FT);
 
@@ -51,16 +52,39 @@ function aimPoints(t: TableSpec, balls: BallState[]): Vec2[] {
   return pts;
 }
 
+/** A shot as the game plays it: the butt raised as far as the cushion and balls force it. */
+const cleared = (t: TableSpec, balls: BallState[], s: ShotInput): ShotInput => ({
+  ...s,
+  elevation: cueClearElevation(t, balls, s),
+});
+
 /** Every shot to try from this table, best-guess first. */
-function* candidates(t: TableSpec, balls: BallState[]): Generator<ShotInput> {
+function* candidates(t: TableSpec, balls: BallState[], s?: ChallengeSpec): Generator<ShotInput> {
   const cue = balls.find((b) => b.id === 'cue')!;
+  if (s?.kind === 'safety') {
+    // Every contact across the ball, at a beginner's power (Cueing 1: 60% of the bar).
+    const ob = balls.find((b) => b.id === s.ball)!;
+    const base = Math.atan2(ob.pos.y - cue.pos.y, ob.pos.x - cue.pos.x);
+    const half = Math.asin((cue.radius + ob.radius) / Math.hypot(ob.pos.x - cue.pos.x, ob.pos.y - cue.pos.y));
+    for (let k = -40; k <= 40; k++)
+      for (let speed = 2; speed <= 4.5; speed += 0.25)
+        for (const b of [0, -0.3, 0.3])
+          yield cleared(t, balls, {
+            ball: 'cue',
+            aim: base + (half * k) / 40,
+            elevation: 0,
+            tip: { a: 0, b },
+            speed,
+          });
+    return;
+  }
   const offsets = [0, 0.15, -0.15, 0.3, -0.3, 0.6, -0.6].map((d) => (d * Math.PI) / 180);
   for (const p of aimPoints(t, balls)) {
     const aim = Math.atan2(p.y - cue.pos.y, p.x - cue.pos.x);
     for (const da of offsets)
       for (const b of [0, -0.2, -0.5, 0.4])
         for (const speed of [1.6, 2, 2.5, 3.4, 5])
-          yield { ball: 'cue', aim: aim + da, elevation: 0, tip: { a: 0, b }, speed };
+          yield cleared(t, balls, { ball: 'cue', aim: aim + da, elevation: 0, tip: { a: 0, b }, speed });
   }
 }
 
@@ -72,7 +96,7 @@ function solve(s: ChallengeSpec): { verdict: Verdict; shots: ShotInput[] } {
       verdict: { status: 'failed', message: '' },
       shots: [],
     };
-    for (const shot of candidates(t, startBalls(s))) {
+    for (const shot of candidates(t, startBalls(s), s)) {
       const v = judgeChallenge(s, newRun(), simulate(t, startBalls(s), shot, { sampleRate: 0 }));
       if (v.status === 'won' && (best.verdict.status !== 'won' || v.stars > best.verdict.stars))
         best = { verdict: v, shots: [shot] };
@@ -156,5 +180,60 @@ describe('judgeChallenge', () => {
     judgeChallenge(spec, run, simulate(t, startBalls(spec), miss, { sampleRate: 0 }));
     const v = judgeChallenge(spec, run, simulate(t, startBalls(spec), shots[0]!, { sampleRate: 0 }));
     expect(v).toMatchObject({ status: 'won', stars: 2 });
+  });
+});
+
+describe('training drills', () => {
+  const at = (id: string) => {
+    const c = CHALLENGES.find((x) => x.id === id)!;
+    const t = tableOf(c);
+    const cue = startBalls(c).find((b) => b.id === 'cue')!;
+    return { c, t, cue };
+  };
+
+  it('start the cushion drills with the cue ball on the cushion', () => {
+    for (const id of ['rail-cut', 'baulk-safety']) {
+      const { t, cue } = at(id);
+      const hl = t.playfield.length / 2;
+      const hw = t.playfield.width / 2;
+      // As the game decides it (main.ts shotSituation): within half a ball of the nose.
+      expect(Math.abs(cue.pos.x) > hl - 1.5 * cue.radius || Math.abs(cue.pos.y) > hw - 1.5 * cue.radius).toBe(
+        true,
+      );
+    }
+  });
+
+  it('puts the rest drill out of reach of a hand bridge', () => {
+    const { c, cue } = at('rest-cut');
+    const red = startBalls(c).find((b) => b.id === c.ball)!;
+    const shot: ShotInput = {
+      ball: 'cue',
+      aim: Math.atan2(red.pos.y - cue.pos.y, red.pos.x - cue.pos.x),
+      elevation: 0,
+      tip: { a: 0, b: 0 },
+      speed: 2,
+    };
+    const snooker: TableFrame = {
+      hl: 1.78,
+      hw: 0.89,
+      hx: 1.95,
+      hy: 1.06,
+      railTop: 0.03,
+      floorZ: -0.8,
+      restReach: 0.85,
+    };
+    const st = { ball: { x: cue.pos.x, y: cue.pos.y }, R: cue.radius, shot, gap: 0.015 };
+    expect(chooseTool(st, snooker).tool).toBe('rest');
+  });
+
+  it('judges a safety: first contact, nothing in, and behind the line', () => {
+    const { c, t } = at('baulk-safety');
+    const run = newRun();
+    // Straight up the table, missing the red.
+    const miss: ShotInput = { ball: 'cue', aim: 0, elevation: 0, tip: { a: 0, b: 0 }, speed: 1 };
+    expect(judgeChallenge(c, run, simulate(t, startBalls(c), miss, { sampleRate: 0 }))).toMatchObject({
+      status: 'retry',
+      message: expect.stringContaining('Hit the red'),
+    });
   });
 });
