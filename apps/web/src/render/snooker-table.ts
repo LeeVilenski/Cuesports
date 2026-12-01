@@ -1,4 +1,5 @@
 import type { PocketSpec, TableSpec, TableTrim, Vec2 } from '@cuesports/shared';
+import type { TableGeometry } from '@cuesports/physics';
 import {
   BoxGeometry,
   ExtrudeGeometry,
@@ -178,6 +179,8 @@ export interface SnookerBodyParams {
   hy: number;
   /** The cut-out in the rails for the cushions and pockets. */
   railHole: readonly Vec2[];
+  /** Exact straight rail runs between pocket jaws; one entry per timber section. */
+  railSegments: TableGeometry['segments'];
   pockets: readonly {
     pocket: PocketSpec;
     outline: readonly Vec2[];
@@ -212,10 +215,29 @@ export function buildSnookerBody(q: SnookerBodyParams): {
   roomLit(wood, 0.6);
   roomLit(dark, 0.8);
 
-  // Rails: from the slate's edge up to the rail top, rounded along the top.
-  const rail = roundedRect(hx, hy, B.cornerRadius);
-  rail.holes.push(new Path(q.railHole.map((p) => new Vector2(p.x, p.y))));
-  g.add(slab(rail, B.railBottom, q.railTop, 0.006, wood));
+  // Six independent timber sections, one for each straight run between pocket jaws.
+  // They are positioned from the actual table-geometry rail segments, not guessed pocket gaps.
+  const railWidth = q.trim.railWidth;
+  const railHeight = q.railTop - B.railBottom;
+  const railCentreZ = (q.railTop + B.railBottom) / 2;
+  for (const segment of q.railSegments) {
+    if (segment.kind !== 'rail') continue;
+    const dx = segment.b.x - segment.a.x;
+    const dy = segment.b.y - segment.a.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 0.01) continue;
+    const mx = (segment.a.x + segment.b.x) / 2;
+    const my = (segment.a.y + segment.b.y) / 2;
+    let nx = -dy / length;
+    let ny = dx / length;
+    if (mx * nx + my * ny < 0) { nx = -nx; ny = -ny; }
+    const timber = new Mesh(new BoxGeometry(length, railWidth, railHeight), wood);
+    timber.position.set(mx + nx * railWidth / 2, my + ny * railWidth / 2, railCentreZ);
+    timber.rotation.z = Math.atan2(dy, dx);
+    timber.castShadow = true;
+    timber.receiveShadow = true;
+    g.add(timber);
+  }
 
   // The frieze, set well back under the rails (so the corner nets and ball rails hang clear of it),
   // with small recesses where the nets need room.

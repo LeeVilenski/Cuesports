@@ -285,7 +285,11 @@ export function buildSnookerPocket(
   const p = q.pocket;
   const R = q.ballRadius;
   const at = Math.atan2(p.axis.y, p.axis.x);
-  const span = ((p.kind === 'corner' ? 70 : 96) * Math.PI) / 180;
+  // Derive the leather mouth from the specified opening width and fall radius. The previous
+  // fixed 140–190 degree sweep made a broad cap over the rail; real pocket leather follows the
+  // much narrower U-shaped mouth between the two jaw facings.
+  const halfMouth = Math.asin(Math.min(0.92, p.mouthWidth / (2 * Math.max(q.backRadius, p.mouthWidth * 0.55))));
+  const span = Math.max(0.28, Math.min(0.78, halfMouth + 0.12));
   const rIn = q.backRadius;
   const top = q.railTop + 0.004;
 
@@ -302,11 +306,12 @@ export function buildSnookerPocket(
     const dx = Math.cos(th);
     const dy = Math.sin(th);
     const edge = rayToRoundedBox(p.position.x, p.position.y, dx, dy, q.hx, q.hy, q.cornerRadius);
-    // Along the rail (at the ends of a middle pocket's leather) it stops on the rail top and the
-    // "flap" runs down into the wood, out of sight.
-    const reach = p.kind === 'corner' ? 0.2 : 0.075;
-    const overEdge = edge + 0.003 <= rIn + reach;
-    const rOut = Math.min(edge + 0.003, rIn + reach);
+    // The leather is a narrow welt around the mouth, not a broad sheet laid over the rail.
+    // Keep its top return to a small, consistent width; the outside flap then drops down the
+    // vertical rail face. The former 75–200mm reach made the pocket look like a leather cap.
+    const weltWidth = p.kind === 'corner' ? 0.032 : 0.026;
+    const overEdge = edge + 0.003 <= rIn + weltWidth;
+    const rOut = Math.min(edge + 0.003, rIn + weltWidth);
     // The flap is deepest in the middle and rounds off towards the ends.
     const f = Math.cos(((th - at) / span) * (Math.PI / 2));
     const flap = 0.02 + 0.045 * Math.pow(Math.max(0, f), 1.3);
@@ -331,6 +336,17 @@ export function buildSnookerPocket(
     }
   }
   g.add(new Mesh(gridMesh(grid, 0.05), m.leather));
+
+  // A continuous pocket iron follows the leather mouth. It is a separate metal component,
+  // rather than being implied by the leather cap. The iron sits just beneath the leather welt.
+  const ironPoints: Vector3[] = [];
+  const ironSteps = 40;
+  for (let i = 0; i <= ironSteps; i++) {
+    const th = at - span + (2 * span * i) / ironSteps;
+    ironPoints.push(at3(rIn + 0.0015, th, top - 0.0015));
+  }
+  const ironPath = polyCurve(ironPoints.map((v) => ({ x: v.x, y: v.y, z: v.z })));
+  g.add(new Mesh(new TubeGeometry(ironPath, ironSteps, 0.0022, 8, false), m.brass));
   // Stitching: short cream dashes along the top and round the bottom of the flap.
   const dash = (pts: typeof stitchTop, onTop: boolean) => {
     if (pts.length === 0) return;

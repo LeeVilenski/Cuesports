@@ -320,6 +320,21 @@ export function buildTableView(
         sheenColor: sheenOf(0.16),
       })
     : new MeshStandardMaterial({ map: clothTexture(table, ex, ey, clothHex), roughness: 0.92, metalness: 0 });
+  // A visible slate bed under the baize. Keep the pocket drop areas open through the slate.
+  if (snooker) {
+    const slateShape = toShape([
+      { x: -ex, y: -ey },
+      { x: ex, y: -ey },
+      { x: ex, y: ey },
+      { x: -ex, y: ey },
+    ]);
+    for (const outline of drops.values()) slateShape.holes.push(toPath(outline));
+    const slateMat = new MeshStandardMaterial({ color: '#343638', roughness: 0.94, metalness: 0 });
+    const slate = new Mesh(new ExtrudeGeometry(slateShape, { depth: 0.045, bevelEnabled: false }), slateMat);
+    slate.position.z = -0.045;
+    group.add(slate);
+  }
+
   const cloth = new Mesh(clothGeo, clothMat);
   group.add(cloth);
 
@@ -337,20 +352,12 @@ export function buildTableView(
   const cushionOuter = railOutline(geo, hl + CUSHION_WIDTH + 0.01, hw + CUSHION_WIDTH + 0.01, 0.012);
   const cushionShape = toShape(cushionOuter.slice().reverse());
   cushionShape.holes.push(toPath(innerOutline(geo)));
-  // Snooker cushions have a rounded nose: the bevel rounds the top edge back from the nose line,
-  // which stays where the physics has it.
-  const nose = snooker ? 0.005 : 0;
   const below = 0.01;
-  const cushionGeo = new ExtrudeGeometry(cushionShape, {
-    depth: cushionTop + below - 2 * nose,
-    bevelEnabled: nose > 0,
-    bevelThickness: nose,
-    bevelSize: nose,
-    bevelOffset: -nose,
-    bevelSegments: 4,
-  });
-  // Pool cushions slope: low at the nose, rising to meet the rail (just under its rounded edge).
-  if (!snooker)
+  if (snooker) {
+    // Deliberately no snooker cushion mesh in this stage: leave the slate and cloth lip exposed.
+    // The six timber cushion pieces are built independently in snooker-table.ts.
+  } else {
+    const cushionGeo = new ExtrudeGeometry(cushionShape, { depth: cushionTop + below, bevelEnabled: false });
     slopeTop(
       cushionGeo,
       innerOutline(geo),
@@ -359,9 +366,10 @@ export function buildTableView(
       railTop - 0.0045 + below,
       CUSHION_WIDTH,
     );
-  const cushions = new Mesh(cushionGeo, cushionMat);
-  cushions.position.z = -below + nose;
-  group.add(cushions);
+    const cushions = new Mesh(cushionGeo, cushionMat);
+    cushions.position.z = -below;
+    group.add(cushions);
+  }
 
   // Wooden rails with cut-outs around the pockets.
   const wood = woodTexture();
@@ -436,6 +444,7 @@ export function buildTableView(
       hx,
       hy,
       railHole,
+      railSegments: geo.segments,
       pockets: snookerPockets,
       wood: woodMat,
       cloth: cushionMat,
