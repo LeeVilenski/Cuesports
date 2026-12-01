@@ -66,7 +66,7 @@ import { ShotCamera, type ShotCameraMode } from './render/shot-camera';
 import { GuideView } from './render/guide-view';
 import { buildTableView, WELL_DEPTH, type TableView } from './render/table-view';
 import { Hud } from './ui/hud';
-import { MatchHud, type CallChoice, type ResultDetail } from './ui/match-hud';
+import { MatchHud, type CallChoice, type RailSegment, type ResultDetail } from './ui/match-hud';
 import { Menu } from './ui/menu';
 import { ReplayBar } from './ui/replay-bar';
 import { EditorBar } from './ui/editor-bar';
@@ -647,16 +647,39 @@ function loadRack(): void {
   placePlayers();
 }
 
-/** Rotation games: the object balls in number order and which are down, for the scoreboard. */
-function ballRail(): { id: string; down: boolean }[] | null {
-  const game = match?.config.game;
-  if (game !== 'nine-ball' && game !== 'ten-ball') return null;
-  const n = game === 'nine-ball' ? 9 : 10;
-  return Array.from({ length: n }, (_, i) => {
-    const id = String(i + 1);
+/**
+ * The scoreboard's ball rail: rotation games show every object ball in order; Blackball and
+ * Chinese 8-ball show each player's group on their side, with the 8 between them.
+ */
+function ballRail(): RailSegment[] | null {
+  if (!match) return null;
+  const game = match.config.game;
+  const ball = (id: string) => {
     const b = balls.find((x) => x.id === id);
     return { id, down: !b || b.state === 'pocketed' };
-  });
+  };
+  const run = (ids: string[]) => ids.map(ball);
+  if (game === 'nine-ball' || game === 'ten-ball') {
+    const n = game === 'nine-ball' ? 9 : 10;
+    return [{ balls: run(Array.from({ length: n }, (_, i) => String(i + 1))) }];
+  }
+  const groups = match.groups;
+  if (!groups) return null;
+  const numbers = game === 'chinese-8ball';
+  const groupIds = (g: 'red' | 'yellow') =>
+    Array.from({ length: 7 }, (_, i) => (numbers ? String(g === 'red' ? i + 1 : i + 9) : `${g[0]}${i + 1}`));
+  const [g0, g1] = groups;
+  if (!g0 || !g1)
+    return [
+      { balls: run(groupIds('red')), label: 'open' },
+      { balls: run(['8']) },
+      { balls: run(groupIds('yellow')) },
+    ];
+  return [
+    { balls: run(groupIds(g0)), seat: 0 },
+    { balls: run(['8']) },
+    { balls: run(groupIds(g1)), seat: 1 },
+  ];
 }
 
 /** Updates the HUD and controls for whoever is at the table now. */

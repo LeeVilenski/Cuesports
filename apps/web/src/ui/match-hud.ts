@@ -3,6 +3,32 @@ import type { GainItem } from '../game/agent';
 import { ballArt } from '../render/textures';
 import { h } from './kit';
 
+/** A run of balls on the scoreboard's rail; `seat` marks a player's own group (8-ball). */
+export interface RailSegment {
+  balls: { id: string; down: boolean }[];
+  seat?: number;
+  /** A word before the balls ("open" while the 8-ball table is open). */
+  label?: string;
+}
+
+/** Snooker ball values, for the points a foul is worth. */
+const SNOOKER_VALUE: Record<string, number> = { yellow: 2, green: 3, brown: 4, blue: 5, pink: 6, black: 7 };
+
+/**
+ * Snooker: how many snookers the player behind needs, or 0. A foul is worth at least 4, or the
+ * value of the ball on once only the colours are left.
+ */
+export function snookersRequired(
+  points: readonly number[],
+  remaining: number,
+  targets: readonly string[],
+): number {
+  const deficit = Math.abs((points[0] ?? 0) - (points[1] ?? 0));
+  if (deficit <= remaining) return 0;
+  const per = Math.max(4, targets.length === 1 ? (SNOOKER_VALUE[targets[0]!] ?? 0) : 0);
+  return Math.ceil((deficit - remaining) / per);
+}
+
 export type CallChoice = { ball: string; pocket: string } | 'safety' | null;
 
 export interface MatchHudCallbacks {
@@ -151,9 +177,14 @@ export class MatchHud {
       raceTo: number;
       turn: Turn;
       /** Snooker: points in the frame, current break, points remaining. */
-      frame?: { points: [number, number]; break: number; remaining: number | null } | null;
-      /** Rotation games: every object ball in order, and whether it is down (the TV ball rail). */
-      rail?: { id: string; down: boolean }[] | null;
+      frame?: {
+        points: [number, number];
+        break: number;
+        remaining: number | null;
+        target?: number;
+      } | null;
+      /** The TV ball rail: rotation games' balls in order, or each player's 8-ball group. */
+      rail?: RailSegment[] | null;
     } | null,
   ): void {
     this.board.hidden = info === null;
@@ -183,11 +214,17 @@ export class MatchHud {
           })(),
         )
       : '';
+    const snookers =
+      frame && frame.remaining !== null ? snookersRequired(frame.points, frame.remaining, turn.targets) : 0;
     const mid = frame
       ? h(
           'div',
           { className: 'mid' },
           h('small', {}, frame.remaining === null ? `race to ${raceTo}` : `best of ${raceTo * 2 - 1}`),
+          // Games to a points (or balls) target say how far: "to 100".
+          frame.target
+            ? h('small', { className: 'target', title: 'Points to win' }, `to ${frame.target}`)
+            : '',
           h(
             'small',
             {},
@@ -206,6 +243,13 @@ export class MatchHud {
                   : `on: ${onLabel(turn)}`,
           ),
           frame.remaining === null ? '' : h('small', {}, `${frame.remaining} left`),
+          snookers > 0
+            ? h(
+                'small',
+                { className: 'snookers', title: 'Snookers the player behind needs' },
+                `${snookers} snooker${snookers > 1 ? 's' : ''} req.`,
+              )
+            : '',
         )
       : h(
           'div',
@@ -215,7 +259,8 @@ export class MatchHud {
           (turn.visits ?? 1) > 1 ? h('small', {}, `${turn.visits} visits`) : '',
         );
     const strip = h('div', { className: 'strip' }, side(0), mid, side(1));
-    this.board.replaceChildren(strip, rail?.length ? this.railRow(rail, target) : '');
+    const ballOn = turn.targets.length === 1 ? target : undefined;
+    this.board.replaceChildren(strip, rail?.length ? this.railRow(rail, ballOn, turn.player) : '');
     this.markWrap();
   }
 
@@ -227,25 +272,36 @@ export class MatchHud {
   }
 
   /** The balls in order, potted ones greyed out; the ball on is ringed. */
-  private railRow(rail: { id: string; down: boolean }[], on: string | undefined): HTMLElement {
-    const left = rail.filter((b) => !b.down).length;
+  private railRow(rail: RailSegment[], on: string | undefined, player: number): HTMLElement {
+    const all = rail.flatMap((s) => s.balls);
+    const left = all.filter((b) => !b.down).length;
+    const ballDot = (b: { id: string; down: boolean }) => {
+      const art = ballArt(b.id);
+      const dot = h(
+        'span',
+        {
+          className: `rb${art.stripe ? ' stripe' : ''}${art.number ? '' : ' plain'}${b.down ? ' down' : ''}${b.id === on && !b.down ? ' on' : ''}`,
+          title: `${art.number ? `${b.id} ball` : 'Ball'}${b.down ? ': potted' : ''}`,
+        },
+        art.number ?? '',
+      );
+      dot.dataset.ball = b.id;
+      dot.style.setProperty('--c', art.stripe ?? art.base);
+      return dot;
+    };
     return h(
       'div',
-      { className: 'rail', ariaLabel: `${left} of ${rail.length} balls left` },
-      ...rail.map((b) => {
-        const art = ballArt(b.id);
-        const dot = h(
+      { className: 'rail', ariaLabel: `${left} of ${all.length} balls left` },
+      ...rail.map((seg) =>
+        h(
           'span',
           {
-            className: `rb${art.stripe ? ' stripe' : ''}${b.down ? ' down' : ''}${b.id === on && !b.down ? ' on' : ''}`,
-            title: `${b.id} ball${b.down ? ': potted' : ''}`,
+            className: `seg${seg.seat === undefined ? '' : ` seat${seg.seat === player ? ' mine' : ''}`}`,
           },
-          b.id,
-        );
-        dot.dataset.ball = b.id;
-        dot.style.setProperty('--c', art.stripe ?? art.base);
-        return dot;
-      }),
+          seg.label ? h('span', { className: 'rail-label' }, seg.label) : '',
+          ...seg.balls.map(ballDot),
+        ),
+      ),
     );
   }
 
