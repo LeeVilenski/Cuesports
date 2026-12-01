@@ -295,6 +295,9 @@ export function buildSnookerPocket(
   const grid: Vector3[][] = [];
   const stitchTop: { p: Vector3; t: Vector3; n: Vector3 }[] = [];
   const stitchFlap: { p: Vector3; t: Vector3; n: Vector3 }[] = [];
+  // A softly rolled leather welt follows the exposed outer edge of the pocket iron.
+  // Keeping its centre on the swept surface makes the rim read as padded leather, not a flat decal.
+  const welt: Vector3[] = [];
   const at3 = (r: number, th: number, z: number) =>
     new Vector3(p.position.x + Math.cos(th) * r, p.position.y + Math.sin(th) * r, z);
   for (let i = 0; i <= rows; i++) {
@@ -307,6 +310,7 @@ export function buildSnookerPocket(
     const reach = p.kind === 'corner' ? 0.2 : 0.075;
     const overEdge = edge + 0.003 <= rIn + reach;
     const rOut = Math.min(edge + 0.003, rIn + reach);
+    welt.push(at3(rOut - 0.002, th, top + 0.0012));
     // The flap is deepest in the middle and rounds off towards the ends.
     const f = Math.cos(((th - at) / span) * (Math.PI / 2));
     const flap = 0.02 + 0.045 * Math.pow(Math.max(0, f), 1.3);
@@ -331,6 +335,11 @@ export function buildSnookerPocket(
     }
   }
   g.add(new Mesh(gridMesh(grid, 0.05), m.leather));
+  // Rounded, padded welt at the mouth: a small continuous leather roll, not a sharp planar edge.
+  // The tube follows the same swept arc as the leather and is deliberately restrained in scale.
+  if (welt.length > 2) {
+    g.add(new Mesh(new TubeGeometry(polyCurve(welt), rows * 2, 0.0032, 8, false), m.leather));
+  }
   // Stitching: short cream dashes along the top and round the bottom of the flap.
   const dash = (pts: typeof stitchTop, onTop: boolean) => {
     if (pts.length === 0) return;
@@ -446,6 +455,23 @@ export function buildSnookerPocket(
     for (let j = 0; j <= down; j++)
       uvs.setXY(k * (down + 1) + j, (k / around) * reps, (j / down) * depthReps);
   g.add(new Mesh(netGeo, m.net));
+  // Fine, individually modelled cords give the bag a woven silhouette at close range.
+  // The existing net texture remains underneath to keep the mesh legible at normal game distance.
+  const cordRadius = 0.00065;
+  for (let k = 0; k < around; k += 2) {
+    const strand = netGrid[k]!;
+    const points = strand.map((v) => ({ x: v.x, y: v.y, z: v.z }));
+    g.add(new Mesh(new TubeGeometry(polyCurve(points), down * 3, cordRadius, 5, false), m.wire));
+  }
+  // Horizontal courses follow the natural sag of the bag and gather towards the bottom ring.
+  for (let j = 2; j < down; j += 2) {
+    const points: Vec3[] = [];
+    for (let k = 0; k <= around; k++) {
+      const v = netGrid[k]![j]!;
+      points.push({ x: v.x, y: v.y, z: v.z });
+    }
+    g.add(new Mesh(new TubeGeometry(polyCurve(points), around * 2, cordRadius, 5, false), m.wire));
+  }
   const ring = new Mesh(new TorusGeometry(ringR, 0.004, 10, 40), m.brass);
   ring.position.set(q.centre.x, q.centre.y, ringZ);
   g.add(ring);
