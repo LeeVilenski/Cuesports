@@ -1,6 +1,8 @@
 import type { Turn } from '@cuesports/rules';
 import type { GainItem } from '../game/agent';
 import { ballArt } from '../render/textures';
+import type { MatchGame } from '../game/match';
+import { GAME_LOOK } from './game-look';
 import { h } from './kit';
 
 /** A run of balls on the scoreboard's rail; `seat` marks a player's own group (8-ball). */
@@ -9,6 +11,14 @@ export interface RailSegment {
   seat?: number;
   /** A word before the balls ("open" while the 8-ball table is open). */
   label?: string;
+}
+
+/** Points games: points in the frame, the current break, points remaining (snooker), the target. */
+export interface BoardFrame {
+  points: [number, number];
+  break: number;
+  remaining: number | null;
+  target?: number;
 }
 
 /** Snooker ball values, for the points a foul is worth. */
@@ -172,108 +182,133 @@ export class MatchHud {
   /** Shows the scoreboard for the current turn, or hides it (practice). */
   showBoard(
     info: {
+      game: MatchGame;
       players: [string, string];
       score: [number, number];
       raceTo: number;
       turn: Turn;
-      /** Snooker: points in the frame, current break, points remaining. */
-      frame?: {
-        points: [number, number];
-        break: number;
-        remaining: number | null;
-        target?: number;
-      } | null;
+      frame?: BoardFrame | null;
       /** The TV ball rail: rotation games' balls in order, or each player's 8-ball group. */
       rail?: RailSegment[] | null;
     } | null,
   ): void {
     this.board.hidden = info === null;
     if (!info) return;
-    const { players, score, raceTo, turn, frame, rail } = info;
+    const { game, players, score, raceTo, turn, frame, rail } = info;
+    const look = GAME_LOOK[game];
+    this.board.className = `scoreboard sb-${look.family}`;
+    this.board.dataset.game = game;
+    this.board.style.setProperty('--sb-accent', look.accent);
+    this.board.style.setProperty('--sb-ink', look.ink);
+
+    const badge = h('div', { className: 'badge', ariaHidden: 'true' });
+    const bb = h(
+      'span',
+      { className: `bb${look.stripe ? ' stripe' : ''}${look.number ? '' : ' plain'}` },
+      look.number ?? '',
+    );
+    bb.style.setProperty('--c', look.ball);
+    badge.append(bb);
+
     const side = (i: number) =>
       h(
         'div',
-        { className: `side${turn.player === i ? ' active' : ''}` },
+        { className: `side p${i}${turn.player === i ? ' active' : ''}` },
         h('span', { className: 'name', title: players[i]! }, players[i]!),
-        frame ? h('span', { className: 'frames', title: 'Frames' }, `(${score[i]})`) : '',
-        h('span', { className: 'score' }, String(frame ? frame.points[i] : score[i])),
+        turn.player === i && (turn.visits ?? 1) > 1
+          ? h('span', { className: 'tag', title: 'Visits' }, `${turn.visits} visits`)
+          : '',
         turn.player === i && turn.fouls > 0
           ? h('span', { className: 'fouls', title: 'Fouls in a row' }, '●'.repeat(turn.fouls))
           : '',
+        h('span', { className: 'score' }, String(frame ? frame.points[i] : score[i])),
       );
+
+    // The middle says what wins: the race (with frames won either side, in points games), or the
+    // points target in a one-game match.
+    const goal = (label: string, value: number) =>
+      h(
+        'span',
+        { className: 'goal' },
+        h('span', { className: 'lbl' }, label),
+        h('span', { className: 'num' }, String(value)),
+      );
+    const frames = (i: number) => h('span', { className: 'fr', title: 'Frames won' }, String(score[i]));
+    const mid = h('div', { className: 'mid' });
+    if (raceTo > 1) {
+      const label = frame?.remaining !== null && frame ? 'best of' : 'race to';
+      const value = frame?.remaining !== null && frame ? raceTo * 2 - 1 : raceTo;
+      if (frame) mid.append(frames(0), goal(label, value), frames(1));
+      else mid.append(goal(label, value));
+    } else if (frame?.target) mid.append(goal('first to', frame.target));
+    // No rail: the ball on sits in the middle.
     const target = turn.targets[0];
-    const art = target ? ballArt(target) : null;
-    // With a ball rail the ball on is ringed there; no need to show it twice.
-    const on =
-      target && !rail?.length
-        ? h(
-            'span',
-            { className: 'ball-on', title: `Ball on: the ${target}` },
-            (() => {
-              const dot = h('span', { className: 'dot' }, art!.number ?? '');
-              dot.style.setProperty('--c', art!.stripe ?? art!.base);
-              return dot;
-            })(),
-          )
-        : '';
-    // How many racks or frames win the match (nothing to say in a one-frame match).
-    const race = (text: string) =>
-      raceTo > 1 ? h('small', { className: 'race', title: 'Racks or frames to win the match' }, text) : '';
-    const snookers =
-      frame && frame.remaining !== null ? snookersRequired(frame.points, frame.remaining, turn.targets) : 0;
-    const mid = frame
-      ? h(
-          'div',
-          { className: 'mid' },
-          race(frame.remaining === null ? `race to ${raceTo}` : `best of ${raceTo * 2 - 1}`),
-          // Games to a points (or balls) target say how far: "to 100".
-          frame.target
-            ? h('small', { className: 'target', title: 'Points to win' }, `to ${frame.target}`)
-            : '',
-          h(
-            'small',
-            {},
-            frame.break > 0
-              ? `break ${frame.break}`
-              : frame.remaining === null
-                ? ((
-                    { spot: 'yellow', yellow: 'yellow', cue: 'white', pcue: 'first to 8' } as Record<
-                      string,
-                      string
-                    >
-                  )[turn.cueBallChoices ? 'pcue' : (turn.cueBall ?? '')] ??
-                  (turn.mustCall ? 'call your shots' : ''))
-                : turn.freeBall
-                  ? 'free ball'
-                  : `on: ${onLabel(turn)}`,
-          ),
-          frame.remaining === null ? '' : h('small', {}, `${frame.remaining} left`),
-          snookers > 0
-            ? h(
-                'small',
-                { className: 'snookers', title: 'Snookers the player behind needs' },
-                `${snookers} snooker${snookers > 1 ? 's' : ''} req.`,
-              )
-            : '',
-        )
-      : h(
-          'div',
-          { className: 'mid' },
-          race(`race to ${raceTo}`),
-          on,
-          (turn.visits ?? 1) > 1 ? h('small', {}, `${turn.visits} visits`) : '',
-        );
-    const strip = h('div', { className: 'strip' }, side(0), mid, side(1));
+    if (!frame && !rail?.length && target) mid.append(this.ballDot(target, 'on'));
+
+    const strip = h('div', { className: 'strip' }, badge, side(0), mid, side(1));
     const ballOn = turn.targets.length === 1 ? target : undefined;
-    this.board.replaceChildren(strip, rail?.length ? this.railRow(rail, ballOn, turn.player) : '');
+    const band = rail?.length
+      ? this.railRow(rail, ballOn, turn.player)
+      : frame
+        ? this.notes(frame, turn, raceTo)
+        : null;
+    this.board.replaceChildren(strip, band ?? '');
     this.markWrap();
   }
 
-  /** Notes whether the ball rail has wrapped under the names (it then gets a top border). */
+  /** A small ball, as on the rail. */
+  private ballDot(id: string, extra = ''): HTMLElement {
+    const art = ballArt(id);
+    const dot = h(
+      'span',
+      {
+        className: `rb${art.stripe ? ' stripe' : ''}${art.number ? '' : ' plain'}${extra ? ` ${extra}` : ''}`,
+      },
+      art.number ?? '',
+    );
+    dot.style.setProperty('--c', art.stripe ?? art.base);
+    return dot;
+  }
+
+  /** Points games: the break, what is on, what is left, and what is needed, as broadcast notes. */
+  private notes(frame: BoardFrame, turn: Turn, raceTo: number): HTMLElement | null {
+    const out: HTMLElement[] = [];
+    const note = (cls: string, ...parts: (Node | string)[]) =>
+      out.push(h('span', { className: `note ${cls}` }, ...parts));
+    const b = (text: string | number) => h('b', {}, String(text));
+    if (frame.break > 0) note('hot', 'break', b(frame.break));
+    if (frame.remaining !== null) {
+      // Snooker: the ball on, the points left and any snookers needed.
+      const target = turn.targets[0];
+      if (turn.freeBall) note('', b('free ball'));
+      else if (target) {
+        const label = onLabel(turn);
+        note(
+          '',
+          'on',
+          target.startsWith('red') || label === 'a colour' ? '' : this.ballDot(target),
+          b(label),
+        );
+      }
+      note('', b(frame.remaining), 'left');
+      const snookers = snookersRequired(frame.points, frame.remaining, turn.targets);
+      if (snookers > 0) note('warn', b(snookers), `snooker${snookers > 1 ? 's' : ''} req.`);
+    } else {
+      // The ball each player strikes (billiards), or any ball (Free pyramid).
+      if (turn.cueBallChoices) note('', b('any ball'));
+      else if (turn.cueBall && turn.cueBall !== 'cue') note('', 'playing', this.ballDot(turn.cueBall));
+      if (turn.mustCall) note('', b('call your shots'));
+      if (raceTo > 1 && frame.target) note('', 'games to', b(frame.target));
+    }
+    if (!out.length) return null;
+    return h('div', { className: 'band notes' }, ...out);
+  }
+
+  /** Notes whether the band (rail or notes) has wrapped under the names (it then gets a top border). */
   private markWrap(): void {
     const strip = this.board.querySelector<HTMLElement>('.strip');
-    const rail = this.board.querySelector<HTMLElement>('.rail');
-    this.board.classList.toggle('wrapped', !!strip && !!rail && rail.offsetTop > strip.offsetTop);
+    const band = this.board.querySelector<HTMLElement>('.band');
+    this.board.classList.toggle('wrapped', !!strip && !!band && band.offsetTop > strip.offsetTop);
   }
 
   /** The balls in order, potted ones greyed out; the ball on is ringed. */
@@ -296,7 +331,7 @@ export class MatchHud {
     };
     return h(
       'div',
-      { className: 'rail', ariaLabel: `${left} of ${all.length} balls left` },
+      { className: 'band rail', ariaLabel: `${left} of ${all.length} balls left` },
       ...rail.map((seg) =>
         h(
           'span',
