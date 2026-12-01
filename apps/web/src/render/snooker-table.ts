@@ -190,6 +190,7 @@ export interface SnookerBodyParams {
     pocket: PocketSpec;
     outline: readonly Vec2[];
     centre: Vec2;
+    slateEdge: readonly Vec2[];
   }[];
   wood: MeshStandardMaterial;
   cloth: MeshStandardMaterial;
@@ -355,6 +356,7 @@ export function buildSnookerBody(q: SnookerBodyParams): {
         pocket: pk.pocket,
         outline: pk.outline,
         centre: pk.centre,
+        slateEdge: pk.slateEdge,
         slate: B.slate,
         // Just inside the rail edge, under its overhang, well clear of the frieze.
         runnerOut: hy - 0.03,

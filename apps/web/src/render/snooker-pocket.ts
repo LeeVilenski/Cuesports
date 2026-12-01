@@ -5,15 +5,12 @@ import {
   CurvePath,
   CylinderGeometry,
   DoubleSide,
-  ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
   LineCurve3,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   RepeatWrapping,
-  Shape,
   TorusGeometry,
   TubeGeometry,
   Vector3,
@@ -26,7 +23,22 @@ export interface Vec3 {
   z: number;
 }
 
-const hiddenMat = new MeshBasicMaterial({ visible: false });
+const darkWall = new MeshStandardMaterial({ color: '#0c0b0a', roughness: 1, side: DoubleSide });
+
+/** Distance from p to an open polyline. */
+function distanceToLine(line: readonly Vec2[], p: Vec2): number {
+  let best = Infinity;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return best;
+}
 
 /** Balls the wire runners under a snooker pocket hold before the net starts to fill. */
 export const RUNNER_BALLS = 6;
@@ -207,8 +219,10 @@ export interface SnookerPocketParams {
   ballRadius: number;
   /** Depth below the slate of the centre of a ball sitting on the runners under the ring. */
   wellDepth: number;
-  /** Cloth, for the lining of the hole. */
+  /** Cloth, for the lining of the hole's front edge. */
   cloth: MeshStandardMaterial;
+  /** The slate's front edge round the hole, where the cloth wraps over into it. */
+  slateEdge: readonly Vec2[];
   /** Height the net hangs from (default: just under the slate). */
   netTop?: number;
 }
@@ -243,16 +257,30 @@ export function buildSnookerPocket(
   const g = new Group();
   const p = q.pocket;
   const R = q.ballRadius;
-  // ---- The cloth lines the hole down through the slate.
-  const lining = new Shape(q.outline.map((v) => ({ x: v.x, y: v.y }) as never));
+  // ---- The hole's walls down through the slate: the cloth wraps over the slate's front edge,
+  // where the balls drop; round the sides and back, behind the net, it is dark.
+  const wall = (pick: (a: Vec2, b: Vec2) => boolean, mat: MeshStandardMaterial) => {
+    const pos: number[] = [];
+    const o = q.outline;
+    for (let i = 0; i < o.length; i++) {
+      const a = o[i]!;
+      const b = o[(i + 1) % o.length]!;
+      if (!pick(a, b)) continue;
+      pos.push(a.x, a.y, -q.slate, b.x, b.y, -q.slate, b.x, b.y, 0);
+      pos.push(a.x, a.y, -q.slate, b.x, b.y, 0, a.x, a.y, 0);
+    }
+    if (pos.length === 0) return;
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    g.add(new Mesh(geo, mat));
+  };
+  const onFront = (a: Vec2, b: Vec2) =>
+    distanceToLine(q.slateEdge, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) < 0.002;
   const liningMat = q.cloth.clone();
   liningMat.side = DoubleSide;
-  const chute = new Mesh(new ExtrudeGeometry(lining, { depth: q.slate, bevelEnabled: false }), [
-    hiddenMat,
-    liningMat,
-  ]);
-  chute.position.z = -q.slate;
-  g.add(chute);
+  wall(onFront, liningMat);
+  wall((a, b) => !onFront(a, b), darkWall);
 
   // ---- Net: from under the slate round the hole down to a brass ring a little wider than a ball.
   const floorZ = -q.wellDepth + R;
