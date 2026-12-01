@@ -1,5 +1,6 @@
 import type { ShotResult } from '@cuesports/physics';
 import { AMERICAN_POOL_9FT, SNOOKER_12FT, type TableSpec, type Vec2 } from '@cuesports/shared';
+import { offCushion } from './feats';
 import { firstContact, type BallAt } from './record';
 
 /**
@@ -314,13 +315,24 @@ export type Verdict =
 const potted = (result: ShotResult): string[] =>
   result.events.flatMap((e) => (e.type === 'pocket' ? [e.ball] : []));
 
-/** Whether `ball` touched a rail before dropping. */
-function banked(result: ShotResult, ball: string): boolean {
-  for (const e of result.events) {
-    if (e.type === 'cushion' && e.ball === ball && e.kind === 'rail') return true;
-    if (e.type === 'pocket' && e.ball === ball) return false;
-  }
-  return false;
+/** Whether `ball` was played off a cushion (feats.ts: not one by its pocket or one it sat on). */
+function banked(spec: ChallengeSpec, result: ShotResult, ball: string): boolean {
+  const t = spec.table === 'snooker' ? SNOOKER : POOL;
+  const into = result.events.find((e) => e.type === 'pocket' && e.ball === ball);
+  if (into?.type !== 'pocket') return false;
+  const p = t.pockets.find((x) => x.id === into.pocket);
+  const pocket = p ? { id: p.id, ...p.position } : undefined;
+  const start = spec.balls.find(([id]) => id === ball);
+  const from = start ? { id: ball, x: start[1] as number, y: start[2] as number } : null;
+  const hit = result.events.find((e) => e.type === 'ball' && (e.a === ball || e.b === ball))?.t ?? 0;
+  return result.events.some(
+    (e) =>
+      e.type === 'cushion' &&
+      e.ball === ball &&
+      e.t > hit &&
+      e.t < into.t &&
+      offCushion(e, t.balls.object.radius, pocket, [from], 2),
+  );
 }
 
 const starsFor = (value: number, limits: readonly number[]): 0 | 1 | 2 | 3 =>
@@ -373,7 +385,7 @@ export function judgeChallenge(spec: ChallengeSpec, run: ChallengeRun, result: S
     if (into?.type === 'pocket' && into.pocket !== spec.pocket) return again('Wrong pocket.');
   }
   if (spec.via && firstContact(result, 'cue') !== spec.via) return again(`Hit the ${spec.via} first.`);
-  if (spec.bank && !banked(result, ball)) return again('It has to come off a cushion.');
+  if (spec.bank && !banked(spec, result, ball)) return again('It has to come off a cushion.');
 
   if (spec.kind === 'pot') {
     const stars = (4 - Math.min(3, run.attempt)) as 1 | 2 | 3;

@@ -273,6 +273,7 @@ export function simulate(
       }
       const deadened = c.seg.pocket !== undefined ? fallingJaw.get(c.seg.pocket) : undefined;
       const falling = c.seg.kind === 'jaw' && !Number.isNaN(overHole[c.i]!) && deadened !== undefined;
+      const incoming = Math.hypot(b.vel.x, b.vel.y);
       const speed = collideCushion(
         b,
         { x: dx / d, y: dy / d },
@@ -304,6 +305,9 @@ export function simulate(
           segment: c.seg.id,
           kind: c.seg.kind,
           speed,
+          incoming,
+          x: b.pos.x,
+          y: b.pos.y,
         };
         if (c.seg.pocket !== undefined) e.pocket = c.seg.pocket;
         events.push(e);

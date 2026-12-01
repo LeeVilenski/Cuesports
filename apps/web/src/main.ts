@@ -1215,6 +1215,7 @@ function endPlayback(): void {
             leftSnookered,
             R: game.table.balls.cue.radius,
             bankWord: DOUBLE_GAMES.has(game.id) ? 'Double' : 'Bank shot',
+            pockets: game.table.pockets.map((p) => ({ id: p.id, ...p.position })),
           });
           careerXp = sumXp(careerXp, feats.xp);
           rackFeats.push(...feats.names);
