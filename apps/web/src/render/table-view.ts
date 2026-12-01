@@ -411,7 +411,7 @@ export function buildTableView(
 
   // Pockets: a hole dropping below the slate. Pool tables have a black liner round the back of the
   // hole over a dark well; snooker tables have leathers, cloth-lined holes, nets and ball rails.
-  if (snooker) woodMat.color.set('#a25a40'); // Polished mahogany, so the tan leathers stand out.
+  if (snooker) woodMat.color.set('#a25a40'); // Polished mahogany, against dark brown leathers.
   const linerMat = new MeshStandardMaterial({ color: '#141414', roughness: 0.38, metalness: 0 });
   const wallMat = new MeshStandardMaterial({ color: '#0b0b0b', roughness: 0.9, side: BackSide });
   const floorMat = new MeshStandardMaterial({ color: '#151210', roughness: 1 });

@@ -228,7 +228,17 @@ export function buildSnookerBody(q: SnookerBodyParams): {
   const nose = 0.005;
   const below = 0.01;
   for (const r of q.plan.rails) {
-    g.add(slab(toShape(r.timber), B.railBottom, q.railTop, 0.006, wood));
+    g.add(slab(toShape(r.timber), B.railBottom, q.railTop, 0.01, wood));
+    // A bead moulding along the rail's outside, just above its bottom edge.
+    const [a, b] = r.face;
+    const o = r.out;
+    const bead = [
+      { x: a.x - o.x * 0.02, y: a.y - o.y * 0.02 },
+      { x: b.x - o.x * 0.02, y: b.y - o.y * 0.02 },
+      { x: b.x + o.x * 0.006, y: b.y + o.y * 0.006 },
+      { x: a.x + o.x * 0.006, y: a.y + o.y * 0.006 },
+    ];
+    g.add(slab(toShape(bead), B.railBottom - 0.004, B.railBottom + 0.018, 0.0055, wood));
     const cushion = new Mesh(
       new ExtrudeGeometry(toShape(r.cushion), {
         depth: q.cushionTop + below - 2 * nose,
@@ -400,86 +410,96 @@ function normals(pts: readonly Vec2[], from: Vec2): Vec2[] {
 }
 
 /**
- * A pocket's top: the leather moulded over the pocket iron, from the back of the opening out to the
- * edge of the table and along to the two rails' ends, its edges rounded; down the outside it hangs
- * as a flap, deepest behind the pocket, with a stitched hem. A line of stitching runs round the top
- * just inside its outer edge.
+ * A pocket block, as fitted between the ends of its two rails: the leather moulded over the pocket
+ * iron, its top rolled round from the outside of the table into the opening; the outside a wall of
+ * leather down past the rail to a stitched seam, then a scalloped skirt hanging below it. A line of
+ * stitching runs round the top just inside its edge.
  */
 function pocketTop(pk: PocketPlan, railTop: number, m: SnookerPocketMaterials): Group {
   const g = new Group();
   const P = pk.pocket.position;
-  const top = railTop + 0.004;
+  const top = railTop + 0.005;
   const B = SNOOKER_BODY;
-  const shape = toShape(pk.top);
-  const solid = slab(shape, -0.0045, top, 0.004, m.leather);
+  const solid = slab(toShape(pk.top), -0.0045, top, 0.008, m.leather);
   // Extruded UVs are in metres; the grain wants tiles of a few centimetres.
   const uv = solid.geometry.getAttribute('uv');
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / LEATHER_TILE, uv.getY(i) / LEATHER_TILE);
   g.add(solid);
 
-  // The flap, just proud of the outside of the table.
-  const edge = resample(pk.edge, 0.004);
+  // The outside: a wall of leather just proud of the table's edge, a seam, then the skirt.
+  const edge = resample(pk.edge, 0.002);
   const out = normals(edge, P);
-  let total = 0;
   const along: number[] = [0];
   for (let i = 1; i < edge.length; i++)
-    along.push((total += Math.hypot(edge[i]!.x - edge[i - 1]!.x, edge[i]!.y - edge[i - 1]!.y)));
-  const deep = pk.pocket.kind === 'corner' ? 0.034 : 0.028;
-  const bottomAt = (i: number) => {
-    const f = Math.sin((Math.PI * along[i]!) / total);
-    return B.railBottom - 0.008 - deep * Math.pow(Math.max(0, f), 0.7);
-  };
-  const grid: Vector3[][] = edge.map((e, i) => {
+    along.push(along[i - 1]! + Math.hypot(edge[i]!.x - edge[i - 1]!.x, edge[i]!.y - edge[i - 1]!.y));
+  const total = along[along.length - 1]!;
+  const seam = railTop - 0.04;
+  const wallBottom = B.railBottom - 0.012;
+  // Scallops: a whole number of rounded lobes along the skirt.
+  const lobes = Math.max(3, Math.round(total / 0.04));
+  const skirtBottom = (i: number) =>
+    wallBottom - 0.03 - 0.012 * Math.sqrt(Math.abs(Math.sin((Math.PI * lobes * along[i]!) / total)));
+  const wall: Vector3[][] = [];
+  const skirt: Vector3[][] = [];
+  edge.forEach((e, i) => {
     const n = out[i]!;
-    const z0 = bottomAt(i);
-    const prof: [number, number][] = [
-      [-0.001, top - 0.003],
-      [0.0012, top - 0.0055],
-      [0.0022, top - 0.009],
-      [0.0024, z0 + 0.004],
-      [0.0016, z0 + 0.001],
-      [0, z0],
-      [-0.003, z0 + 0.0005],
-    ];
-    return prof.map(([o, z]) => new Vector3(e.x + n.x * o, e.y + n.y * o, z));
+    const at = (o: number, z: number) => new Vector3(e.x + n.x * o, e.y + n.y * o, z);
+    wall.push(
+      (
+        [
+          [-0.003, top - 0.004],
+          [0.0015, top - 0.009],
+          [0.003, top - 0.016],
+          [0.003, seam + 0.003],
+          [0.0018, seam],
+          [0.003, seam - 0.003],
+          [0.003, wallBottom + 0.003],
+          [0.0015, wallBottom],
+          [-0.003, wallBottom],
+        ] as const
+      ).map(([o, z]) => at(o, z)),
+    );
+    const zb = skirtBottom(i);
+    skirt.push(
+      (
+        [
+          [0.0012, wallBottom + 0.008],
+          [0.0042, wallBottom],
+          [0.0055, (wallBottom + zb) / 2],
+          [0.0065, zb + 0.002],
+          [0.0055, zb],
+          [0.0035, zb + 0.0008],
+        ] as const
+      ).map(([o, z]) => at(o, z)),
+    );
   });
-  g.add(new Mesh(gridMesh(grid, LEATHER_TILE), m.leather));
+  g.add(new Mesh(gridMesh(wall, LEATHER_TILE), m.leather));
+  g.add(new Mesh(gridMesh(skirt, LEATHER_TILE), m.leather));
 
-  // Stitching: short cream dashes round the top, a little in from its outer edge, and along the hem.
+  // Stitching: dashes round the top a little in from its edge, and either side of the seam.
   const dashes: Matrix4[] = [];
   const up = new Vector3(0, 0, 1);
-  const rim = resample(pk.rim, 0.0065);
+  const rim = resample(pk.rim, 0.006);
   const rimOut = normals(rim, P);
   rim.forEach((p, i) => {
     if (i === 0 || i === rim.length - 1) return;
     const n = rimOut[i]!;
-    // Normals here point outwards across the rim; the stitching sits inside it.
-    const at = new Vector3(p.x - n.x * 0.0075, p.y - n.y * 0.0075, top + 0.0002);
-    const t = new Vector3(-n.y, n.x, 0);
-    dashes.push(new Matrix4().makeBasis(t, new Vector3(n.x, n.y, 0), up).setPosition(at));
+    const at = new Vector3(p.x - n.x * 0.011, p.y - n.y * 0.011, top + 0.0002);
+    dashes.push(
+      new Matrix4().makeBasis(new Vector3(-n.y, n.x, 0), new Vector3(n.x, n.y, 0), up).setPosition(at),
+    );
   });
-  const hem = resample(pk.edge, 0.0065);
+  const hem = resample(pk.edge, 0.006);
   const hemOut = normals(hem, P);
-  const hemBottom = (p: Vec2) => {
-    // Nearest flap sample's bottom.
-    let best = 0;
-    let d = Infinity;
-    edge.forEach((e, i) => {
-      const dd = Math.hypot(e.x - p.x, e.y - p.y);
-      if (dd < d) {
-        d = dd;
-        best = i;
-      }
-    });
-    return bottomAt(best);
-  };
   hem.forEach((p, i) => {
     if (i === 0 || i === hem.length - 1) return;
     const n = hemOut[i]!;
-    const at = new Vector3(p.x + n.x * 0.0027, p.y + n.y * 0.0027, hemBottom(p) + 0.0055);
-    const t = new Vector3(-n.y, n.x, 0);
-    // Standing on the flap's face: across is the outward normal turned up.
-    dashes.push(new Matrix4().makeBasis(t, up, new Vector3(n.x, n.y, 0)).setPosition(at));
+    for (const z of [seam + 0.005, seam - 0.005]) {
+      const at = new Vector3(p.x + n.x * 0.0032, p.y + n.y * 0.0032, z);
+      dashes.push(
+        new Matrix4().makeBasis(new Vector3(-n.y, n.x, 0), up, new Vector3(n.x, n.y, 0)).setPosition(at),
+      );
+    }
   });
   // Separate meshes, not instances: the table is baked into one mesh per material, which keeps
   // each mesh's own transform but would drop the instances'.

@@ -7,10 +7,10 @@ import type { PocketSpec, Vec2 } from '@cuesports/shared';
  *   from one pocket to the next (two on each long side, one at each end);
  * - the rubber of each cushion is cut off at the pocket along the line of its jaw facing, rounded at
  *   the knuckle, so the cloth-covered end faces into the pocket;
- * - at each pocket, the gap between the two rail ends is bridged by the pocket: a cast-iron plate
- *   under a moulded leather. Its top runs from the back of the pocket opening out to the edge of the
- *   table and a little way along each rail, and the leather wraps down over the outside. At the
- *   corners the pocket forms the corner of the table, which is rounded about the pocket.
+ * - each pocket is a separate block fitted between the square-cut ends of its two rails: a
+ *   leather moulded over the pocket iron, from the back of the opening out to the outside of the
+ *   table, wrapped down the outside to a stitched seam and a scalloped skirt, with the net hung
+ *   underneath. The corner blocks form the corners of the table.
  *
  * Everything is derived from the physics nose line, so what the balls hit is unchanged.
  * Coordinates are the physics ones (metres, origin at the table's centre, z up).
@@ -33,8 +33,6 @@ export interface JawPlan {
 
 export interface PocketPlan {
   pocket: PocketSpec;
-  /** Radius about the pocket position of the joints with the two rails. */
-  joint: number;
   /** The leather-covered pocket top in plan, a closed outline. */
   top: Vec2[];
   /** The outside of the table round the pocket, from the end of one rail to the other: the flap. */
@@ -50,6 +48,9 @@ export interface RailPlan {
   timber: Vec2[];
   /** The cushion rubber under its cloth, a closed outline (its back runs under the timber). */
   cushion: Vec2[];
+  /** The rail's outside face, end to end, and its outward normal. */
+  face: [Vec2, Vec2];
+  out: Vec2;
 }
 
 export interface SnookerPlan {
@@ -67,8 +68,12 @@ export interface SnookerPlanDims {
   railWidth: number;
 }
 
-/** Gap between a rail's end and the pocket top, so the joint reads. */
+/** Gap between a rail's end and the pocket block, so the joint reads. */
 export const JOINT_GAP = 0.0015;
+/** Radius of the rounded outside corners of the corner pocket blocks. */
+const CORNER_RADIUS = 0.04;
+/** How far short of the start of the knuckle (or the cushion's cut end) the rails stop. */
+const JOINT_MARGIN = 0.012;
 /** How far the back of the cushion rubber runs in under the rail. */
 const CUSHION_UNDER = 0.004;
 
@@ -95,18 +100,6 @@ function arc(c: Vec2, r: number, a: Vec2, b: Vec2, step = 0.004): Vec2[] {
   }
   pts.push(b);
   return pts;
-}
-
-/**
- * Where the line through `base` along `d` meets the circle (c, r): the root at the larger s if
- * `far`, else the smaller.
- */
-function lineCircle(base: Vec2, d: Vec2, c: Vec2, r: number, far: boolean): Vec2 {
-  const m = sub(base, c);
-  const b = dot(m, d);
-  const disc = Math.max(0, b * b - (dot(m, m) - r * r));
-  const s = -b + (far ? 1 : -1) * Math.sqrt(disc);
-  return add(base, d, s);
 }
 
 function jawPlan(geo: TableGeometry, pocket: PocketSpec, i: number, dims: SnookerPlanDims): JawPlan {
@@ -149,45 +142,32 @@ function lines(j: JawPlan, dims: SnookerPlanDims) {
   };
 }
 
+/**
+ * A straight joint across the rail on jaw j's side of its pocket: where it meets the back of the
+ * cushion and the outside. `gap` moves it that much further from the pocket.
+ */
+function joint(j: JawPlan, dims: SnookerPlanDims, gap: number): { back: Vec2; edge: Vec2 } {
+  const l = lines(j, dims);
+  const s = Math.min(dot(j.t1, j.u), dot(j.cut, j.u)) - JOINT_MARGIN - gap;
+  const at = (q: Vec2) => add(q, j.u, s - dot(q, j.u));
+  return { back: at(l.back), edge: at(l.edge) };
+}
+
 export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerPlan {
   const hx = dims.hl + dims.cushionWidth + dims.railWidth;
   const hy = dims.hw + dims.cushionWidth + dims.railWidth;
-  const corners = geo.pockets.filter((p) => p.kind === 'corner');
-  // The corners are rounded about the corner pockets: as far as from the pocket to the table's edge.
-  const cornerRadius = corners.length
-    ? Math.min(...corners.map((p) => Math.min(hx - Math.abs(p.position.x), hy - Math.abs(p.position.y))))
-    : 0.03;
+  // The corner pockets are leather-covered blocks with rounded corners, not a quarter circle.
+  const cornerRadius = CORNER_RADIUS;
 
   const jaws = new Map<string, [JawPlan, JawPlan]>();
-  const joints = new Map<string, number>();
   const pockets: PocketPlan[] = [];
   for (const p of geo.pockets) {
     const j: [JawPlan, JawPlan] = [jawPlan(geo, p, 0, dims), jawPlan(geo, p, 1, dims)];
     jaws.set(p.id, j);
+    // The joints with the rails: straight cuts across the rail, just short of where the cushion
+    // starts to turn into the pocket.
+    const ends = j.map((jj) => joint(jj, dims, 0));
     const P = p.position;
-    // How far the pocket top reaches along the rails: past the back of the table by a margin that
-    // leaves the leather a good width where it meets the outside.
-    const reach =
-      p.kind === 'corner'
-        ? Math.max(hx - Math.abs(P.x), hy - Math.abs(P.y)) + 0.025
-        : hy - Math.abs(P.y) + 0.045;
-    const joint = Math.max(
-      reach,
-      ...j.map((jj) => len(sub(jj.cut, P)) + 0.02),
-      ...j.map((jj) => len(sub(jj.end, P)) + 0.02),
-    );
-    joints.set(p.id, joint);
-
-    // The joints with the rails: where the circle crosses the back of the cushion and the outside,
-    // on the rail's side of the pocket (against u).
-    const ends = j.map((jj) => {
-      const l = lines(jj, dims);
-      const d = { x: -jj.u.x, y: -jj.u.y };
-      return {
-        back: lineCircle(l.back, d, P, joint, true),
-        edge: lineCircle(l.edge, d, P, joint, true),
-      };
-    });
     const backSegs = geo.segments.filter((s) => s.id.startsWith(`back:${p.id}:`));
     const back = [backSegs[0]!.a, ...backSegs.map((s) => s.b)];
     // The outside between the two rails' joints: straight for a middle pocket, round the rounded
@@ -209,8 +189,8 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
     // Walk round the top: in along jaw 0's cut, round the back of the opening (which runs from jaw
     // 0's facing to jaw 1's), out along jaw 1's cut, along its joint to the outside, back round the
     // outside and in along jaw 0's joint.
-    const joint0 = arc(P, joint, ends[0]!.back, ends[0]!.edge);
-    const joint1 = arc(P, joint, ends[1]!.edge, ends[1]!.back);
+    const joint0 = [ends[0]!.back, ends[0]!.edge];
+    const joint1 = [ends[1]!.edge, ends[1]!.back];
     // At a corner the facings stop short of the back of the cushion, and the back of the opening
     // starts off nearly along the cut line: keep only what is clear of both cushions' cut ends.
     // At a middle pocket the facings run on past the back of the cushion to the back of the opening.
@@ -236,7 +216,6 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
     ];
     pockets.push({
       pocket: p,
-      joint,
       top: dedupe(top),
       edge,
       rim: dedupe([...joint0, ...edge, ...joint1]),
@@ -251,18 +230,10 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
     const a = all.find((x) => near(x.jj.t1, seg.a));
     const b = all.find((x) => near(x.jj.t1, seg.b));
     if (!a || !b) continue;
-    const pa = geo.pockets.find((p) => p.id === a.id)!;
-    const pb = geo.pockets.find((p) => p.id === b.id)!;
-    const ra = joints.get(a.id)! + JOINT_GAP;
-    const rb = joints.get(b.id)! + JOINT_GAP;
-    const d = unit(sub(seg.b, seg.a));
-    const la = lines(a.jj, dims);
-    // From a towards b along the back of the cushion, and along the outside.
-    const backA = lineCircle(la.back, d, pa.position, ra, true);
-    const backB = lineCircle(la.back, d, pb.position, rb, false);
-    const edgeA = lineCircle(la.edge, d, pa.position, ra, true);
-    const edgeB = lineCircle(la.edge, d, pb.position, rb, false);
-    const timber = dedupe([...arc(pa.position, ra, edgeA, backA), ...arc(pb.position, rb, backB, edgeB)]);
+    // From a's joint to b's, a little short of each so the joints read.
+    const ja = joint(a.jj, dims, JOINT_GAP);
+    const jb = joint(b.jj, dims, JOINT_GAP);
+    const timber = [ja.edge, ja.back, jb.back, jb.edge];
 
     // The rubber: cut end at a, its knuckle, the nose to b, b's knuckle and cut end, and back
     // along the back of the cushion (a little under the timber).
@@ -272,7 +243,7 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
       return add(j.cut, f, s);
     };
     const cushion = dedupe([under(a.jj), ...a.jj.knuckle.slice().reverse(), ...b.jj.knuckle, under(b.jj)]);
-    rails.push({ timber, cushion });
+    rails.push({ timber, cushion, face: [ja.edge, jb.edge], out: a.jj.out });
   }
   return { cornerRadius, pockets, rails };
 }

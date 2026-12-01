@@ -158,7 +158,7 @@ export interface SnookerPocketMaterials {
 }
 
 export function snookerPocketMaterials(): SnookerPocketMaterials {
-  const leatherMap = leatherTexture('#c48d62');
+  const leatherMap = leatherTexture('#5a3322');
   leatherMap.wrapS = leatherMap.wrapT = RepeatWrapping;
   const net = netTexture();
   net.wrapS = net.wrapT = RepeatWrapping;
@@ -171,7 +171,7 @@ export function snookerPocketMaterials(): SnookerPocketMaterials {
       side: DoubleSide,
       envMapIntensity: 3,
     }),
-    stitch: new MeshStandardMaterial({ color: '#efe3cc', roughness: 0.8, envMapIntensity: 3 }),
+    stitch: new MeshStandardMaterial({ color: '#cdb48e', roughness: 0.8, envMapIntensity: 3 }),
     brass: new MeshStandardMaterial({
       color: '#c99a3e',
       roughness: 0.28,
