@@ -631,11 +631,6 @@ input {
   font-weight: 700;
 }
 
-/* Nothing else to show in the middle (8-ball, the rail shows the balls on): no empty column. */
-.top .scoreboard .mid:has(> small:only-child) {
-  display: none;
-}
-
 /* The ball rail: every ball in order, as on a TV broadcast; potted balls fade to grey. */
 .scoreboard .rail {
   display: flex;
