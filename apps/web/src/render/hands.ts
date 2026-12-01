@@ -27,6 +27,33 @@ export const GRIP_AXIS = new Vector3(0, 0.072, -0.02);
 /** Where the cue rests in the bridge (left hand): the V between thumb and forefinger. */
 export const BRIDGE_V = new Vector3(0.02, 0.082, 0.021);
 
+/** How high the V of a flat bridge sits above the surface it rests on (the hand's own scale). */
+export const BRIDGE_FLAT_HEIGHT = 0.042;
+/** The middle fingertip of the bridge, relative to the V (along the fingers, and up). */
+const TIP_FROM_V = { y: 0.084, z: -0.041 };
+/** How far the fingers spread to either side of the cue. */
+export const BRIDGE_HALF_SPAN = 0.045;
+
+/**
+ * A raised bridge: to hold the cue higher (over a ball, or a steep cue), the hand stands up on its
+ * fingertips, tipped forward about them, rather than lifting off the cloth. For the V `height` above
+ * the surface, returns the forward tilt (radians; 0 is flat), how far the fingertips land ahead of the
+ * V, and whether the hand reached that height (a stiff, near-upright hand can go no higher).
+ */
+export function bridgeTilt(height: number, scale = 1): { tilt: number; ahead: number; reached: boolean } {
+  const A = TIP_FROM_V.y * scale;
+  const B = -TIP_FROM_V.z * scale;
+  // The fingertips stay at the height they have in a flat bridge.
+  const need = height - BRIDGE_FLAT_HEIGHT + B;
+  const M = Math.hypot(A, B);
+  const phi = Math.atan2(B, A);
+  const tilt = Math.max(0, Math.asin(Math.min(1, need / M)) - phi);
+  return { tilt, ahead: A * Math.cos(tilt) - B * Math.sin(tilt), reached: need <= M };
+}
+
+/** The highest the V of a raised bridge can be above the surface. */
+export const BRIDGE_MAX_HEIGHT = BRIDGE_FLAT_HEIGHT + TIP_FROM_V.z + Math.hypot(TIP_FROM_V.y, TIP_FROM_V.z);
+
 /** Fingers across the hand (forefinger to little finger), their thickness and length. */
 const FINGERS: { x: number; r: number; len: number }[] = [
   { x: 0.024, r: 0.0098, len: 0.92 },

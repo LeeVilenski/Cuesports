@@ -114,6 +114,23 @@ describe('stance', () => {
     expect(chooseTool({ ...far, others: [{ x: -0.1, y: 0.3 }] }, snooker).tool).toBe('rest');
   });
 
+  it('keeps the hand bridge over a ball in reach, with the fingers clear of it', () => {
+    const snooker = { ...frame, hl: 1.78, hw: 0.89, hx: 1.95, hy: 1.06, restReach: 0.85 };
+    const open = { ball: { x: 1.5, y: 0 }, R, shot: shotAt(Math.PI), gap: 0.015 };
+    const free = chooseTool(open, snooker);
+    expect(free.tool).toBe('hand');
+    // A ball right where the fingers would go: still the hand, moved so the fingertips miss it.
+    const inTheWay = { ...open, others: [{ x: 1.5 + R + 0.015 + 0.2, y: 0 }] };
+    const over = chooseTool(inTheWay, snooker);
+    expect(over.tool).toBe('hand');
+    expect(over.kb).not.toBeCloseTo(free.kb, 2);
+    // Frozen behind the cue ball with a steep cue: a short, raised bridge.
+    const tight = { ...open, shot: shotAt(Math.PI, 0.45), others: [{ x: 1.5 + 2.1 * R, y: 0 }] };
+    const steep = chooseTool(tight, snooker);
+    expect(steep.tool).toBe('hand');
+    expect(steep.kb).toBeLessThan(free.kb);
+  });
+
   it('the grip hand follows the stroke', () => {
     const st = { ball: { x: 0, y: 0 }, R, shot: shotAt(Math.PI), gap: 0.015 };
     const a = stancePose(st, frame);
