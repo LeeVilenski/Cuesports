@@ -285,7 +285,11 @@ export function buildSnookerPocket(
   const p = q.pocket;
   const R = q.ballRadius;
   const at = Math.atan2(p.axis.y, p.axis.x);
-  const span = ((p.kind === 'corner' ? 70 : 96) * Math.PI) / 180;
+  // Derive the leather mouth from the specified opening width and fall radius. The previous
+  // fixed 140–190 degree sweep made a broad cap over the rail; real pocket leather follows the
+  // much narrower U-shaped mouth between the two jaw facings.
+  const halfMouth = Math.asin(Math.min(0.92, p.mouthWidth / (2 * Math.max(q.backRadius, p.mouthWidth * 0.55))));
+  const span = Math.max(0.28, Math.min(0.78, halfMouth + 0.12));
   const rIn = q.backRadius;
   const top = q.railTop + 0.004;
 
@@ -331,6 +335,17 @@ export function buildSnookerPocket(
     }
   }
   g.add(new Mesh(gridMesh(grid, 0.05), m.leather));
+
+  // A continuous pocket iron follows the leather mouth. It is a separate metal component,
+  // rather than being implied by the leather cap. The iron sits just beneath the leather welt.
+  const ironPoints: Vector3[] = [];
+  const ironSteps = 40;
+  for (let i = 0; i <= ironSteps; i++) {
+    const th = at - span + (2 * span * i) / ironSteps;
+    ironPoints.push(at3(rIn + 0.0015, th, top - 0.0015));
+  }
+  const ironPath = polyCurve(ironPoints.map((v) => ({ x: v.x, y: v.y, z: v.z })));
+  g.add(new Mesh(new TubeGeometry(ironPath, ironSteps, 0.0022, 8, false), m.brass));
   // Stitching: short cream dashes along the top and round the bottom of the flap.
   const dash = (pts: typeof stitchTop, onTop: boolean) => {
     if (pts.length === 0) return;
