@@ -203,9 +203,9 @@ export class MatchHud {
       );
     const target = turn.targets[0];
     const art = target ? ballArt(target) : null;
-    // With a rail and several balls on (8-ball), the rail shows them; no single ball to name.
+    // With a ball rail the ball on is ringed there; no need to show it twice.
     const on =
-      target && !(rail?.length && turn.targets.length > 1)
+      target && !rail?.length
         ? h(
             'span',
             { className: 'ball-on', title: `Ball on: the ${target}` },
