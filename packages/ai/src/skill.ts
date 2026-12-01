@@ -118,7 +118,36 @@ export const SKILLS: readonly SkillProfile[] = [
     sloppiness: 0,
     safeties: true,
   },
+  {
+    level: 6,
+    name: 'Elite',
+    aimSigma: 0.065,
+    powerSigma: 0.022,
+    tipSigma: 0.008,
+    position: 3.4,
+    robustness: 7,
+    sloppiness: 0,
+    safeties: true,
+  },
+  {
+    level: 7,
+    name: 'World-class',
+    aimSigma: 0.04,
+    powerSigma: 0.016,
+    tipSigma: 0.005,
+    position: 4,
+    robustness: 8,
+    sloppiness: 0,
+    safeties: true,
+  },
 ];
+
+/** The top level. */
+export const MAX_LEVEL = SKILLS.length;
+
+/** Thinking time for a level, in milliseconds: the best players take a little longer over it. */
+export const thinkMs = (level: number): number =>
+  Math.round(1500 + 750 * Math.max(0, Math.min(2, level - 5)));
 
 /**
  * The profile for a level. In-between levels (2.5) blend the two either side, so a career can

@@ -79,6 +79,15 @@ export function potLine(
 /** 0–1: how easy a pot is (straighter and shorter is easier). */
 export const potEase = (l: PotLine): number => Math.cos(l.cut) ** 2 * Math.exp(-(l.d1 + 1.5 * l.d2) / 2.2);
 
+/**
+ * The balls on: `targets`, or when it's empty (any ball, as in straight pool), every object ball on
+ * the table.
+ */
+export function ballsOn(balls: readonly BallState[], targets: readonly string[], cueId = 'cue'): string[] {
+  if (targets.length) return [...targets];
+  return balls.filter((b) => b.state !== 'pocketed' && b.id !== cueId && b.id !== 'cue').map((b) => b.id);
+}
+
 /** The easiest pot available from the cue ball's position on any of `targets` (0 if none). */
 export function bestPotEase(
   table: TableSpec,
@@ -88,19 +97,115 @@ export function bestPotEase(
 ): number {
   const cue = balls.find((b) => b.id === cueId && b.state !== 'pocketed');
   if (!cue) return 0.6; // ball in hand: usually a good chance
-  // A cue ball on (or very near) a cushion is harder to cue: the bridge is awkward and spin is limited.
+  const best = bestLines(table, balls, cue, ballsOn(balls, targets, cueId))[0]?.ease ?? 0;
+  return best * cushionFactor(table, cue);
+}
+
+/** A cue ball on (or very near) a cushion is harder to cue: the bridge is awkward and spin is limited. */
+function cushionFactor(table: TableSpec, cue: BallState): number {
   const hl = table.playfield.length / 2;
   const hw = table.playfield.width / 2;
   const gap = Math.min(hl - Math.abs(cue.pos.x), hw - Math.abs(cue.pos.y)) - cue.radius;
-  const cushion = gap < 0.01 ? 0.65 : gap < 0.04 ? 0.85 : 1;
-  let best = 0;
+  return gap < 0.01 ? 0.65 : gap < 0.04 ? 0.85 : 1;
+}
+
+/** The easiest pot on each of `targets` from the cue ball, easiest first. */
+function bestLines(
+  table: TableSpec,
+  balls: readonly BallState[],
+  cue: BallState,
+  targets: readonly string[],
+): { line: PotLine; ease: number }[] {
+  const out: { line: PotLine; ease: number }[] = [];
   for (const id of targets) {
     const t = balls.find((b) => b.id === id && b.state !== 'pocketed');
-    if (!t) continue;
+    if (!t || t.id === cue.id) continue;
+    let best: { line: PotLine; ease: number } | null = null;
     for (const p of table.pockets) {
       const l = potLine(table, balls, cue, t, p);
-      if (l) best = Math.max(best, potEase(l));
+      if (!l) continue;
+      const ease = potEase(l);
+      if (!best || ease > best.ease) best = { line: l, ease };
+    }
+    if (best) out.push(best);
+  }
+  return out.sort((a, b) => b.ease - a.ease);
+}
+
+export interface PositionValue {
+  /** The easiest pot from here (0: no pot on). */
+  first: number;
+  /** The easiest pot after that one, from where the cue ball can be sent playing it. */
+  second: number;
+  /** The next easiest pot on another ball: a choice, if the first goes wrong. */
+  alt: number;
+}
+
+/**
+ * How good a position is, looking two balls ahead without simulating: the easiest pot or two from
+ * the cue ball, and for each, the best pot after it from the places a cue ball can be sent by
+ * stopping, following, drawing or running along the tangent line. `next` names the balls on once a
+ * ball has been potted (null when it isn't known, which counts as an ordinary next shot).
+ */
+export function positionValue(
+  table: TableSpec,
+  balls: readonly BallState[],
+  targets: readonly string[],
+  cueId: string,
+  next: (potted: string) => readonly string[] | null,
+): PositionValue {
+  const cue = balls.find((b) => b.id === cueId && b.state !== 'pocketed');
+  if (!cue) return { first: 0.6, second: 0.5, alt: 0.3 };
+  const k = cushionFactor(table, cue);
+  const lines = bestLines(table, balls, cue, ballsOn(balls, targets, cueId));
+  if (!lines.length) return { first: 0, second: 0, alt: 0 };
+  const hl = table.playfield.length / 2 - cue.radius;
+  const hw = table.playfield.width / 2 - cue.radius;
+  const inside = (p: Vec2) => ({ x: Math.max(-hl, Math.min(hl, p.x)), y: Math.max(-hw, Math.min(hw, p.y)) });
+  let best = -1;
+  let first = 0;
+  let second = 0;
+  for (const { line, ease } of lines.slice(0, 2)) {
+    const t = balls.find((b) => b.id === line.target)!;
+    const ids = next(line.target);
+    let after = 0.5;
+    if (ids) {
+      // Where the cue ball can go: stopped at the contact point, followed through, drawn back, or
+      // carried along the tangent line (both ways: side spin and pace choose).
+      const u = unit(sub(t.pos, line.ghost));
+      const v = unit(sub(line.ghost, cue.pos));
+      const along = v.x * u.x + v.y * u.y;
+      const tg = { x: v.x - along * u.x, y: v.y - along * u.y };
+      const tl = len(tg);
+      const tang = tl > 0.05 ? { x: tg.x / tl, y: tg.y / tl } : { x: -u.y, y: u.x };
+      const g = line.ghost;
+      const spots = [
+        g,
+        { x: g.x + u.x * 0.3, y: g.y + u.y * 0.3 },
+        { x: g.x - v.x * 0.35, y: g.y - v.y * 0.35 },
+        { x: g.x + tang.x * 0.3, y: g.y + tang.y * 0.3 },
+        { x: g.x + tang.x * 0.7, y: g.y + tang.y * 0.7 },
+        { x: g.x - tang.x * 0.3, y: g.y - tang.y * 0.3 },
+      ].map(inside);
+      const rest = balls.filter((b) => b.id !== t.id);
+      after = 0;
+      for (const p of spots) {
+        const c = { ...cue, pos: p };
+        const here = rest.map((b) => (b.id === cue.id ? c : b));
+        if (
+          here.some((b) => b.id !== cue.id && b.state !== 'pocketed' && len(sub(b.pos, p)) < 2 * cue.radius)
+        )
+          continue;
+        const l = bestLines(table, here, c, ids)[0];
+        if (l) after = Math.max(after, l.ease * cushionFactor(table, c));
+      }
+    }
+    const value = ease + 0.6 * after;
+    if (value > best) {
+      best = value;
+      first = ease;
+      second = after;
     }
   }
-  return best * cushion;
+  return { first: first * k, second, alt: (lines[1]?.ease ?? 0) * k };
 }

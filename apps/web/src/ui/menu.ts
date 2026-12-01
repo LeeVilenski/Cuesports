@@ -1,3 +1,4 @@
+import { SKILLS } from '@cuesports/ai';
 import { CHALLENGES, loadStars, starText } from '../game/challenges';
 import {
   AGENT,
@@ -218,7 +219,7 @@ const MATCH_GAMES: { id: MatchConfig['game']; label: string; ball: string; sub: 
   { id: 'pyramid', label: 'Pyramid', ball: '#f3ead2', sub: '' },
 ];
 
-const LEVELS = ['Beginner', 'Amateur', 'Club', 'Semi-pro', 'Pro'];
+const LEVELS = SKILLS.map((s) => s.name);
 
 const SETTINGS_KEY = 'cuesports.settings';
 const LAST_MATCH_KEY = 'cuesports.lastMatch';

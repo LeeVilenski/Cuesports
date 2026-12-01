@@ -21,16 +21,26 @@
      ("anywhere"), or a grid inside the zone (behind the head string, in baulk, in the D).
 2. **Evaluation.** Each candidate is simulated with the real physics and judged by the real ruleset.
    Scores: winning or losing the frame dominates; fouls cost a lot; snooker points count; keeping the
-   table is worth more with an easy next pot (straighter, shorter, unobstructed); handing over the table
+   table is worth more with an easy next pot (straighter, shorter, unobstructed), and more again when
+   playing that pot can send the cue ball somewhere with a pot after it (two balls ahead, worked out
+   geometrically from the stop, follow, draw and tangent-line spots, without simulating); being at the
+   table with nothing to pot is worth little more than handing it over. In any-ball games (straight
+   pool, one-pocket, pyramid) every object ball counts as on. Handing over the table
    costs according to how easy the opponent's best pot is. A cue ball frozen to (or near) a cushion
    counts as harder to play from. Hard shots (over 3.5 m/s) are penalised because errors grow with
    pace and fast balls rattle in the jaws.
+
+   The budget is time, so the order matters: from Club up, the likeliest pots are simulated first
+   (each pot's plain version before its spin and pace variants), with every fourth slot for the best
+   of the rest (safeties, kicks, plants). Weaker players search in a mixed order.
 3. **Spin refinement** (Club and up). The best three (Semi-pro and Pro: four) pots are retried with a
    range of follow and draw (from firm draw to firm follow) at three paces; Semi-pro and Pro then try the best of those with left
    and right side. Every variant is simulated and scored on where the cue ball ends up, so the AI
    chooses stun, follow, draw or side for position (and avoids following in-off).
-4. **Robustness.** Stronger players re-run their best five (Semi-pro and Pro: eight) shots with their
-   own errors applied and average, so they prefer shots that still work when slightly mis-hit.
+4. **Robustness.** Stronger players re-run their best five (Semi-pro and up: eight) shots with errors
+   applied and average, so they prefer shots that still work when slightly mis-hit. The re-runs use at
+   least a Semi-pro's errors: the best players' own are too small to tell a pot with room to spare
+   from one that only drops when hit perfectly.
    Position is worth less than making the pot, so a pot with good position never beats a safer pot by
    much when the risk is real.
 5. **Execution.** The chosen shot is played with the player's aim, power and spin errors.
@@ -48,9 +58,17 @@ English pool colour choice (the colour with fewer balls left) and illegal-break 
 | 2 Amateur | 0.6° | 10% | a little | – | no |
 | 3 Club | 0.4° | 8% | some | 2 re-runs | yes |
 | 4 Semi-pro | 0.2° | 5% | good | 4 re-runs | yes |
-| 5 Pro | 0.1° | 3% | best | 6 re-runs | yes |
+| 5 Pro | 0.1° | 3% | strong | 6 re-runs | yes |
+| 6 Elite | 0.065° | 2.2% | very strong | 7 re-runs | yes |
+| 7 World-class | 0.04° | 1.6% | best | 8 re-runs | yes |
 
-Weaker levels also sometimes pick a lesser shot (never one they can see is a foul).
+Weaker levels also sometimes pick a lesser shot (never one they can see is a foul). Thinking time is
+1.5 s up to Pro, 2.25 s for Elite and 3 s for World-class.
+
+**Traits.** Career players shape their level with traits (`skillWith`): pot (aim error ±30%),
+position (position weight ±40%, pace error ±25%), safety (plays safe sooner and minds the leave
+more) and nerve (on a pressure ball errors grow by up to 30%; strong nerve keeps it out, weak nerve
+doubles it).
 
 Self-play in 9-ball (5 racks each): the Pro pots about 1.5 balls per visit with under 2% fouls and
 averages about 0.9 s thinking on a desktop (budget 1.5 s); the Club player about 0.6 with 9% fouls; the

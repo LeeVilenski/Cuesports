@@ -23,7 +23,7 @@ physics engine works.
 - **M4 All launch games:** playable. 10-ball (WPA, called shots), snooker (WPBSA, with free ball and the
   miss rule) and English pool (International / Ultimate Pool by default, or WEPF / EPA) as two-player
   matches. Snooker and English pool pockets are tighter and pace-sensitive.
-- **M5 AI:** play against the computer at five levels (Beginner to Pro) in every game. Shot search with the
+- **M5 AI:** play against the computer at seven levels (Beginner to World-class) in every game. Shot search with the
   real physics and rules, run in a Web Worker. See [docs/ai.md](docs/ai.md).
 - **M6 Characters & cinematics:** first pass. Procedural players (no assets: eight fictional presets with
   natural proportions, faces, hair styles, casual pool clothes or snooker waistcoats) with an IK

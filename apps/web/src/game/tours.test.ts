@@ -13,6 +13,7 @@ import {
   hasCard,
   ordinal,
   playTourWeek,
+  fieldFor,
   rankOf,
   ranking,
   tourEligibility,
@@ -32,6 +33,29 @@ function play(s: CareerState, id: string, wins: number): CareerState {
   while (s.run?.status === 'playing') s = playMatch(s, i++ < wins, 40 + i);
   return s;
 }
+
+describe('the tour levels', () => {
+  it('runs from World-class at the top of each tour to hopefuls at 3.0', () => {
+    for (const t of TOURS) {
+      const home = TOUR_PLAYERS.filter((p) => p.home === t.id);
+      expect(home[0]!.level).toBe(7);
+      expect(home[PROS - 1]!.level).toBe(4);
+      expect(home.at(-1)!.level).toBe(3);
+      // The top five are a class apart.
+      expect(home[4]!.level).toBeGreaterThanOrEqual(5.8);
+    }
+  });
+
+  it('puts pros on the way down into the Challenge Tour, not just hopefuls', () => {
+    const e = tourEvent('pool', 1, 1, 'challenge');
+    const home = TOUR_PLAYERS.filter((p) => p.home === 'pool');
+    const pros = new Set(home.slice(0, PROS).map((p) => p.id));
+    const field = fieldFor(newCareer(), e, 3, true);
+    expect(field).toHaveLength(7);
+    expect(field.filter((f) => pros.has(f.id))).toHaveLength(2);
+    for (const f of field) expect(f.level).toBeGreaterThanOrEqual(3);
+  });
+});
 
 describe('the tour roster', () => {
   it('has a full field on every tour, all with made-up names', () => {

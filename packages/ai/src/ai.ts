@@ -10,7 +10,18 @@ import {
   type Turn,
 } from '@cuesports/rules';
 import { Rng, type TableSpec, type Vec2 } from '@cuesports/shared';
-import { bestPotEase, len, pathClear, potLine, sub, unit, type PotLine } from './geometry';
+import {
+  ballsOn,
+  bestPotEase,
+  len,
+  pathClear,
+  positionValue,
+  potEase,
+  potLine,
+  sub,
+  unit,
+  type PotLine,
+} from './geometry';
 import { skillWith, type SkillProfile, type Traits } from './skill';
 import { snookerSituation } from './snooker-plan';
 
@@ -75,6 +86,8 @@ interface Candidate {
   decl: ShotDeclaration;
   place?: Vec2;
   label: string;
+  /** How promising it looks before simulating (pots: how easy, first variants first). */
+  prior?: number;
 }
 
 const STRIKE_TO_BALL = 1.33; // cue speed → ball speed for a centre hit (approximately)
@@ -330,9 +343,11 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
         if (!l) continue;
         const aim = Math.atan2(l.ghost.y - spot.y, l.ghost.x - spot.x);
         const base = potSpeed(simTable, l);
-        for (const m of mult)
-          for (const tip of tips) {
+        const ease = potEase(l);
+        for (const [mi, m] of mult.entries())
+          for (const [ti, tip] of tips.entries()) {
             cands.push({
+              prior: ease * (1 - 0.07 * (mi * tips.length + ti)),
               shot: { ball: cueOf(input), aim, elevation: 0, tip, speed: clamp(base * m, MIN_CUE, MAX_CUE) },
               decl: declFor(input, t.id, p.id, false),
               ...(input.turn.ballInHand !== 'none' ? { place: spot } : {}),
@@ -370,6 +385,7 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
             const aim = Math.atan2(ghostA.y - spot.y, ghostA.x - spot.x);
             for (const m of [1, 1.4]) {
               cands.push({
+                prior: 0.3 * potEase(second) * Math.cos(cut1) ** 2,
                 shot: {
                   ball: cueOf(input),
                   aim,
@@ -544,11 +560,18 @@ function score(
   const rulesTable = input.ruleset.table;
   const myTurn = j.turn.player === me && !j.turn.decision;
   if (myTurn) {
-    const ease =
-      j.turn.ballInHand !== 'none' ? 0.7 : bestPotEase(rulesTable, j.balls, j.turn.targets, j.turn.cueBall);
     // Keeping the table dominates; position is worth less than the pot itself, so a stronger player
-    // still prefers a pot it will make over a riskier one with better position.
-    s += 1000 + 300 * sk.position * ease + 30 * j.potted.length;
+    // still prefers a pot it will make over a riskier one with better position. Position looks two
+    // balls ahead: the next pot, and where playing it can send the cue ball for the one after.
+    const cueId = j.turn.cueBall ?? 'cue';
+    const pv =
+      j.turn.ballInHand !== 'none'
+        ? { first: 0.7, second: 0.5, alt: 0.4 }
+        : positionValue(rulesTable, j.balls, j.turn.targets, cueId, nextOn(j.balls, j.turn.targets, cueId));
+    const value = pv.first * (0.55 + 0.45 * Math.min(1, pv.second / 0.45)) + 0.15 * pv.alt;
+    s += 1000 + 300 * sk.position * value + 30 * j.potted.length;
+    // At the table with nothing to pot is little better than handing it over.
+    if (pv.first < 0.03) s -= 90 * sk.position;
   } else {
     const ease =
       j.turn.ballInHand !== 'none' ? 0.75 : bestPotEase(rulesTable, j.balls, j.turn.targets, j.turn.cueBall);
@@ -561,6 +584,30 @@ function score(
     }
   }
   return s;
+}
+
+/**
+ * The balls on once `potted` has gone, for looking two balls ahead: the other balls on (any-ball
+ * games and groups), the next lowest number (rotation), or null when the rules decide in a way this
+ * can't see (snooker's reds and colours).
+ */
+function nextOn(
+  balls: readonly BallState[],
+  targets: readonly string[],
+  cueId: string,
+): (potted: string) => readonly string[] | null {
+  return (potted) => {
+    if (targets.length !== 1) {
+      const rest = ballsOn(balls, targets, cueId).filter((id) => id !== potted);
+      return rest.every((id) => /^red\d+$/.test(id)) && targets.length > 1 ? null : rest;
+    }
+    if (!/^\d+$/.test(potted)) return null;
+    const left = balls
+      .filter((b) => b.state !== 'pocketed' && /^\d+$/.test(b.id) && b.id !== potted)
+      .map((b) => Number(b.id))
+      .sort((a, b) => a - b);
+    return left.length ? [String(left[0])] : null;
+  };
 }
 
 /** A snooker player who can't win on the points left: they need the opponent to foul. */
@@ -697,6 +744,28 @@ function refineSpin(
   }
 }
 
+/**
+ * The order candidates are simulated in, as the budget may run out before all of them are. From
+ * Club level up, the likeliest pots first (each pot's plainest version before its spin and pace
+ * variants), with every fourth slot kept for the best of the rest (safeties, kicks, plants) so
+ * there's always a fallback. Below that, a stable but mixed order: weaker players don't see the
+ * best shot first.
+ */
+function searchOrder(cands: Candidate[], sk: SkillProfile): number[] {
+  const idx = cands.map((_, i) => i);
+  const mixed = idx.sort((a, b) => ((a * 7919) % cands.length) - ((b * 7919) % cands.length));
+  if (sk.level < 2.5) return mixed;
+  const rank = (list: number[]) => [...list].sort((a, b) => (cands[b]!.prior ?? 0) - (cands[a]!.prior ?? 0));
+  const pots = rank(mixed.filter((i) => cands[i]!.label.startsWith('pot')));
+  const rest = rank(mixed.filter((i) => !cands[i]!.label.startsWith('pot')));
+  const out: number[] = [];
+  while (pots.length || rest.length) {
+    for (let k = 0; k < 3 && pots.length; k++) out.push(pots.shift()!);
+    if (rest.length) out.push(rest.shift()!);
+  }
+  return out;
+}
+
 /** Picks and returns the shot to play, with the player's errors already applied. */
 export function chooseShot(input: AiInput): AiShot {
   const choices = input.turn.cueBallChoices ?? [];
@@ -751,10 +820,8 @@ function chooseShotWith(input: AiInput): AiShot {
   const start = now();
   const budget = input.budgetMs ?? 1500;
   const cands = generate(input, sk);
-  // Evaluate in a stable but mixed order so a cut-off budget still sees a spread of shots.
-  const order = cands
-    .map((_, i) => i)
-    .sort((a, b) => ((a * 7919) % cands.length) - ((b * 7919) % cands.length));
+
+  const order = searchOrder(cands, sk);
   const scored: { c: Candidate; s: number }[] = [];
   for (const i of order) {
     scored.push({ c: cands[i]!, s: evaluate(input, cands[i]!, sk, null) });
@@ -773,10 +840,18 @@ function chooseShotWith(input: AiInput): AiShot {
   // reliably each escape hits the ball on before choosing one.
   const reruns = snookered ? Math.max(sk.robustness, 4) : sk.robustness;
   if (reruns > 0) {
+    // Tested with at least a Semi-pro's errors: the best players' own are too small to tell a pot
+    // with room to spare from one that only drops if hit perfectly.
+    const test: SkillProfile = {
+      ...sk,
+      aimSigma: Math.max(sk.aimSigma, 0.2),
+      powerSigma: Math.max(sk.powerSigma, 0.05),
+      tipSigma: Math.max(sk.tipSigma, 0.02),
+    };
     const top = scored.slice(0, snookered ? 10 : sk.level >= 4 ? 8 : 5);
     for (const entry of top) {
       let sum = entry.s;
-      for (let k = 0; k < reruns; k++) sum += evaluate(input, entry.c, sk, rng);
+      for (let k = 0; k < reruns; k++) sum += evaluate(input, entry.c, test, rng);
       entry.s = sum / (reruns + 1);
       if (now() - start > budget * (snookered ? 1.6 : 1)) break;
     }

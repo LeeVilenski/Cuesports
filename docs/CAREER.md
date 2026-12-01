@@ -380,8 +380,13 @@ Each phase ships on its own and leaves the game playable.
    - **Rivals:** in each group (the circuit, each tour), the player who has beaten you most (at least
      twice, and leading the head-to-head) is your rival. Joe sends a "has your number" message after
      three defeats, and rivals are marked on the walk-on card and in his between-rounds talk.
-   - **Circuit fields:** no fixed rivals. The circuit has 14 named regulars (Gaz 1.9 … Cal 4.9) and
-     26 locals (1.0–5.0), each at their own level. An event draws its field from the players whose
+   - **Levels:** the computer's scale runs 1 (Beginner) to 7 (World-class). The circuit runs from the
+     pub (1–2) through the clubs (2–3.5) and halls (3–4.5) to the arena (4–5.5). On each tour the 16
+     pros run on a curve from 7.0 down to 4.0 (the top five 5.8 and up), the 8 hopefuls 4.5 to 3.0.
+     Challenge events mix two pros on the way down with five hopefuls (3–4.9); Q-School is half pros.
+     Players visiting another tour lose 1–3 levels.
+   - **Circuit fields:** no fixed rivals. The circuit has 14 named regulars (Jo 1.3, Gaz 1.9 … Cal
+     5.4) and 26 locals (1.0–5.5), each at their own level. An event draws its field from the players whose
      level suits its range (0.3 below to 0.15 above), and the strongest is seeded into the other half.
      So the regulars turn up wherever they fit, but nobody is guaranteed the final. Joe names the top
      seed before the event, and beating them for the first time makes the news.
