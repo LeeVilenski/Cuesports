@@ -313,22 +313,33 @@ export class MatchHud {
     const band = board.querySelector<HTMLElement>('.band');
     const bar = board.parentElement;
     if (!strip || !band || !bar || board.hidden) {
-      board.classList.remove('wrapped');
+      board.classList.remove('wrapped', 'tight');
       return;
     }
     if (window.matchMedia('(max-width: 560px)').matches) {
+      board.classList.remove('tight');
       board.classList.add('wrapped');
       return;
     }
-    board.classList.add('measure');
-    const need = strip.offsetWidth + band.offsetWidth + 2;
-    board.classList.remove('measure');
     const css = getComputedStyle(bar);
     const gap = parseFloat(css.columnGap) || 0;
     let room = bar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
     for (const el of bar.children)
       if (el !== board && (el as HTMLElement).offsetWidth) room -= (el as HTMLElement).offsetWidth + gap;
-    board.classList.toggle('wrapped', need > room);
+    // Try the band at its own size, then a tighter rail, before giving it a second line (which
+    // would reach down over the pockets).
+    const fits = () => {
+      board.classList.add('measure');
+      const need = strip.offsetWidth + band.offsetWidth + 2;
+      board.classList.remove('measure');
+      return need <= room;
+    };
+    board.classList.remove('wrapped', 'tight');
+    if (fits()) return;
+    board.classList.add('tight');
+    if (fits()) return;
+    board.classList.remove('tight');
+    board.classList.add('wrapped');
   }
 
   /** The balls in order, potted ones greyed out; the ball on is ringed. */

@@ -499,7 +499,7 @@ input {
   margin-inline: auto;
   overflow: hidden;
   border: 1px solid var(--sb-line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--sb-bg);
   box-shadow:
     0 6px 18px rgba(0, 0, 0, 0.35),
@@ -507,6 +507,8 @@ input {
   backdrop-filter: blur(6px);
   font-family: var(--font);
   pointer-events: none;
+  /* Hug the top of the bar: no taller or lower than it needs to be (the pockets are just below). */
+  align-self: flex-start;
 }
 
 .scoreboard[hidden] {
@@ -532,7 +534,7 @@ input {
   flex: 1 0 auto;
   align-items: stretch;
   min-width: 0;
-  height: 38px;
+  height: 28px;
 }
 
 /* The game's ball. */
@@ -540,7 +542,7 @@ input {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 34px;
+  width: 28px;
   background: color-mix(in srgb, var(--sb-accent) 16%, transparent);
   border-right: 1px solid var(--sb-line);
 }
@@ -548,10 +550,10 @@ input {
 .scoreboard .bb {
   display: grid;
   place-items: center;
-  width: 21px;
-  height: 21px;
+  width: 17px;
+  height: 17px;
   border-radius: 50%;
-  font: 700 9px/1 var(--font);
+  font: 700 7.5px/1 var(--font);
   color: #111;
   background:
     radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.55) 0 8%, transparent 26%),
@@ -578,23 +580,23 @@ input {
   display: flex;
   flex: 0 1 auto;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
-  padding-left: 11px;
+  padding-left: 9px;
   color: var(--muted);
   transition: color 0.25s;
 }
 
 .scoreboard .side.p1 {
   flex-direction: row-reverse;
-  padding: 0 11px 0 0;
+  padding: 0 9px 0 0;
 }
 
 .scoreboard .name {
   min-width: 2ch;
   max-width: 22ch;
   overflow: hidden;
-  font: 600 15px/1 var(--font-display);
+  font: 600 13px/1 var(--font-display);
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
   text-transform: uppercase;
@@ -605,9 +607,9 @@ input {
   display: grid;
   align-self: stretch;
   place-items: center;
-  min-width: 34px;
-  padding: 0 7px;
-  font: 700 20px/1 var(--font-display);
+  min-width: 28px;
+  padding: 0 6px;
+  font: 700 16px/1 var(--font-display);
   font-variant-numeric: tabular-nums;
   color: var(--text);
   background: rgba(255, 255, 255, 0.06);
@@ -628,7 +630,7 @@ input {
 
 /* The player at the table: a bar of the accent under their name. */
 .scoreboard .name {
-  padding: 3px 0;
+  padding: 2px 0;
 }
 
 .scoreboard .side.active .name {
@@ -642,9 +644,9 @@ input {
 }
 
 .scoreboard .tag {
-  padding: 2px 5px;
-  border-radius: 4px;
-  font: 700 9px/1 var(--font);
+  padding: 2px 4px;
+  border-radius: 3px;
+  font: 700 8px/1 var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -672,12 +674,12 @@ input {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   line-height: 1;
 }
 
 .scoreboard .goal .lbl {
-  font: 600 8px/1 var(--font);
+  font: 600 6.5px/1 var(--font);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -685,7 +687,7 @@ input {
 }
 
 .scoreboard .goal .num {
-  font: 700 15px/1 var(--font-display);
+  font: 700 12px/1 var(--font-display);
   color: var(--sb-accent);
 }
 
@@ -702,12 +704,12 @@ input {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
   border: 1px solid color-mix(in srgb, var(--sb-accent) 55%, transparent);
   border-radius: 5px;
-  font: 700 13px/1 var(--font-display);
+  font: 700 11px/1 var(--font-display);
   font-variant-numeric: tabular-nums;
   color: var(--sb-accent);
   background: rgba(0, 0, 0, 0.2);
@@ -720,7 +722,7 @@ input {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 3px 10px;
+  padding: 2px 9px;
   background: var(--sb-well);
   /* Both borders always take their pixel, so switching between one line and two never changes the
      width (and so never flips back). */
@@ -750,7 +752,7 @@ input {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 600 9px/1 var(--font);
+  font: 600 8px/1 var(--font);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -763,7 +765,7 @@ input {
 }
 
 .scoreboard .note b {
-  font: 700 13px/1 var(--font-display);
+  font: 700 12px/1 var(--font-display);
   letter-spacing: 0.03em;
   color: var(--text);
 }
@@ -782,10 +784,10 @@ input {
   display: inline-grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
-  font: 700 8.5px/1 var(--font);
+  font: 700 7.5px/1 var(--font);
   font-variant-numeric: tabular-nums;
   color: #111;
   background:
@@ -820,9 +822,9 @@ input {
 }
 
 .scoreboard .mid .rb.on {
-  width: 20px;
-  height: 20px;
-  font-size: 9px;
+  width: 17px;
+  height: 17px;
+  font-size: 8px;
 }
 
 .scoreboard .rb.down {
@@ -838,8 +840,8 @@ input {
   align-items: center;
   gap: 3px;
   min-width: 0;
-  padding: 2px 3px;
-  border-radius: 10px;
+  padding: 1px 3px;
+  border-radius: 9px;
 }
 
 .scoreboard .rail-seg.mine {
@@ -855,6 +857,23 @@ input {
   color: var(--muted);
 }
 
+/* A long rail (8-ball's fifteen) squeezed onto the names' line rather than given a second one. */
+.scoreboard.tight > .band {
+  gap: 3px;
+  padding-inline: 6px;
+}
+
+.scoreboard.tight .rail-seg {
+  gap: 2px;
+  padding-inline: 2px;
+}
+
+.scoreboard.tight .rail .rb {
+  width: 12px;
+  height: 12px;
+  font-size: 6.5px;
+}
+
 /* Snooker, slosh, billiards, pyramid: a baize-green panel, names in plain capitals. */
 .scoreboard.sb-snooker {
   --sb-bg: linear-gradient(180deg, rgba(18, 64, 42, 0.95), rgba(6, 32, 20, 0.95));
@@ -863,7 +882,7 @@ input {
 }
 
 .sb-snooker .name {
-  font: 600 14px/1 var(--font);
+  font: 600 12px/1 var(--font);
   letter-spacing: 0.02em;
   text-transform: none;
 }
@@ -891,13 +910,13 @@ input {
 
   .scoreboard .badge {
     grid-area: badge;
-    width: 28px;
+    width: 24px;
   }
 
   .scoreboard .bb {
-    width: 18px;
-    height: 18px;
-    font-size: 8px;
+    width: 15px;
+    height: 15px;
+    font-size: 7px;
   }
 
   .scoreboard .side.p0 {
@@ -912,7 +931,7 @@ input {
   }
 
   .scoreboard .side {
-    height: 26px;
+    height: 21px;
   }
 
   .scoreboard .name {
@@ -921,8 +940,8 @@ input {
 
   .scoreboard .score {
     margin-left: auto;
-    min-width: 32px;
-    font-size: 18px;
+    min-width: 28px;
+    font-size: 15px;
   }
 
   .scoreboard .side.p1 .fr {
@@ -937,7 +956,7 @@ input {
   .scoreboard .side.active::after {
     content: '';
     position: absolute;
-    inset: 5px auto 5px 4px;
+    inset: 4px auto 4px 3px;
     width: 3px;
     border-radius: 1px;
     background: var(--sb-accent);
@@ -968,7 +987,7 @@ input {
   }
 
   .scoreboard .rail .rb {
-    flex: 0 1 17px;
+    flex: 0 1 15px;
     width: auto;
     min-width: 11px;
     height: auto;
