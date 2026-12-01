@@ -1,4 +1,4 @@
-import { CUE_SHAPE, type ShotInput } from '@cuesports/physics';
+import { CUE_SHAPE, drawnCueElevation, type ShotInput } from '@cuesports/physics';
 import {
   BoxGeometry,
   Group,
@@ -196,8 +196,10 @@ const flat = (p: P2, z = 0): P3 => v3(p.x, p.y, z);
 /** The cue's tip position and its axis (unit, from the tip towards the butt) for a shot. */
 export function cueLine(st: StanceInput): { tip: P3; u: P3 } {
   const { shot, R, ball } = st;
-  const ce = Math.cos(shot.elevation);
-  const d = v3(ce * Math.cos(shot.aim), ce * Math.sin(shot.aim), -Math.sin(shot.elevation));
+  // The same line as the drawn cue: the shot's elevation plus the butt's natural lift.
+  const elevation = drawnCueElevation(shot);
+  const ce = Math.cos(elevation);
+  const d = v3(ce * Math.cos(shot.aim), ce * Math.sin(shot.aim), -Math.sin(elevation));
   const tip = add(v3(ball.x, ball.y, R), scale(d, -(R + st.gap)));
   return { tip, u: scale(d, -1) };
 }

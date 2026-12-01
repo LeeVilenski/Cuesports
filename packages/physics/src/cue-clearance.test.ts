@@ -1,6 +1,6 @@
 import { AMERICAN_POOL_9FT as T } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
-import { cueClearElevation } from './cue-clearance';
+import { cueClearElevation, cueClears, drawnCueElevation } from './cue-clearance';
 import { makeBall } from './layouts';
 import type { ShotInput } from './types';
 
@@ -66,5 +66,44 @@ describe('cue clearance', () => {
       makeBall('3', T.balls.object, { x: -0.6, y: 0 }),
     ];
     expect(toDeg(cueClearElevation(T, beyond, shot(0)))).toBeLessThan(1);
+  });
+});
+
+describe('the drawn cue', () => {
+  // The cue is drawn at the cleared elevation plus the natural lift: it must touch nothing.
+  const drawn = (balls: ReturnType<typeof makeBall>[], s: ShotInput): ShotInput => {
+    const cleared = { ...s, elevation: cueClearElevation(T, balls, s) };
+    return { ...cleared, elevation: drawnCueElevation(cleared) };
+  };
+
+  it('clears the cushion and rail with the cue ball frozen to it or near it', () => {
+    for (const off of [0, 0.01, 0.03, 0.1, 0.3]) {
+      for (const b of [-0.5, 0, 0.5]) {
+        const balls = [makeBall('cue', T.balls.cue, { x: hl - R - off, y: 0.1 })];
+        for (const aim of [Math.PI, Math.PI * 0.8, Math.PI * 1.2]) {
+          expect(cueClears(T, balls, drawn(balls, shot(aim, b)))).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('clears a ball close behind the cue ball', () => {
+    for (const gap of [2.05, 2.5, 4, 10, 25]) {
+      const balls = [
+        makeBall('cue', T.balls.cue, { x: 0, y: 0 }),
+        makeBall('3', T.balls.object, { x: -gap * R, y: 0.3 * R }),
+      ];
+      expect(cueClears(T, balls, drawn(balls, shot(0)))).toBe(true);
+    }
+  });
+
+  it('a level cue at ball height would run through the cushion and a ball behind', () => {
+    const frozen = [makeBall('cue', T.balls.cue, { x: hl - R, y: 0 })];
+    expect(cueClears(T, frozen, shot(Math.PI))).toBe(false);
+    const behind = [
+      makeBall('cue', T.balls.cue, { x: 0, y: 0 }),
+      makeBall('3', T.balls.object, { x: -0.4, y: 0 }),
+    ];
+    expect(cueClears(T, behind, shot(0))).toBe(false);
   });
 });

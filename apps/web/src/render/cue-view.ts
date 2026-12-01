@@ -1,4 +1,4 @@
-import { type ShotInput } from '@cuesports/physics';
+import { drawnCueElevation, type ShotInput } from '@cuesports/physics';
 import { Group, Quaternion, Vector3 } from 'three';
 import { buildCue, tracker, type CueStyle } from './equipment';
 
@@ -32,8 +32,10 @@ export class CueView {
   pose(ballX: number, ballY: number, R: number, shot: ShotInput, gap: number): void {
     const ch = Math.cos(shot.aim);
     const sh = Math.sin(shot.aim);
-    const ce = Math.cos(shot.elevation);
-    const se = Math.sin(shot.elevation);
+    // Drawn with the butt's natural lift, which the clearance check allows for.
+    const elevation = drawnCueElevation(shot);
+    const ce = Math.cos(elevation);
+    const se = Math.sin(elevation);
     const d = new Vector3(ce * ch, ce * sh, -se);
     const s = new Vector3(sh, -ch, 0);
     const e2 = new Vector3().crossVectors(s, d);
