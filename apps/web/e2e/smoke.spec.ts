@@ -8,11 +8,17 @@ interface Api {
     balls: { id: string; state: string }[];
     match: {
       score: number[];
-      turn: { player: number; ballInHand: string; isBreak: boolean };
+      turn: {
+        player: number;
+        ballInHand: string;
+        isBreak: boolean;
+        decision?: { choices: { id: string; label: string }[] };
+      };
       message: string;
     } | null;
   };
   setCamera(mode: 'aim' | 'top' | 'free'): void;
+  decide(choice: string): void;
 }
 declare global {
   interface Window {
@@ -217,19 +223,43 @@ test('plays against the computer: it thinks in a worker and takes its own shots'
   await page.evaluate(() => window.__cuesports.fastForward());
   await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 30_000 });
   // Keep playing until the computer has taken a shot: when it is the computer's turn it must shoot on
-  // its own; on the human's turn, play a soft shot.
+  // its own; on the human's turn, answer any decision it left (a push out, say) or play a soft shot.
+  const turnState = () =>
+    page.evaluate(() => {
+      const s = window.__cuesports.state();
+      return JSON.stringify({ phase: s.phase, turn: s.match?.turn, rackResult: s.match?.rackResult });
+    });
   let aiShots = 0;
-  for (let i = 0; i < 6 && aiShots === 0; i++) {
+  for (let i = 0; i < 8 && aiShots === 0; i++) {
     const m = await page.evaluate(() => window.__cuesports.state().match!);
     if (m.turn.player === 1) {
-      await page.waitForFunction(() => window.__cuesports.state().phase !== 'aim', null, { timeout: 30_000 });
+      // It either shoots or answers a decision, which hands the turn back without a shot.
+      await page
+        .waitForFunction(
+          () => {
+            const s = window.__cuesports.state();
+            return s.phase !== 'aim' || s.match!.turn.player !== 1;
+          },
+          null,
+          { timeout: 45_000 },
+        )
+        .catch(async (e) => {
+          throw new Error(`the computer never took its turn: ${await turnState()}`, { cause: e });
+        });
+      if ((await page.evaluate(() => window.__cuesports.state().phase)) === 'aim') continue;
       aiShots++;
+    } else if (m.turn.decision) {
+      const choice = m.turn.decision.choices[0]!.id;
+      await page.evaluate((c) => window.__cuesports.decide(c), choice);
+      continue;
     } else {
       await page.evaluate(() => window.__cuesports.shoot(0.3));
     }
-    await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, {
-      timeout: 30_000,
-    });
+    await page
+      .waitForFunction(() => window.__cuesports.state().phase === 'playing', null, { timeout: 30_000 })
+      .catch(async (e) => {
+        throw new Error(`the shot never started: ${await turnState()}`, { cause: e });
+      });
     await page.evaluate(() => window.__cuesports.fastForward());
     await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 30_000 });
   }
