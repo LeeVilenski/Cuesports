@@ -61,7 +61,10 @@ export function buildSnookerCushionAssemblies(
     geo.computeVertexNormals();
     const mesh = new Mesh(geo, material);
     mesh.position.set(mx + nx * w / 2, my + ny * w / 2, 0);
-    mesh.rotation.z = Math.atan2(dy, dx);
+    const leftX = -dy / length;
+    const leftY = dx / length;
+    const normalSign = nx * leftX + ny * leftY >= 0 ? 1 : -1;
+    mesh.rotation.z = Math.atan2(dy, dx) + (normalSign < 0 ? Math.PI : 0);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     result.add(mesh);
