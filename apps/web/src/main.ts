@@ -113,6 +113,7 @@ import {
   careerEvent,
   venueOf,
   loadCareer,
+  matchLevel,
   nextOpponent,
   opponent,
   REWARDS,
@@ -1069,7 +1070,7 @@ function situationBadge(t: ShotTuning, sit: ShotSituation): string | null {
  * The pressure on your shot in a career match: the ball and the score, times the event's stakes,
  * and why, in words.
  */
-function careerPressure(): { pressure: number; kind: string } | null {
+function careerPressure(seat = 0): { pressure: number; kind: string } | null {
   const m = match;
   const c = m?.config.career;
   const e = c && careerEvent(c.event);
@@ -1080,9 +1081,10 @@ function careerPressure(): { pressure: number; kind: string } | null {
     game: m.config.game,
     targets: m.turn.targets,
     onTable: balls.filter((b) => b.state !== 'pocketed' && b.id !== 'cue').map((b) => b.id),
-    score: m.score,
+    // Yours first: the shooter's, for the computer.
+    score: seat ? [m.score[1], m.score[0]] : m.score,
     raceTo: m.config.raceTo,
-    points: fp?.points,
+    points: fp && seat ? [fp.points[1], fp.points[0]] : fp?.points,
     remaining: fp?.remaining,
     target,
   };
@@ -1356,6 +1358,8 @@ function maybeAiTurn(): void {
     simTable,
     budgetMs: 1500,
     attack: m.config.aiAttack ?? 0,
+    ...(m.config.aiTraits ? { traits: m.config.aiTraits } : {}),
+    pressure: careerPressure(t.player)?.pressure ?? 0,
     failed: failedEscapes.get(positionKey(balls)) ?? [],
   };
   const key = positionKey(balls);
@@ -1952,8 +1956,9 @@ function startCareerMatch(): void {
     snooker: { ...DEFAULT_MATCH.snooker, reds: e.reds ?? 15 },
     ...(e.target ? { billiards: { target: e.target }, caromTarget: e.target, straightTarget: e.target } : {}),
     ...(e.pyramid ? { pyramid: e.pyramid } : {}),
-    ai: opp.level,
+    ai: matchLevel(career, run, opp).level,
     aiAttack: o.attack,
+    aiTraits: o.traits,
     aiLook: o.look,
     career: { event: e.id, round: run.round },
   });

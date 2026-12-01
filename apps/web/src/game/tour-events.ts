@@ -1,6 +1,6 @@
 import type { CareerEvent, Venue } from './career';
 import type { MatchGame } from './match';
-import { tourDef, tourField, TOURS, type TourId } from './roster';
+import { tourDef, TOURS, type TourId } from './roster';
 
 /**
  * Tour events, as data: what each tour plays each week of a season. They are made up from the tour,
@@ -158,7 +158,6 @@ export function tourEvent(tour: TourId, season: number, week: number, kind: Tour
     ? targets[kind === 'challenge' || kind === 'qschool' ? 0 : kind === 'ranking' ? 1 : 2]
     : undefined;
   const raceTo = races(game, kind);
-  const rival = tourField(tour)[0]!.id;
   const e: TourEvent = {
     id: `t.${tour}.${season}.${week}.${kind}`,
     title,
@@ -167,7 +166,6 @@ export function tourEvent(tour: TourId, season: number, week: number, kind: Tour
     game,
     raceTo: kind === 'finals' ? raceTo.slice(-3) : raceTo,
     levels: level === 2 ? [2.4, 3.6] : [3.6, 5],
-    rival,
     reward: '',
     tour,
     kind,

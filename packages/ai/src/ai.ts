@@ -11,7 +11,7 @@ import {
 } from '@cuesports/rules';
 import { Rng, type TableSpec, type Vec2 } from '@cuesports/shared';
 import { bestPotEase, len, pathClear, potLine, sub, unit, type PotLine } from './geometry';
-import { skill as skillFor, type SkillProfile } from './skill';
+import { skillWith, type SkillProfile, type Traits } from './skill';
 import { snookerSituation } from './snooker-plan';
 
 /**
@@ -41,6 +41,10 @@ export interface AiInput<S = unknown, O = unknown> {
    * sooner). 0 by default.
    */
   attack?: number;
+  /** What sets this player apart from others at the level (skill.ts). */
+  traits?: Partial<Traits>;
+  /** How big this shot is, 0 (ordinary) to 1 (the ball for the match): errors grow with it. */
+  pressure?: number;
   /** Play the chosen shot exactly, without the player's errors (tests and diagnostics). */
   perfect?: boolean;
   /**
@@ -549,7 +553,7 @@ function score(
     const ease =
       j.turn.ballInHand !== 'none' ? 0.75 : bestPotEase(rulesTable, j.balls, j.turn.targets, j.turn.cueBall);
     const attack = Math.max(-1, Math.min(1, input.attack ?? 0));
-    s -= (sk.safeties ? 300 : 120) * ease * (1 - 0.6 * attack);
+    s -= (sk.safeties ? 300 : 120) * (sk.safetyCare ?? 1) * ease * (1 - 0.6 * attack);
     // Needing snookers, the frame can only be won from the opponent's fouls: lay them.
     if (needsSnookers(input) && !j.fouls.length && j.turn.ballInHand === 'none' && !j.turn.decision) {
       const cueBall = j.turn.cueBall ?? 'cue';
@@ -733,7 +737,7 @@ function chooseShotWith(input: AiInput): AiShot {
   const failed = input.failed ?? [];
   // After failing from here, the player takes more care: tighter errors with each attempt.
   const care = Math.max(0.45, 0.75 ** failed.length);
-  const base = skillFor(input.level);
+  const base = skillWith(input.level, input.traits, input.pressure);
   const sk: SkillProfile = {
     ...base,
     aimSigma: base.aimSigma * care,

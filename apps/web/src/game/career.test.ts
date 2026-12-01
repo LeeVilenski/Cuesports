@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   bestText,
   careerEvent,
+  eligible,
   enter,
   EVENTS,
   inRound,
   isLocked,
+  matchLevel,
   newCareer,
   nextOpponent,
   opponent,
@@ -15,6 +17,7 @@ import {
   rounds,
   roundName,
   tierOpen,
+  topSeed,
   VENUES,
   YOU,
   type CareerState,
@@ -27,7 +30,8 @@ describe('career data', () => {
   it('is consistent', () => {
     for (const e of EVENTS) {
       expect(VENUES.some((v) => v.id === e.venue && v.tier === e.tier)).toBe(true);
-      expect(ROSTER.some((o) => o.id === e.rival)).toBe(true);
+      // Enough players suit every event for a full field.
+      expect(eligible(e).length).toBeGreaterThanOrEqual(2 ** rounds(e) - 1);
       expect(REWARDS[e.reward]).toBeDefined();
       expect(e.levels[0]).toBeLessThan(e.levels[1]);
     }
@@ -38,15 +42,46 @@ describe('career data', () => {
 });
 
 describe('a career event', () => {
-  it('draws a full bracket: you first, the rival last, levels rising', () => {
-    const run = enter(careerEvent('club-9ball')!, 4);
+  it('draws a full bracket: you first, the top seed last, players at their own levels', () => {
+    const e = careerEvent('club-9ball')!;
+    const run = enter(e, 4);
     expect(run.entrants).toHaveLength(8);
     expect(run.entrants[0]!.id).toBe(YOU);
-    expect(run.entrants.at(-1)!.id).toBe('priya');
     expect(new Set(run.entrants.map((x) => x.id)).size).toBe(8);
-    const levels = run.entrants.slice(1).map((x) => x.level);
-    expect([...levels].sort((a, b) => a - b)).toEqual(levels);
-    expect(nextOpponent(run)!.level).toBe(levels[0]);
+    const others = run.entrants.slice(1);
+    expect(topSeed(run)).toEqual(run.entrants.at(-1));
+    for (const x of others) {
+      expect(x.level).toBe(ROSTER.find((o) => o.id === x.id)!.level);
+      expect(eligible(e).some((o) => o.id === x.id)).toBe(true);
+    }
+  });
+
+  it('has no fixed rival: the regulars turn up in different draws, not always in the final', () => {
+    const e = careerEvent('club-9ball')!;
+    const tops = new Set<string>();
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const run = enter(e, seed);
+      tops.add(topSeed(run)!.id);
+      for (const x of run.entrants) seen.add(x.id);
+    }
+    expect(tops.size).toBeGreaterThan(2);
+    // Gaz plays the pub and the club; Cal is far too good for it.
+    expect(seen.has('gaz')).toBe(true);
+    expect(seen.has('priya')).toBe(true);
+    expect(seen.has('cal')).toBe(false);
+  });
+
+  it('gives each player a form on the day, the same for the same match', () => {
+    const s = start('hall-9ball', 3);
+    const opp = nextOpponent(s.run!)!;
+    const a = matchLevel(s, s.run!, opp);
+    expect(matchLevel(s, s.run!, opp)).toEqual(a);
+    expect(Math.abs(a.level - opp.level)).toBeLessThanOrEqual(0.46);
+    // Across many players, form spreads both ways.
+    const forms = ROSTER.map((o) => matchLevel(s, s.run!, { id: o.id, level: o.level }).form);
+    expect(Math.min(...forms)).toBeLessThan(-0.3);
+    expect(Math.max(...forms)).toBeGreaterThan(0.3);
   });
 
   it('plays through to the title, unlocking the reward and the next tier', () => {
@@ -66,7 +101,6 @@ describe('a career event', () => {
     expect(isLocked(s, e.reward)).toBe(false);
     expect(tierOpen(s, 1)).toBe(true);
     expect(tierOpen(s, 2)).toBe(false);
-    // The rival was always in the other half, so they're the final opponent if they got there.
     expect(Object.values(s.h2h).reduce((n, [w]) => n + w, 0)).toBe(rounds(e));
   });
 

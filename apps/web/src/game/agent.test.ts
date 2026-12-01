@@ -104,7 +104,7 @@ describe('Old Joe', () => {
     const ids = s.inbox.map((m) => m.id);
     expect(ids).toContain('first-title');
     expect(ids).toContain('venue-corner-pocket');
-    expect(ids).toContain('rival-gaz');
+    expect(ids.some((id) => id.startsWith('beat-'))).toBe(true);
     expect(tierOpen(s, 1)).toBe(true);
     // The second title isn't a first title.
     const again = play(s, 'lion-uk8', 99);

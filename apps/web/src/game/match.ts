@@ -35,6 +35,7 @@ import {
   type Turn,
 } from '@cuesports/rules';
 import { Rng } from '@cuesports/shared';
+import type { Traits } from '@cuesports/ai';
 import { drillRule, lineupBalls, type DrillId } from './drills';
 import type { ClothSpeed } from './games';
 import type { RoomId } from './rooms';
@@ -98,6 +99,8 @@ export interface MatchConfig {
   drill?: DrillId | undefined;
   /** The computer's personality, −1 cautious to 1 attacking (career opponents). */
   aiAttack?: number | undefined;
+  /** What sets the computer apart at its level (career opponents). */
+  aiTraits?: Partial<Traits> | undefined;
   /** The computer's look: an index into the presets (career opponents have their own). */
   aiLook?: number | undefined;
   /** A career match: the event and round it belongs to. */

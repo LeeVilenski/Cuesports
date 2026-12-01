@@ -1,6 +1,7 @@
 import { Rng } from '@cuesports/shared';
 import type { MatchGame } from './match';
-import { tourPlayer, type TourId } from './roster';
+import { freshNames, tourPlayer, type TourId } from './roster';
+import { characterOf, formOn, levelWithForm, type Character } from './players';
 import { tourEventById, TOUR_VENUES } from './tour-events';
 import type { RoomId } from './rooms';
 import { migratedPlayer, newPlayer, START, type Attr, type CareerPlayer, type Ratings } from './attributes';
@@ -23,15 +24,23 @@ export interface Venue {
   room: RoomId;
 }
 
-export interface Opponent {
+export interface Opponent extends Character {
   id: string;
   name: string;
   /** Index into the figure presets. */
   look: number;
   /** −1 cautious … 1 attacking. */
   attack: number;
-  /** Shown on the bracket and the rival card. */
+  /** Shown on the bracket and the walk-on. */
   style: string;
+}
+
+/** A circuit player: one of the named regulars, or a local, at their own level. */
+export interface CircuitPlayer extends Opponent {
+  /** Their level on the circuit (1–5, as the computer levels). */
+  level: number;
+  /** One of the named regulars (the rest are locals). */
+  regular?: true;
 }
 
 export interface CareerEvent {
@@ -44,8 +53,6 @@ export interface CareerEvent {
   raceTo: number[];
   /** Opponents' levels, weakest to strongest, in this event. */
   levels: [number, number];
-  /** The tier's rival, waiting at the other end of the bracket. */
-  rival: string;
   /** Unlocked by winning (see REWARDS). */
   reward: string;
   /** Snooker: reds in the rack. */
@@ -66,29 +73,90 @@ export const VENUES: Venue[] = [
   { id: 'northgate', name: 'Northgate Arena', kind: 'Arena', tier: 3, room: 'arena' },
 ];
 
-export const ROSTER: Opponent[] = [
-  { id: 'gaz', name: 'Gaz Doyle', look: 1, attack: 0.8, style: 'Pots everything, fears nothing' },
-  { id: 'priya', name: 'Priya Shah', look: 6, attack: -0.4, style: 'Patient, safety first' },
-  { id: 'viktor', name: 'Viktor Lenz', look: 3, attack: 0.2, style: 'Cold, precise, relentless' },
-  { id: 'cal', name: 'Cal "The Wire" Marlow', look: 5, attack: 0.5, style: 'The one everyone wants to beat' },
-  { id: 'jo', name: 'Jo Fenn', look: 7, attack: 0.3, style: 'Quick and loose' },
-  { id: 'eddie', name: 'Eddie Burke', look: 2, attack: -0.6, style: 'Grinds you down' },
-  { id: 'nia', name: 'Nia Osei', look: 0, attack: 0.1, style: 'Steady all-rounder' },
-  { id: 'tom', name: 'Tom Okafor', look: 4, attack: 0.6, style: 'Loves a long pot' },
-  { id: 'mei', name: 'Mei Tanaka', look: 3, attack: -0.2, style: 'Sharp safety player' },
-  { id: 'rob', name: 'Rob Hale', look: 2, attack: 0, style: 'Old-school club player' },
-  { id: 'dani', name: 'Dani Cruz', look: 0, attack: 0.4, style: 'Plays the percentages' },
-  { id: 'lewis', name: 'Lewis Grant', look: 7, attack: -0.3, style: 'Careful cueing' },
-  { id: 'sam', name: 'Sam Petrov', look: 4, attack: 0.7, style: 'Breaks hard, runs out' },
-  { id: 'ola', name: 'Ola Nilsen', look: 6, attack: -0.1, style: 'Never gives up' },
+/**
+ * The named regulars: the faces you'll see round the circuit, each at their own level, so they turn
+ * up wherever an event's field suits them (Gaz at the pub and the club, Cal at the top end).
+ */
+const REGULARS: Omit<CircuitPlayer, keyof Character>[] = [
+  { id: 'gaz', name: 'Gaz Doyle', look: 1, attack: 0.8, style: 'Pots everything, fears nothing', level: 1.9 },
+  { id: 'priya', name: 'Priya Shah', look: 6, attack: -0.4, style: 'Patient, safety first', level: 2.9 },
+  { id: 'viktor', name: 'Viktor Lenz', look: 3, attack: 0.2, style: 'Cold, precise, relentless', level: 3.9 },
+  {
+    id: 'cal',
+    name: 'Cal "The Wire" Marlow',
+    look: 5,
+    attack: 0.5,
+    style: 'The one everyone wants to beat',
+    level: 4.9,
+  },
+  { id: 'jo', name: 'Jo Fenn', look: 7, attack: 0.3, style: 'Quick and loose', level: 1.4 },
+  { id: 'eddie', name: 'Eddie Burke', look: 2, attack: -0.6, style: 'Grinds you down', level: 3.4 },
+  { id: 'nia', name: 'Nia Osei', look: 0, attack: 0.1, style: 'Steady all-rounder', level: 2.7 },
+  { id: 'tom', name: 'Tom Okafor', look: 4, attack: 0.6, style: 'Loves a long pot', level: 4.2 },
+  { id: 'mei', name: 'Mei Tanaka', look: 3, attack: -0.2, style: 'Sharp safety player', level: 3.6 },
+  { id: 'rob', name: 'Rob Hale', look: 2, attack: 0, style: 'Old-school club player', level: 1.7 },
+  { id: 'dani', name: 'Dani Cruz', look: 0, attack: 0.4, style: 'Plays the percentages', level: 2.5 },
+  { id: 'lewis', name: 'Lewis Grant', look: 7, attack: -0.3, style: 'Careful cueing', level: 3.2 },
+  { id: 'sam', name: 'Sam Petrov', look: 4, attack: 0.7, style: 'Breaks hard, runs out', level: 4.5 },
+  { id: 'ola', name: 'Ola Nilsen', look: 6, attack: -0.1, style: 'Never gives up', level: 2.2 },
 ];
 
-/** A computer player: one of the circuit regulars, or a tour player. */
+const LOCAL_STYLES = [
+  'Weekend regular',
+  'Hits it hard',
+  'Takes their time',
+  'Talks a good game',
+  'Nervy finisher',
+  'Tidy around the black',
+  'Steady all-rounder',
+  'Loves a long pot',
+  'Sharp safety player',
+  'Quick and loose',
+  'Grinds you down',
+  'Plays the percentages',
+];
+
+/** Locals: the rest of each field, from 1.0 up to 5.0. */
+export const LOCALS = 26;
+
+function makeCircuit(): CircuitPlayer[] {
+  const regulars = REGULARS.map((r) => ({ ...r, regular: true as const, ...characterOf(r.id, r.style) }));
+  const names = freshNames(LOCALS, 20261201);
+  const locals = names.map((name, i) => {
+    const id = `local-${i}`;
+    const style = LOCAL_STYLES[(i * 5) % LOCAL_STYLES.length]!;
+    return {
+      id,
+      name,
+      look: (i * 3) % 8,
+      attack: Math.round((((i * 37) % 21) / 10 - 1) * 10) / 10,
+      style,
+      level: Math.round((1 + (4 * i) / (LOCALS - 1)) * 10) / 10,
+      ...characterOf(id, style),
+    };
+  });
+  return [...regulars, ...locals];
+}
+
+/** Everyone who plays the circuit: the named regulars first, then the locals. */
+export const ROSTER: CircuitPlayer[] = makeCircuit();
+
+/** A computer player: one of the circuit players, or a tour player. */
 export function opponent(id: string): Opponent {
   const o = ROSTER.find((x) => x.id === id);
   if (o) return o;
   const t = tourPlayer(id);
-  return t ? { id: t.id, name: t.name, look: t.look, attack: t.attack, style: t.style } : ROSTER[0]!;
+  return t
+    ? {
+        id: t.id,
+        name: t.name,
+        look: t.look,
+        attack: t.attack,
+        style: t.style,
+        traits: t.traits,
+        consistency: t.consistency,
+      }
+    : ROSTER[0]!;
 }
 
 export const EVENTS: CareerEvent[] = [
@@ -101,7 +169,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'nine-ball',
     raceTo: [2, 3],
     levels: [1, 2],
-    rival: 'gaz',
     reward: 'wood:maple',
   },
   {
@@ -112,7 +179,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'english',
     raceTo: [2, 3],
     levels: [1, 2],
-    rival: 'gaz',
     reward: 'wrap:#141414',
   },
   // The club.
@@ -124,7 +190,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'nine-ball',
     raceTo: [3, 3, 4],
     levels: [1.8, 3],
-    rival: 'priya',
     reward: 'ferrule:ivory',
   },
   {
@@ -135,7 +200,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'ten-ball',
     raceTo: [3, 3, 4],
     levels: [1.8, 3],
-    rival: 'priya',
     reward: 'cloth.pool:#7a1f2b',
   },
   {
@@ -146,7 +210,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'snooker',
     raceTo: [2, 2, 3],
     levels: [1.8, 3],
-    rival: 'priya',
     reward: 'waistcoat:#3a1f52',
     reds: 6,
   },
@@ -159,7 +222,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'snooker',
     raceTo: [2, 3, 3],
     levels: [2.8, 4],
-    rival: 'viktor',
     reward: 'wood:rosewood',
     reds: 10,
   },
@@ -171,7 +233,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'nine-ball',
     raceTo: [4, 4, 5],
     levels: [2.8, 4],
-    rival: 'viktor',
     reward: 'wrap:#a3201c',
   },
   // The arena.
@@ -183,7 +244,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'snooker',
     raceTo: [3, 3, 4],
     levels: [3.8, 5],
-    rival: 'cal',
     reward: 'wood:ebony',
     reds: 15,
   },
@@ -195,7 +255,6 @@ export const EVENTS: CareerEvent[] = [
     game: 'nine-ball',
     raceTo: [5, 5, 7],
     levels: [3.8, 5],
-    rival: 'cal',
     reward: 'ferrule:black',
   },
 ];
@@ -210,7 +269,6 @@ EVENTS.push(
     game: 'billiards',
     raceTo: [1, 1, 1],
     levels: [2, 3],
-    rival: 'priya',
     reward: 'waistcoat:#5c3d12',
     target: 50,
   },
@@ -222,7 +280,6 @@ EVENTS.push(
     game: 'three-cushion',
     raceTo: [1, 1, 1],
     levels: [3, 4],
-    rival: 'viktor',
     reward: 'wrap:#c9a227',
     target: 10,
   },
@@ -235,7 +292,6 @@ EVENTS.push(
     pyramid: 'neva',
     raceTo: [2, 2, 3],
     levels: [3, 4],
-    rival: 'viktor',
     reward: 'cloth.pool:#5a2f7a',
   },
 );
@@ -433,28 +489,61 @@ export const isLocked = (state: CareerState, key: string): boolean =>
 /** The event that unlocks an item, for the customiser's "Win … to unlock". */
 export const unlockedBy = (key: string): CareerEvent | undefined => EVENTS.find((e) => e.reward === key);
 
+/** How far outside an event's range its players can be: a little weaker, a touch stronger. */
+const FIELD_BELOW = 0.3;
+const FIELD_ABOVE = 0.15;
+
+/** The circuit players an event's field is drawn from: those whose level suits its range. */
+export function eligible(e: CareerEvent): CircuitPlayer[] {
+  const [lo, hi] = e.levels;
+  return ROSTER.filter((o) => o.level >= lo - FIELD_BELOW && o.level <= hi + FIELD_ABOVE);
+}
+
 /**
- * Enters an event: you in the first slot, the rival in the last (you can only meet in the final),
- * the rest drawn from the roster, with levels spread across the event's range.
+ * Enters a circuit event: you in the first slot, and a field drawn from the players whose level
+ * suits it, each at their own level. The strongest is seeded into the other half, so you can only
+ * meet them in the final, if they get there; who else turns up, and where, is the luck of the draw.
  */
 export function enter(e: CareerEvent, seed: number): CareerRun {
   const rng = new Rng(seed);
   const size = 2 ** rounds(e);
-  const others = ROSTER.filter((o) => o.id !== e.rival && !EVENTS.some((x) => x.rival === o.id));
-  // Shuffle the field.
-  for (let i = others.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.next() * (i + 1));
-    [others[i], others[j]] = [others[j]!, others[i]!];
-  }
+  // A shuffle that favours the named regulars: they're the faces you keep seeing.
+  const pool = eligible(e)
+    .map((o) => ({ o, k: rng.next() * (o.regular ? 0.45 : 1) }))
+    .sort((a, b) => a.k - b.k)
+    .map((x) => x.o);
+  // Short of players: the nearest in level from outside the range.
   const [lo, hi] = e.levels;
-  const field = others.slice(0, size - 2).map((o, i) => ({
-    id: o.id,
-    level: Math.round((lo + ((hi - lo) * 0.85 * (i + 0.5)) / (size - 2)) * 10) / 10,
-  }));
-  // Weaker players first, so your first-round opponent is the gentlest.
-  field.sort((a, b) => a.level - b.level);
-  const entrants: Entrant[] = [{ id: YOU, level: 0 }, ...field, { id: e.rival, level: hi }];
-  return { event: e.id, entrants, winners: [], round: 0, status: 'playing' };
+  const gap = (o: CircuitPlayer) => Math.max(lo - o.level, o.level - hi, 0);
+  const rest = ROSTER.filter((o) => !pool.includes(o)).sort((a, b) => gap(a) - gap(b));
+  const field = [...pool, ...rest].slice(0, size - 1).map((o) => ({ id: o.id, level: o.level }));
+  return {
+    event: e.id,
+    entrants: draw([{ id: YOU, level: 0 }, ...field], seed + 1),
+    winners: [],
+    round: 0,
+    status: 'playing',
+  };
+}
+
+/** The top seed: the strongest player in the draw (not you). */
+export function topSeed(run: CareerRun): Entrant | null {
+  return run.entrants
+    .filter((x) => x.id !== YOU)
+    .reduce<Entrant | null>((a, b) => (!a || b.level > a.level ? b : a), null);
+}
+
+/**
+ * A computer player's level for a match: their level in the draw, with their form on the day. The
+ * same player in the same match always has the same form.
+ */
+export function matchLevel(
+  state: CareerState,
+  run: CareerRun,
+  opp: Entrant,
+): { level: number; form: number } {
+  const form = formOn(opp.id, `${state.seed}|${state.season}|${state.week}|${run.event}|${run.round}`);
+  return { level: levelWithForm(opp.level, opponent(opp.id), form), form };
 }
 
 /**
@@ -630,3 +719,6 @@ export function saveCareer(s: CareerState): void {
     // Not kept; fine for this session.
   }
 }
+
+/** The tier of venue a circuit player's level makes them a regular at. */
+export const regularTier = (level: number): number => (level < 2 ? 0 : level < 2.9 ? 1 : level < 3.9 ? 2 : 3);
