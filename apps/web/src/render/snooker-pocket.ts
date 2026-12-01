@@ -8,9 +8,7 @@ import {
   ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
-  InstancedMesh,
   LineCurve3,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -20,7 +18,7 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import { leatherTexture, netTexture } from './textures';
+import { leatherBump, leatherTexture, netTexture } from './textures';
 
 export interface Vec3 {
   x: number;
@@ -32,13 +30,6 @@ const hiddenMat = new MeshBasicMaterial({ visible: false });
 
 /** Balls the wire runners under a snooker pocket hold before the net starts to fill. */
 export const RUNNER_BALLS = 6;
-
-/** Distance from (cx, cy) along a unit direction to the edge of the box |x| ≤ hx, |y| ≤ hy. */
-function rayToBox(cx: number, cy: number, dx: number, dy: number, hx: number, hy: number): number {
-  const tx = dx > 1e-9 ? (hx - cx) / dx : dx < -1e-9 ? (-hx - cx) / dx : Infinity;
-  const ty = dy > 1e-9 ? (hy - cy) / dy : dy < -1e-9 ? (-hy - cy) / dy : Infinity;
-  return Math.min(tx, ty);
-}
 
 /** Distance from (cx, cy) along a unit direction to the first crossing of a closed outline. */
 function rayToOutline(o: readonly Vec2[], cx: number, cy: number, dx: number, dy: number): number {
@@ -58,7 +49,7 @@ function rayToOutline(o: readonly Vec2[], cx: number, cy: number, dx: number, dy
 }
 
 /** A surface from a grid of points (rows × cols), with UVs in tiles of `tile` metres. */
-function gridMesh(grid: Vector3[][], tile: number): BufferGeometry {
+export function gridMesh(grid: Vector3[][], tile: number): BufferGeometry {
   const rows = grid.length;
   const cols = grid[0]!.length;
   const pos: number[] = [];
@@ -168,19 +159,23 @@ export interface SnookerPocketMaterials {
 
 export function snookerPocketMaterials(): SnookerPocketMaterials {
   const leatherMap = leatherTexture('#c48d62');
-  leatherMap.wrapS = leatherMap.wrapT = RepeatWrapping;
+  const grain = leatherBump();
+  leatherMap.wrapS = leatherMap.wrapT = grain.wrapS = grain.wrapT = RepeatWrapping;
   const net = netTexture();
   net.wrapS = net.wrapT = RepeatWrapping;
   // Below the rails these are lit by the room rather than the canopy, so they take more of it.
   return {
     leather: new MeshStandardMaterial({
       map: leatherMap,
-      roughness: 0.62,
+      // Polished hide: a soft sheen, the grain catching the light.
+      bumpMap: grain,
+      bumpScale: 0.6,
+      roughness: 0.48,
       metalness: 0,
       side: DoubleSide,
       envMapIntensity: 3,
     }),
-    stitch: new MeshStandardMaterial({ color: '#efe3cc', roughness: 0.8, envMapIntensity: 3 }),
+    stitch: new MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.8, envMapIntensity: 3 }),
     brass: new MeshStandardMaterial({
       color: '#c99a3e',
       roughness: 0.28,
@@ -205,15 +200,6 @@ export interface SnookerPocketParams {
   outline: readonly Vec2[];
   /** Middle of the hole, where balls drop. */
   centre: Vec2;
-  /** Radius of the back of the hole from the pocket position. */
-  backRadius: number;
-  railTop: number;
-  /** Outer half-sizes of the rails, and the radius of their rounded corners. */
-  hx: number;
-  hy: number;
-  cornerRadius: number;
-  /** Width of the wooden rail (where the brass flanges sit, along its middle). */
-  railWidth: number;
   /** Thickness of the slate: the cloth lines the hole this far down before the net. */
   slate: number;
   /** Distance from the table's centre line out to the line the runners run along. */
@@ -223,34 +209,8 @@ export interface SnookerPocketParams {
   wellDepth: number;
   /** Cloth, for the lining of the hole. */
   cloth: MeshStandardMaterial;
-}
-
-/** Distance along a ray from inside a rounded rectangle (half-sizes hx, hy; corner radius r) to its edge. */
-function rayToRoundedBox(
-  cx: number,
-  cy: number,
-  dx: number,
-  dy: number,
-  hx: number,
-  hy: number,
-  r: number,
-): number {
-  const inside = (t: number) => {
-    const x = Math.abs(cx + dx * t);
-    const y = Math.abs(cy + dy * t);
-    if (x > hx || y > hy) return false;
-    const ox = Math.max(0, x - (hx - r));
-    const oy = Math.max(0, y - (hy - r));
-    return ox * ox + oy * oy <= r * r;
-  };
-  let lo = 0;
-  let hi = rayToBox(cx, cy, dx, dy, hx, hy);
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2;
-    if (inside(mid)) lo = mid;
-    else hi = mid;
-  }
-  return lo;
+  /** Height the net hangs from (default: just under the slate). */
+  netTop?: number;
 }
 
 /** A flat bar (width w, thickness t) from a to b, with its face turned towards `face`. */
@@ -270,9 +230,8 @@ function bar(a: Vector3, b: Vector3, w: number, t: number, face: Vector3, mat: M
 }
 
 /**
- * A snooker pocket: a moulded leather over the brass pocket iron, wrapping the rail from inside the
- * hole down over the outside of the table; brass flanges screwed to the rail either side; the cloth
- * lining the hole down through the slate; a knotted string net hanging to a brass ring; and the ball
+ * Below a snooker pocket (its leather-covered top is built with the rails, in snooker-table.ts): the
+ * cloth lining the hole down through the slate; a knotted string net hanging to a brass ring; and the ball
  * rails, hung from the ring and strapped to the frieze at the far end, that potted balls roll out
  * along. Returns the meshes and the path a ball's centre takes along the rails, from under the ring
  * to the end stop.
@@ -284,111 +243,6 @@ export function buildSnookerPocket(
   const g = new Group();
   const p = q.pocket;
   const R = q.ballRadius;
-  const at = Math.atan2(p.axis.y, p.axis.x);
-  const span = ((p.kind === 'corner' ? 70 : 96) * Math.PI) / 180;
-  const rIn = q.backRadius;
-  const top = q.railTop + 0.004;
-
-  // ---- Leather: swept round the back of the hole. Each row is a profile across the leather: up
-  // the inside of the hole, over the rail, and down the outside as a flap.
-  const rows = 64;
-  const grid: Vector3[][] = [];
-  const stitchTop: { p: Vector3; t: Vector3; n: Vector3 }[] = [];
-  const stitchFlap: { p: Vector3; t: Vector3; n: Vector3 }[] = [];
-  const at3 = (r: number, th: number, z: number) =>
-    new Vector3(p.position.x + Math.cos(th) * r, p.position.y + Math.sin(th) * r, z);
-  for (let i = 0; i <= rows; i++) {
-    const th = at - span + (2 * span * i) / rows;
-    const dx = Math.cos(th);
-    const dy = Math.sin(th);
-    const edge = rayToRoundedBox(p.position.x, p.position.y, dx, dy, q.hx, q.hy, q.cornerRadius);
-    // Along the rail (at the ends of a middle pocket's leather) it stops on the rail top and the
-    // "flap" runs down into the wood, out of sight.
-    const reach = p.kind === 'corner' ? 0.2 : 0.075;
-    const overEdge = edge + 0.003 <= rIn + reach;
-    const rOut = Math.min(edge + 0.003, rIn + reach);
-    // The flap is deepest in the middle and rounds off towards the ends.
-    const f = Math.cos(((th - at) / span) * (Math.PI / 2));
-    const flap = 0.02 + 0.045 * Math.pow(Math.max(0, f), 1.3);
-    const prof: [number, number][] = [
-      [rIn + 0.001, -0.003],
-      [rIn - 0.002, q.railTop - 0.02],
-      [rIn - 0.002, top - 0.004],
-      [rIn + 0.003, top],
-      [rIn + 0.01, top + 0.0008],
-      [rOut - 0.01, top + 0.0008],
-      [rOut - 0.003, top - 0.001],
-      [rOut, top - 0.006],
-      [rOut, q.railTop - flap + 0.006],
-      [rOut - 0.002, q.railTop - flap],
-    ];
-    grid.push(prof.map(([r, z]) => at3(r, th, z)));
-    const t = new Vector3(-dy, dx, 0);
-    const n = new Vector3(dx, dy, 0);
-    if (i > 1 && i < rows - 1) {
-      if (rOut - rIn > 0.03) stitchTop.push({ p: at3(rOut - 0.009, th, top + 0.0014), t, n });
-      if (overEdge) stitchFlap.push({ p: at3(rOut + 0.0006, th, q.railTop - flap + 0.01), t, n });
-    }
-  }
-  g.add(new Mesh(gridMesh(grid, 0.05), m.leather));
-  // Stitching: short cream dashes along the top and round the bottom of the flap.
-  const dash = (pts: typeof stitchTop, onTop: boolean) => {
-    if (pts.length === 0) return;
-    const geo = onTop ? new BoxGeometry(0.004, 0.0011, 0.0008) : new BoxGeometry(0.004, 0.0008, 0.0011);
-    const im = new InstancedMesh(geo, m.stitch, pts.length);
-    const mx = new Matrix4();
-    pts.forEach((s, k) => {
-      mx.makeBasis(s.t, s.n, new Vector3(0, 0, 1)).setPosition(s.p);
-      im.setMatrixAt(k, mx);
-    });
-    g.add(im);
-  };
-  dash(stitchTop, true);
-  dash(stitchFlap, false);
-
-  // ---- Brass pocket-iron flanges either side, lying along the rail and screwed to it.
-  for (const side of [-1, 1]) {
-    const th = at + side * span;
-    const e = at3(rIn + 0.03, th, 0);
-    // Which rail the end of the leather lies on, and which way along it is away from the pocket.
-    const onLong = q.hy - Math.abs(e.y) < q.hx - Math.abs(e.x);
-    const dir = onLong
-      ? new Vector3(Math.sign(e.x - p.position.x) || 1, 0, 0)
-      : new Vector3(0, Math.sign(e.y - p.position.y) || 1, 0);
-    const mid = onLong
-      ? new Vector3(e.x, Math.sign(e.y) * (q.hy - q.railWidth / 2), 0)
-      : new Vector3(Math.sign(e.x) * (q.hx - q.railWidth / 2), e.y, 0);
-    const w = 0.042;
-    const h = 0.02;
-    const c = mid.clone().addScaledVector(dir, w / 2 - 0.004);
-    const s = new Shape();
-    s.moveTo(-w / 2 + h / 2, -h / 2);
-    s.lineTo(w / 2 - h / 2, -h / 2);
-    s.absarc(w / 2 - h / 2, 0, h / 2, -Math.PI / 2, Math.PI / 2, false);
-    s.lineTo(-w / 2 + h / 2, h / 2);
-    s.absarc(-w / 2 + h / 2, 0, h / 2, Math.PI / 2, (3 * Math.PI) / 2, false);
-    const plate = new Mesh(
-      new ExtrudeGeometry(s, {
-        depth: 0.0015,
-        bevelEnabled: true,
-        bevelSize: 0.0006,
-        bevelThickness: 0.0006,
-        bevelSegments: 2,
-      }),
-      m.brass,
-    );
-    plate.position.set(c.x, c.y, q.railTop + 0.0006);
-    plate.rotation.z = Math.atan2(dir.y, dir.x);
-    g.add(plate);
-    for (const k of [-1, 1]) {
-      const screw = new Mesh(new CylinderGeometry(0.0026, 0.0026, 0.0012, 14), m.brass);
-      screw.rotation.x = Math.PI / 2;
-      const sc = c.clone().addScaledVector(dir, k * 0.012);
-      screw.position.set(sc.x, sc.y, q.railTop + 0.0029);
-      g.add(screw);
-    }
-  }
-
   // ---- The cloth lines the hole down through the slate.
   const lining = new Shape(q.outline.map((v) => ({ x: v.x, y: v.y }) as never));
   const liningMat = q.cloth.clone();
@@ -404,7 +258,7 @@ export function buildSnookerPocket(
   const floorZ = -q.wellDepth + R;
   const ringR = R * 1.12;
   const ringZ = floorZ + R * 0.35;
-  const netTop = -q.slate - 0.002;
+  const netTop = q.netTop ?? -q.slate - 0.002;
   const around = 48;
   const down = 16;
   const rim: Vec2[] = [];

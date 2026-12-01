@@ -30,6 +30,7 @@ import {
 import { type Vec3 } from './snooker-pocket';
 import { buildPoolBody } from './pool-table';
 import { buildSnookerBody, slab } from './snooker-table';
+import { snookerPlan } from './snooker-rails';
 import { clothColour, clothTexture, woodTexture } from './textures';
 
 export interface TableView {
@@ -259,6 +260,35 @@ function railOutline(geo: TableGeometry, hx: number, hy: number, clearance: numb
   });
 }
 
+/**
+ * The cloth's plan on a snooker table: the rectangle (half-sizes ex, ey) with its corners rounded
+ * about (cx, cy), so it stays inside the table's rounded corners.
+ */
+function clothPlan(ex: number, ey: number, cx: number, cy: number, r: number): Vec2[] {
+  const pts: Vec2[] = [];
+  for (const [sx, sy] of [
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+    [-1, -1],
+  ] as const) {
+    // Where the circle meets the two sides, then round between them.
+    const yOnSide = cy + Math.sqrt(Math.max(0, r * r - (ex - cx) ** 2));
+    const xOnTop = cx + Math.sqrt(Math.max(0, r * r - (ey - cy) ** 2));
+    const a0 = Math.atan2(yOnSide - cy, ex - cx);
+    const a1 = Math.atan2(ey - cy, xOnTop - cx);
+    const corner: Vec2[] = [];
+    for (let k = 0; k <= 12; k++) {
+      const a = a0 + ((a1 - a0) * k) / 12;
+      corner.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+    }
+    const mirrored = corner.map((q) => ({ x: sx * q.x, y: sy * q.y }));
+    // Anticlockwise: corners whose mirroring flips the turn are walked backwards.
+    pts.push(...(sx * sy > 0 ? mirrored : mirrored.reverse()));
+  }
+  return pts;
+}
+
 const toShape = (pts: Vec2[]): Shape => new Shape(pts.map((p) => ({ x: p.x, y: p.y }) as never));
 const toPath = (pts: Vec2[]): Path => new Path(pts.map((p) => ({ x: p.x, y: p.y }) as never));
 
@@ -294,15 +324,30 @@ export function buildTableView(
   const ex = hl + CUSHION_WIDTH + 0.06;
   const ey = hw + CUSHION_WIDTH + 0.06;
   // Cloth with real holes cut at the pockets, so you can see down into them.
-  const clothShape = toShape([
-    { x: -ex, y: -ey },
-    { x: ex, y: -ey },
-    { x: ex, y: ey },
-    { x: -ex, y: ey },
-  ]);
+  // Snooker tables are built as six rails joined by the pockets, which round off the corners.
+  const plan = snooker
+    ? snookerPlan(geo, { hl, hw, cushionWidth: CUSHION_WIDTH, railWidth: RAIL_WIDTH })
+    : null;
+  const clothShape = toShape(
+    plan
+      ? clothPlan(ex, ey, hx - plan.cornerRadius, hy - plan.cornerRadius, plan.cornerRadius - 0.01)
+      : [
+          { x: -ex, y: -ey },
+          { x: ex, y: -ey },
+          { x: ex, y: ey },
+          { x: -ex, y: ey },
+        ],
+  );
   // The holes are exactly the physics drop areas: a ball over one of these falls.
   const drops = new Map(table.pockets.map((p) => [p.id, dropOutline(geo, p.id)]));
-  for (const outline of drops.values()) clothShape.holes.push(toPath(outline));
+  // Snooker corner holes open on back past the drop area to the leather (where no ball can go).
+  const holes = new Map(
+    table.pockets.map((p) => [
+      p.id,
+      plan?.pockets.find((q) => q.pocket.id === p.id)?.hole ?? drops.get(p.id)!,
+    ]),
+  );
+  for (const outline of holes.values()) clothShape.holes.push(toPath(outline));
   const clothGeo = new ShapeGeometry(clothShape, 32);
   const pos = clothGeo.getAttribute('position');
   const uv = clothGeo.getAttribute('uv');
@@ -334,23 +379,14 @@ export function buildTableView(
         sheenColor: sheenOf(0.2),
       })
     : new MeshStandardMaterial({ color: cushionColour, roughness: 0.9 });
-  const cushionOuter = railOutline(geo, hl + CUSHION_WIDTH + 0.01, hw + CUSHION_WIDTH + 0.01, 0.012);
-  const cushionShape = toShape(cushionOuter.slice().reverse());
-  cushionShape.holes.push(toPath(innerOutline(geo)));
-  // Snooker cushions have a rounded nose: the bevel rounds the top edge back from the nose line,
-  // which stays where the physics has it.
-  const nose = snooker ? 0.005 : 0;
-  const below = 0.01;
-  const cushionGeo = new ExtrudeGeometry(cushionShape, {
-    depth: cushionTop + below - 2 * nose,
-    bevelEnabled: nose > 0,
-    bevelThickness: nose,
-    bevelSize: nose,
-    bevelOffset: -nose,
-    bevelSegments: 4,
-  });
-  // Pool cushions slope: low at the nose, rising to meet the rail (just under its rounded edge).
-  if (!snooker)
+  // Snooker cushions are built rail by rail, with the rest of the snooker body.
+  if (!snooker) {
+    const cushionOuter = railOutline(geo, hl + CUSHION_WIDTH + 0.01, hw + CUSHION_WIDTH + 0.01, 0.012);
+    const cushionShape = toShape(cushionOuter.slice().reverse());
+    cushionShape.holes.push(toPath(innerOutline(geo)));
+    const below = 0.01;
+    const cushionGeo = new ExtrudeGeometry(cushionShape, { depth: cushionTop + below, bevelEnabled: false });
+    // Pool cushions slope: low at the nose, rising to meet the rail (just under its rounded edge).
     slopeTop(
       cushionGeo,
       innerOutline(geo),
@@ -359,9 +395,10 @@ export function buildTableView(
       railTop - 0.0045 + below,
       CUSHION_WIDTH,
     );
-  const cushions = new Mesh(cushionGeo, cushionMat);
-  cushions.position.z = -below + nose;
-  group.add(cushions);
+    const cushions = new Mesh(cushionGeo, cushionMat);
+    cushions.position.z = -below;
+    group.add(cushions);
+  }
 
   // Wooden rails with cut-outs around the pockets.
   const wood = woodTexture();
@@ -381,7 +418,7 @@ export function buildTableView(
 
   // Pockets: a hole dropping below the slate. Pool tables have a black liner round the back of the
   // hole over a dark well; snooker tables have leathers, cloth-lined holes, nets and ball rails.
-  if (snooker) woodMat.color.set('#a25a40'); // Polished mahogany, so the tan leathers stand out.
+  if (snooker) woodMat.color.set('#a25a40'); // Polished mahogany, against the tan leathers.
   const linerMat = new MeshStandardMaterial({ color: '#141414', roughness: 0.38, metalness: 0 });
   const wallMat = new MeshStandardMaterial({ color: '#0b0b0b', roughness: 0.9, side: BackSide });
   const floorMat = new MeshStandardMaterial({ color: '#151210', roughness: 1 });
@@ -400,7 +437,7 @@ export function buildTableView(
     const inner = backRadius(geo, p.id);
 
     if (snooker) {
-      snookerPockets.push({ pocket: p, outline, centre, backRadius: inner });
+      snookerPockets.push({ pocket: p, outline: holes.get(p.id)!, centre });
       continue;
     }
 
@@ -427,7 +464,7 @@ export function buildTableView(
   }
 
   let floorZ = -0.8;
-  if (snooker) {
+  if (plan) {
     const body = buildSnookerBody({
       table,
       trim,
@@ -435,10 +472,11 @@ export function buildTableView(
       cushionTop,
       hx,
       hy,
-      railHole,
+      plan,
       pockets: snookerPockets,
       wood: woodMat,
       cloth: cushionMat,
+      cushion: cushionMat,
       env: env ?? null,
     });
     group.add(body.group);
