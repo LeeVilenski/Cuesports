@@ -29,7 +29,6 @@ import {
 } from 'three';
 import { type Vec3 } from './snooker-pocket';
 import { buildPoolBody } from './pool-table';
-import { buildSnookerCushionAssemblies } from './snooker-cushions';
 import { buildSnookerBody, slab } from './snooker-table';
 import { clothColour, clothTexture, woodTexture } from './textures';
 
@@ -340,8 +339,8 @@ export function buildTableView(
   cushionShape.holes.push(toPath(innerOutline(geo)));
   const below = 0.01;
   if (snooker) {
-    // Build the snooker cushions as six separate rail runs, with independent angled jaw facings.
-    group.add(buildSnookerCushionAssemblies(geo, CUSHION_WIDTH, cushionTop, below, cushionMat));
+    // Deliberately no snooker cushion mesh in this stage: leave the slate and cloth lip exposed.
+    // The six timber cushion pieces are built independently in snooker-table.ts.
   } else {
     const cushionGeo = new ExtrudeGeometry(cushionShape, { depth: cushionTop + below, bevelEnabled: false });
     slopeTop(
