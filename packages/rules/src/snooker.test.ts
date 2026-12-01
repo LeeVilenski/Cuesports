@@ -284,7 +284,7 @@ describe('snooker: end of frame', () => {
     expect(k.frame?.winner).toBe(1 - first);
   });
 
-  it('ends the frame when the pink goes and the lead is more than the black is worth', () => {
+  it('gives the leader one shot at the black when the pink puts them more than 7 ahead', () => {
     const balls = position({ cue: [0, 0], pink: [0.9, 0], black: [1.4, 0] });
     const j = R.judge(
       state({ on: 'pink', scores: [60, 58] }),
@@ -293,8 +293,31 @@ describe('snooker: end of frame', () => {
       shot(balls, [strike, hit('pink'), pot('pink')]),
       opts,
     );
-    expect(j.frame?.winner).toBe(0);
+    expect(j.frame).toBeNull();
     expect(j.state.scores).toEqual([66, 58]);
+    expect(j.state.on).toBe('black');
+    expect(j.state.shooter).toBe(0);
+    // Potting it adds to the break and ends the frame.
+    const potted = R.judge(j.state, {}, j.balls, shot(j.balls, [strike, hit('black'), pot('black')]), opts);
+    expect(potted.frame?.winner).toBe(0);
+    expect(potted.state.scores).toEqual([73, 58]);
+    // Missing it ends the frame too: the trailing player can't catch up.
+    const missed = R.judge(j.state, {}, j.balls, shot(j.balls, [strike, hit('black'), rail('black')]), opts);
+    expect(missed.frame?.winner).toBe(0);
+    expect(missed.state.scores).toEqual([66, 58]);
+  });
+
+  it('ends the frame at once when the pink leaves the striker more than 7 behind', () => {
+    const balls = position({ cue: [0, 0], pink: [0.9, 0], black: [1.4, 0] });
+    const j = R.judge(
+      state({ on: 'pink', scores: [40, 58] }),
+      {},
+      balls,
+      shot(balls, [strike, hit('pink'), pot('pink')]),
+      opts,
+    );
+    expect(j.frame?.winner).toBe(1);
+    expect(j.state.scores).toEqual([46, 58]);
   });
 
   it('plays on to the black when the lead is 7 or less', () => {
