@@ -4,18 +4,28 @@ import {
   ExtrudeGeometry,
   Group,
   LatheGeometry,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
-  Path,
   Shape,
   type Texture,
   Vector2,
+  Vector3,
 } from 'three';
-import { buildSnookerPocket, snookerPocketMaterials, type Vec3 } from './snooker-pocket';
+import {
+  buildSnookerPocket,
+  gridMesh,
+  snookerPocketMaterials,
+  type SnookerPocketMaterials,
+  type Vec3,
+} from './snooker-pocket';
+import type { PocketPlan, SnookerPlan } from './snooker-rails';
 
 /**
  * A full-size snooker table, after match tables such as the Riley Aristocrat:
  * - 3569 x 1778mm playing area, about 136mm of cushion and rail each side (3.84 x 2.05m overall);
+ * - six cushion rails, each timber carrying its own cushion, joined at the pockets by the
+ *   leather-covered pocket tops, which also round off the corners (see snooker-rails.ts);
  * - 851–876mm from the floor to the top of the cushion (WPBSA);
  * - a 45mm slate bed, under mahogany rails with rounded edges and a moulding beneath;
  * - a deep panelled frieze, recessed round each pocket so the net and ball rails hang free;
@@ -25,8 +35,6 @@ export const SNOOKER_BODY = {
   /** Floor to the top of the cushion. */
   height: 0.865,
   slate: 0.045,
-  /** Radius of the rounded outer corners of the rails. */
-  cornerRadius: 0.03,
   /** The rail comes down just over the slate's edge, no further. */
   railBottom: -0.047,
   mouldingBottom: -0.047,
@@ -176,16 +184,17 @@ export interface SnookerBodyParams {
   /** Outer half-sizes of the rails. */
   hx: number;
   hy: number;
-  /** The cut-out in the rails for the cushions and pockets. */
-  railHole: readonly Vec2[];
+  /** The six rails, their cushions and the pocket tops, in plan. */
+  plan: SnookerPlan;
   pockets: readonly {
     pocket: PocketSpec;
     outline: readonly Vec2[];
     centre: Vec2;
-    backRadius: number;
   }[];
   wood: MeshStandardMaterial;
   cloth: MeshStandardMaterial;
+  /** The cushions' cloth. */
+  cushion: MeshStandardMaterial;
   /** The room's environment map, for the parts below the rails. */
   env: Texture | null;
 }
@@ -212,10 +221,30 @@ export function buildSnookerBody(q: SnookerBodyParams): {
   roomLit(wood, 0.6);
   roomLit(dark, 0.8);
 
-  // Rails: from the slate's edge up to the rail top, rounded along the top.
-  const rail = roundedRect(hx, hy, B.cornerRadius);
-  rail.holes.push(new Path(q.railHole.map((p) => new Vector2(p.x, p.y))));
-  g.add(slab(rail, B.railBottom, q.railTop, 0.006, wood));
+  // The six rails, each its timber and its own cushion. The cushions' noses are rounded back from the
+  // nose line (which stays where the physics has it); their backs run in under the timber.
+  const mats = snookerPocketMaterials();
+  for (const mat of Object.values(mats)) roomLit(mat, mat.envMapIntensity * 0.2);
+  const nose = 0.005;
+  const below = 0.01;
+  for (const r of q.plan.rails) {
+    g.add(slab(toShape(r.timber), B.railBottom, q.railTop, 0.006, wood));
+    const cushion = new Mesh(
+      new ExtrudeGeometry(toShape(r.cushion), {
+        depth: q.cushionTop + below - 2 * nose,
+        bevelEnabled: true,
+        bevelThickness: nose,
+        bevelSize: nose,
+        bevelOffset: -nose,
+        bevelSegments: 4,
+      }),
+      q.cushion,
+    );
+    cushion.position.z = -below + nose;
+    g.add(cushion);
+  }
+  // The pockets' leather tops, joining the rails.
+  for (const pk of q.plan.pockets) g.add(pocketTop(pk, q.railTop, mats));
 
   // The frieze, set well back under the rails (so the corner nets and ball rails hang clear of it),
   // with small recesses where the nets need room.
@@ -277,8 +306,6 @@ export function buildSnookerBody(q: SnookerBodyParams): {
   const floorZ = q.cushionTop - B.height;
   const blockTop = B.friezeBottom - 0.028;
   const blockBottom = blockTop - 0.11;
-  const mats = snookerPocketMaterials();
-  for (const mat of Object.values(mats)) roomLit(mat, mat.envMapIntensity * 0.2);
   const brass = mats.brass;
   const legAt: { x: number; y: number; w: number; d: number }[] = [];
   // Evenly spaced along the sides: corner legs at ±cornerX, the others a third of the way in.
@@ -318,12 +345,6 @@ export function buildSnookerBody(q: SnookerBodyParams): {
         pocket: pk.pocket,
         outline: pk.outline,
         centre: pk.centre,
-        backRadius: pk.backRadius,
-        railTop: q.railTop,
-        hx,
-        hy,
-        cornerRadius: B.cornerRadius,
-        railWidth: q.trim.railWidth,
         slate: B.slate,
         // Just inside the rail edge, under its overhang, well clear of the frieze.
         runnerOut: hy - 0.03,
@@ -337,4 +358,137 @@ export function buildSnookerBody(q: SnookerBodyParams): {
     runners.set(pk.pocket.id, built.runner);
   }
   return { group: g, runners, floorZ };
+}
+
+/** Leather tiles for the grain: UVs in tiles of this many metres. */
+const LEATHER_TILE = 0.05;
+
+/** Points along a polyline every `step` metres (ends included). */
+function resample(pts: readonly Vec2[], step: number): Vec2[] {
+  const out: Vec2[] = [pts[0]!];
+  let carry = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    let s = step - carry;
+    while (s < l) {
+      out.push({ x: a.x + ((b.x - a.x) * s) / l, y: a.y + ((b.y - a.y) * s) / l });
+      s += step;
+    }
+    carry = l - (s - step);
+  }
+  const last = pts[pts.length - 1]!;
+  if (Math.hypot(last.x - out[out.length - 1]!.x, last.y - out[out.length - 1]!.y) > step * 0.3)
+    out.push(last);
+  else out[out.length - 1] = last;
+  return out;
+}
+
+/** Unit normals along a polyline, turned away from `from`. */
+function normals(pts: readonly Vec2[], from: Vec2): Vec2[] {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)]!;
+    const b = pts[Math.min(pts.length - 1, i + 1)]!;
+    const tx = b.x - a.x;
+    const ty = b.y - a.y;
+    const l = Math.hypot(tx, ty) || 1;
+    let n = { x: ty / l, y: -tx / l };
+    if (n.x * (p.x - from.x) + n.y * (p.y - from.y) < 0) n = { x: -n.x, y: -n.y };
+    return n;
+  });
+}
+
+/**
+ * A pocket's top: the leather moulded over the pocket iron, from the back of the opening out to the
+ * edge of the table and along to the two rails' ends, its edges rounded; down the outside it hangs
+ * as a flap, deepest behind the pocket, with a stitched hem. A line of stitching runs round the top
+ * just inside its outer edge.
+ */
+function pocketTop(pk: PocketPlan, railTop: number, m: SnookerPocketMaterials): Group {
+  const g = new Group();
+  const P = pk.pocket.position;
+  const top = railTop + 0.004;
+  const B = SNOOKER_BODY;
+  const shape = toShape(pk.top);
+  const solid = slab(shape, -0.0045, top, 0.004, m.leather);
+  // Extruded UVs are in metres; the grain wants tiles of a few centimetres.
+  const uv = solid.geometry.getAttribute('uv');
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / LEATHER_TILE, uv.getY(i) / LEATHER_TILE);
+  g.add(solid);
+
+  // The flap, just proud of the outside of the table.
+  const edge = resample(pk.edge, 0.004);
+  const out = normals(edge, P);
+  let total = 0;
+  const along: number[] = [0];
+  for (let i = 1; i < edge.length; i++)
+    along.push((total += Math.hypot(edge[i]!.x - edge[i - 1]!.x, edge[i]!.y - edge[i - 1]!.y)));
+  const deep = pk.pocket.kind === 'corner' ? 0.034 : 0.028;
+  const bottomAt = (i: number) => {
+    const f = Math.sin((Math.PI * along[i]!) / total);
+    return B.railBottom - 0.008 - deep * Math.pow(Math.max(0, f), 0.7);
+  };
+  const grid: Vector3[][] = edge.map((e, i) => {
+    const n = out[i]!;
+    const z0 = bottomAt(i);
+    const prof: [number, number][] = [
+      [-0.001, top - 0.003],
+      [0.0012, top - 0.0055],
+      [0.0022, top - 0.009],
+      [0.0024, z0 + 0.004],
+      [0.0016, z0 + 0.001],
+      [0, z0],
+      [-0.003, z0 + 0.0005],
+    ];
+    return prof.map(([o, z]) => new Vector3(e.x + n.x * o, e.y + n.y * o, z));
+  });
+  g.add(new Mesh(gridMesh(grid, LEATHER_TILE), m.leather));
+
+  // Stitching: short cream dashes round the top, a little in from its outer edge, and along the hem.
+  const dashes: Matrix4[] = [];
+  const up = new Vector3(0, 0, 1);
+  const rim = resample(pk.rim, 0.0065);
+  const rimOut = normals(rim, P);
+  rim.forEach((p, i) => {
+    if (i === 0 || i === rim.length - 1) return;
+    const n = rimOut[i]!;
+    // Normals here point outwards across the rim; the stitching sits inside it.
+    const at = new Vector3(p.x - n.x * 0.0075, p.y - n.y * 0.0075, top + 0.0002);
+    const t = new Vector3(-n.y, n.x, 0);
+    dashes.push(new Matrix4().makeBasis(t, new Vector3(n.x, n.y, 0), up).setPosition(at));
+  });
+  const hem = resample(pk.edge, 0.0065);
+  const hemOut = normals(hem, P);
+  const hemBottom = (p: Vec2) => {
+    // Nearest flap sample's bottom.
+    let best = 0;
+    let d = Infinity;
+    edge.forEach((e, i) => {
+      const dd = Math.hypot(e.x - p.x, e.y - p.y);
+      if (dd < d) {
+        d = dd;
+        best = i;
+      }
+    });
+    return bottomAt(best);
+  };
+  hem.forEach((p, i) => {
+    if (i === 0 || i === hem.length - 1) return;
+    const n = hemOut[i]!;
+    const at = new Vector3(p.x + n.x * 0.0027, p.y + n.y * 0.0027, hemBottom(p) + 0.0055);
+    const t = new Vector3(-n.y, n.x, 0);
+    // Standing on the flap's face: across is the outward normal turned up.
+    dashes.push(new Matrix4().makeBasis(t, up, new Vector3(n.x, n.y, 0)).setPosition(at));
+  });
+  // Separate meshes, not instances: the table is baked into one mesh per material, which keeps
+  // each mesh's own transform but would drop the instances'.
+  const dashGeo = new BoxGeometry(0.004, 0.0011, 0.0008);
+  for (const mx of dashes) {
+    const d = new Mesh(dashGeo, m.stitch);
+    d.matrixAutoUpdate = false;
+    d.matrix.copy(mx);
+    g.add(d);
+  }
+  return g;
 }
