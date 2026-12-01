@@ -49,6 +49,19 @@ export function cueClearElevation(table: TableSpec, balls: readonly BallState[],
   return Math.max(shot.elevation, hi - NATURAL_LIFT);
 }
 
+/**
+ * The elevation the cue is drawn (and held) at for a shot: the shot's own elevation plus the natural lift.
+ * `cueClearElevation` guarantees that a cue at this elevation touches nothing but the cue ball.
+ */
+export const drawnCueElevation = (shot: ShotInput): number => shot.elevation + NATURAL_LIFT;
+
+/** Whether a cue at exactly `shot.elevation` touches nothing but the cue ball. */
+export function cueClears(table: TableSpec, balls: readonly BallState[], shot: ShotInput): boolean {
+  const cue = balls.find((b) => b.id === shot.ball);
+  if (!cue || cue.state === 'pocketed') return true;
+  return clear(table, balls, cue, shot, shot.elevation);
+}
+
 const cueRadius = (u: number): number =>
   CUE_SHAPE.tipRadius +
   ((CUE_SHAPE.buttRadius - CUE_SHAPE.tipRadius) * Math.min(u, CUE_SHAPE.length)) / CUE_SHAPE.length;

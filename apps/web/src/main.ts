@@ -3,6 +3,7 @@ import {
   dropOutline,
   tableGeometry,
   cueClearElevation,
+  NATURAL_LIFT,
   layout,
   type BallState,
   type ShotInput,
@@ -3034,8 +3035,10 @@ function frame(now: number): void {
   if (menu.isOpen) dirty = true;
   if (cue) {
     // While aiming the camera rides just above the cue when it is raised (chin on the cue).
-    const cueElevation =
+    const raised =
       phase === 'aim' ? withClearance(shot).elevation : phase === 'striking' ? shot.elevation : 0;
+    // The cue is drawn with its natural lift on top; the chin sits over the cue as drawn.
+    const cueElevation = raised > 0 ? raised + NATURAL_LIFT : 0;
     const moving = rig.update(dt, cue.pos, cue.radius, shot.aim, cueElevation);
     if (moving) dirty = true;
     if (phase === 'playing' && shotCam) rig.shotView = shotCam.view(playT);

@@ -24,7 +24,9 @@ import type { BallInHand, Foul, Judgement, Ruleset, ShotDeclaration, Turn } from
  *   then level, the black is re-spotted, the cue ball is in hand in the D, the player to go first is
  *   drawn by lot, and the next score or foul ends the frame.
  * - Once only the black is left, a lead of more than 7 can't be caught (snookers don't help: a foul
- *   on the last black ends the frame), so the frame is over there and then.
+ *   on the last black ends the frame). The leader, if at the table, still gets a shot at the black
+ *   (it adds to the break); the frame ends after that shot, or at once if the player due to play is the
+ *   one who can't catch up.
  *
  * Not yet: angled cue ball in the jaws (counts as snookered), the "push stroke", "jump shot" and
  * "foul and a miss" refinements when a player needs snookers.
@@ -106,11 +108,23 @@ export function pointsRemaining(state: SnookerState, balls: readonly BallState[]
   return reds * 8 + colourSum + (state.on === 'colour' ? 7 : 0);
 }
 
-/** Only the black is left and one player leads by more than it is worth: nothing can change the result. */
-function blackDecided(state: SnookerState, scores: readonly number[], balls: readonly BallState[]): boolean {
+/**
+ * Only the black is left, one player leads by more than it is worth, and the player due to play is the
+ * one behind: nothing can change the result, so they get no shot at it. (The leader at the table still
+ * plays the black; if they miss it, the turn passes to the trailing player and this ends the frame.)
+ * With no `toPlay`, any such lead decides it.
+ */
+function blackDecided(
+  state: SnookerState,
+  scores: readonly number[],
+  balls: readonly BallState[],
+  toPlay?: number,
+): boolean {
   if (state.respottedBlack) return false;
   const left = onTable(balls);
-  return left.length === 1 && left[0]!.id === 'black' && Math.abs(scores[0]! - scores[1]!) > VALUE.black!;
+  if (left.length !== 1 || left[0]!.id !== 'black') return false;
+  if (Math.abs(scores[0]! - scores[1]!) <= VALUE.black!) return false;
+  return toPlay === undefined || scores[toPlay]! < scores[other(toPlay)]!;
 }
 
 /**
@@ -444,6 +458,15 @@ export function makeSnooker(table: TableSpec = SNOOKER_12FT): Ruleset<SnookerSta
           pending: null,
         };
         if (state.respottedBlack) return frameEnd(table, next, balls, lot, '');
+        if (blackDecided(state, scores, balls, other(shooter))) {
+          return frameEnd(
+            table,
+            next,
+            balls,
+            lot,
+            "Only the black is left and it can't make up the difference.",
+          );
+        }
         return {
           state: next,
           balls,
@@ -470,7 +493,7 @@ export function makeSnooker(table: TableSpec = SNOOKER_12FT): Ruleset<SnookerSta
       if (ballsLeft === 0 || state.respottedBlack) {
         return frameEnd(table, { ...state, scores, break: brk, misses }, balls, lot, base);
       }
-      if (blackDecided(state, scores, balls)) {
+      if (blackDecided(state, scores, balls, shooter)) {
         return frameEnd(
           table,
           { ...state, scores, break: brk, misses },
