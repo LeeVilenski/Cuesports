@@ -438,7 +438,14 @@ export class Menu {
         'div',
         { className: 'tiles' },
         resume,
-        this.tile('blue', 'play', 'Quick match', this.quickSub, () => this.start(), resume ? 'paired' : 'wide'),
+        this.tile(
+          'blue',
+          'play',
+          'Quick match',
+          this.quickSub,
+          () => this.start(),
+          resume ? 'paired' : 'wide',
+        ),
         this.tile('orange', 'cue', 'Play', 'Game, opponent, format', () => this.go('play')),
         this.tile('green', 'target', 'Practice', 'Free table', () => this.go('practice')),
         this.tile('yellow', 'trophy', 'Career', this.careerSub(), () => this.go('career')),
@@ -449,9 +456,24 @@ export class Menu {
       h(
         'div',
         { className: 'utility' },
-        h('button', { className: 'ubtn', title: 'Player', onclick: () => this.go('player') }, icon('user'), h('span', {}, 'Player')),
-        h('button', { className: 'ubtn', title: 'How to play', onclick: () => this.go('help') }, icon('help'), h('span', {}, 'How to play')),
-        h('button', { className: 'ubtn', title: 'Settings', onclick: () => this.go('settings') }, icon('settings'), h('span', {}, 'Settings')),
+        h(
+          'button',
+          { className: 'ubtn', title: 'Player', onclick: () => this.go('player') },
+          icon('user'),
+          h('span', {}, 'Player'),
+        ),
+        h(
+          'button',
+          { className: 'ubtn', title: 'How to play', onclick: () => this.go('help') },
+          icon('help'),
+          h('span', {}, 'How to play'),
+        ),
+        h(
+          'button',
+          { className: 'ubtn', title: 'Settings', onclick: () => this.go('settings') },
+          icon('settings'),
+          h('span', {}, 'Settings'),
+        ),
       ),
       this.status,
     );
