@@ -392,12 +392,36 @@ export function buildSnookerPocket(
     plate.position.set(c.x, c.y, q.railTop + 0.0006);
     plate.rotation.z = Math.atan2(dir.y, dir.x);
     g.add(plate);
+
+    // The pocket iron turns down over the outside face of the cushion rail. This small return
+    // flange makes the fixing visibly wrap the rail instead of reading as a loose plate on top.
+    const face = onLong
+      ? new Vector3(c.x, Math.sign(e.y) * (q.hy + 0.0008), q.railTop - h / 2)
+      : new Vector3(Math.sign(e.x) * (q.hx + 0.0008), c.y, q.railTop - h / 2);
+    const returnPlate = new Mesh(
+      new BoxGeometry(onLong ? w : 0.0016, onLong ? 0.0016 : w, h),
+      m.brass,
+    );
+    returnPlate.position.copy(face);
+    g.add(returnPlate);
+
     for (const k of [-1, 1]) {
-      const screw = new Mesh(new CylinderGeometry(0.0026, 0.0026, 0.0012, 14), m.brass);
-      screw.rotation.x = Math.PI / 2;
       const sc = c.clone().addScaledVector(dir, k * 0.012);
-      screw.position.set(sc.x, sc.y, q.railTop + 0.0029);
-      g.add(screw);
+      const topScrew = new Mesh(new CylinderGeometry(0.0026, 0.0026, 0.0012, 14), m.brass);
+      topScrew.rotation.x = Math.PI / 2;
+      topScrew.position.set(sc.x, sc.y, q.railTop + 0.0029);
+      g.add(topScrew);
+
+      // Matching countersunk fixing on the vertical return, aligned with the top fixing.
+      const sideScrew = new Mesh(new CylinderGeometry(0.0023, 0.0023, 0.0014, 14), m.brass);
+      if (onLong) sideScrew.rotation.x = Math.PI / 2;
+      else sideScrew.rotation.z = Math.PI / 2;
+      sideScrew.position.set(
+        face.x + (onLong ? 0 : Math.sign(e.x) * 0.0015),
+        face.y + (onLong ? Math.sign(e.y) * 0.0015 : 0),
+        face.z + k * 0.004,
+      );
+      g.add(sideScrew);
     }
   }
 
