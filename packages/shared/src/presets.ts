@@ -1,5 +1,13 @@
 import { type Vec2, norm2 } from './math';
-import type { BallSetSpec, ClothSpec, CushionSpec, MarkingSpec, PocketSpec, TableSpec } from './specs';
+import type {
+  BallSetSpec,
+  ClothSpec,
+  CushionSpec,
+  JawThrow,
+  MarkingSpec,
+  PocketSpec,
+  TableSpec,
+} from './specs';
 
 interface PocketParams {
   mouthWidth: number;
@@ -10,6 +18,7 @@ interface PocketParams {
   fallRadius: number;
   dropFacingRestitution: number | null;
   backRestitution: number | null;
+  jawThrow?: JawThrow;
 }
 
 /** Builds the six pockets of a standard table from corner and side pocket parameters. */
@@ -56,6 +65,12 @@ function makePocket(
   const d = p.shelfDepth + p.fallRadius;
   return { id, kind, position: { x: mouth.x + axis.x * d, y: mouth.y + axis.y * d }, axis, ...p };
 }
+
+/**
+ * Snooker jaws throw back a ball that strikes them, or the cushion just before them, unless it is
+ * barely rolling: played into the cushion and on into the pocket, it stays out.
+ */
+const SNOOKER_JAWS = { slow: 0.25, fast: 0.6, keep: 0.4, kick: 0.5, railZone: 0.4 };
 
 const STANDARD_BALL_FRICTION = { a: 9.951e-3, b: 0.108, c: 1.088 };
 
@@ -113,6 +128,7 @@ export const SNOOKER_12FT: TableSpec = {
       fallRadius: 0.045,
       dropFacingRestitution: null,
       backRestitution: 0.15,
+      jawThrow: SNOOKER_JAWS,
     },
     {
       mouthWidth: 0.102,
@@ -123,6 +139,7 @@ export const SNOOKER_12FT: TableSpec = {
       fallRadius: 0.05,
       dropFacingRestitution: null,
       backRestitution: 0.15,
+      jawThrow: SNOOKER_JAWS,
     },
   ),
   markings: snookerMarkings,
