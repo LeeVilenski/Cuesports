@@ -18,7 +18,7 @@ import {
   TubeGeometry,
   Vector3,
 } from 'three';
-import { leatherTexture, netTexture } from './textures';
+import { leatherBump, leatherTexture, netTexture } from './textures';
 
 export interface Vec3 {
   x: number;
@@ -159,19 +159,23 @@ export interface SnookerPocketMaterials {
 
 export function snookerPocketMaterials(): SnookerPocketMaterials {
   const leatherMap = leatherTexture('#c48d62');
-  leatherMap.wrapS = leatherMap.wrapT = RepeatWrapping;
+  const grain = leatherBump();
+  leatherMap.wrapS = leatherMap.wrapT = grain.wrapS = grain.wrapT = RepeatWrapping;
   const net = netTexture();
   net.wrapS = net.wrapT = RepeatWrapping;
   // Below the rails these are lit by the room rather than the canopy, so they take more of it.
   return {
     leather: new MeshStandardMaterial({
       map: leatherMap,
-      roughness: 0.62,
+      // Polished hide: a soft sheen, the grain catching the light.
+      bumpMap: grain,
+      bumpScale: 0.6,
+      roughness: 0.48,
       metalness: 0,
       side: DoubleSide,
       envMapIntensity: 3,
     }),
-    stitch: new MeshStandardMaterial({ color: '#e8d9bd', roughness: 0.8, envMapIntensity: 3 }),
+    stitch: new MeshStandardMaterial({ color: '#f6f3ec', roughness: 0.8, envMapIntensity: 3 }),
     brass: new MeshStandardMaterial({
       color: '#c99a3e',
       roughness: 0.28,

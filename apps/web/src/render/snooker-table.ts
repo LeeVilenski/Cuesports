@@ -377,7 +377,7 @@ export function buildSnookerBody(q: SnookerBodyParams): {
 const CORNER_NET_TOP = -0.006;
 
 /** Leather tiles for the grain: UVs in tiles of this many metres. */
-const LEATHER_TILE = 0.05;
+const LEATHER_TILE = 0.12;
 
 /** Points along a polyline every `step` metres (ends included). */
 function resample(pts: readonly Vec2[], step: number): Vec2[] {
@@ -580,17 +580,22 @@ function cornerLeather(ring: CornerRing, cushionTop: number, m: SnookerPocketMat
     geo.computeVertexNormals();
     g.add(new Mesh(geo, m.leather));
   }
-  // Stitching along the seam.
+  // White thread where the net is sewn on: a row round the outside, along the seam, and one round
+  // the inside of the lip, where the net hangs from.
   const up = new Vector3(0, 0, 1);
   const dashGeo = new BoxGeometry(0.004, 0.0011, 0.0008);
-  const n = Math.round((Math.abs(sweep) * ro) / 0.006);
-  for (let k = 1; k < n; k++) {
-    const a = ring.a0 + (sweep * k) / n;
-    const out = new Vector3(Math.cos(a), Math.sin(a), 0);
-    const d = new Mesh(dashGeo, m.stitch);
-    d.matrixAutoUpdate = false;
-    d.matrix.makeBasis(new Vector3(-out.y, out.x, 0), up, out).setPosition(at(a, ro + 0.0024, seam + 0.0045));
-    g.add(d);
-  }
+  const row = (r: number, z: number, facing: 1 | -1) => {
+    const n = Math.round((Math.abs(sweep) * r) / 0.006);
+    for (let k = 1; k < n; k++) {
+      const a = ring.a0 + (sweep * k) / n;
+      const out = new Vector3(Math.cos(a) * facing, Math.sin(a) * facing, 0);
+      const d = new Mesh(dashGeo, m.stitch);
+      d.matrixAutoUpdate = false;
+      d.matrix.makeBasis(new Vector3(-out.y, out.x, 0), up, out).setPosition(at(a, r, z));
+      g.add(d);
+    }
+  };
+  row(ro + 0.0024, seam + 0.0045, 1);
+  row(ri - 0.0024, CORNER_NET_TOP + 0.003, -1);
   return g;
 }
