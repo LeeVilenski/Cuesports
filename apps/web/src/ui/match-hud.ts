@@ -117,9 +117,11 @@ export class MatchHud {
     });
     this.toast.addEventListener('click', () => (this.toast.hidden = true));
     // Shot messages sit just below the scoreboard, however tall it is.
-    new ResizeObserver(() =>
-      document.documentElement.style.setProperty('--board-h', `${this.board.offsetHeight}px`),
-    ).observe(this.board);
+    // The ball rail rides on the names' line when it fits; the board styles itself for either.
+    new ResizeObserver(() => {
+      this.markWrap();
+      document.documentElement.style.setProperty('--board-h', `${this.board.offsetHeight}px`);
+    }).observe(this.board);
     this.root.append(
       this.xpPop,
       this.pressure,
@@ -214,6 +216,14 @@ export class MatchHud {
         );
     const strip = h('div', { className: 'strip' }, side(0), mid, side(1));
     this.board.replaceChildren(strip, rail?.length ? this.railRow(rail, target) : '');
+    this.markWrap();
+  }
+
+  /** Notes whether the ball rail has wrapped under the names (it then gets a top border). */
+  private markWrap(): void {
+    const strip = this.board.querySelector<HTMLElement>('.strip');
+    const rail = this.board.querySelector<HTMLElement>('.rail');
+    this.board.classList.toggle('wrapped', !!strip && !!rail && rail.offsetTop > strip.offsetTop);
   }
 
   /** The balls in order, potted ones greyed out; the ball on is ringed. */

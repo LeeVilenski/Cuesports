@@ -627,11 +627,32 @@ input {
 /* The ball rail: every ball in order, as on a TV broadcast; potted balls fade to grey. */
 .scoreboard .rail {
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 3px;
   padding: 3px 8px 4px;
-  border-top: 1px solid var(--glass-line);
+  /* Both borders always take their pixel, so switching between one line and two never changes the
+     width (and so never flips back). */
+  border-top: 1px solid transparent;
+  border-left: 1px solid var(--glass-line);
   background: rgba(0, 0, 0, 0.22);
+}
+
+/* Wide screens: the rail sits on the same line as the names when it fits, and wraps under them
+   when it does not (names are never shortened to make room for it). */
+.top .scoreboard {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.top .scoreboard > .strip,
+.top .scoreboard > .rail {
+  flex: 1 0 auto;
+}
+
+.top .scoreboard.wrapped > .rail {
+  border-top-color: var(--glass-line);
+  border-left-color: transparent;
 }
 
 .rail .rb {
@@ -709,6 +730,11 @@ input {
 
   .top .scoreboard .name {
     max-width: none;
+  }
+
+  /* Phones in portrait: the rail always has its own line. */
+  .top .scoreboard > .rail {
+    flex-basis: 100%;
   }
 }
 
