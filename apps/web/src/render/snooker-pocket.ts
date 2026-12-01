@@ -162,6 +162,7 @@ export interface SnookerPocketMaterials {
   stitch: MeshStandardMaterial;
   brass: MeshStandardMaterial;
   net: MeshStandardMaterial;
+  netCord: MeshStandardMaterial;
   wire: MeshStandardMaterial;
   strap: MeshStandardMaterial;
 }
@@ -175,7 +176,8 @@ export function snookerPocketMaterials(): SnookerPocketMaterials {
   return {
     leather: new MeshStandardMaterial({
       map: leatherMap,
-      roughness: 0.62,
+      color: '#9a6041',
+      roughness: 0.76,
       metalness: 0,
       side: DoubleSide,
       envMapIntensity: 3,
@@ -194,6 +196,7 @@ export function snookerPocketMaterials(): SnookerPocketMaterials {
       side: DoubleSide,
       envMapIntensity: 4,
     }),
+    netCord: new MeshStandardMaterial({ color: '#513727', roughness: 0.92, metalness: 0, envMapIntensity: 2 }),
     wire: new MeshStandardMaterial({ color: '#1c1c1c', roughness: 0.3, metalness: 0.1, envMapIntensity: 4 }),
     strap: new MeshStandardMaterial({ color: '#4a2a1a', roughness: 0.6, envMapIntensity: 4 }),
   };
@@ -461,7 +464,7 @@ export function buildSnookerPocket(
   for (let k = 0; k < around; k += 2) {
     const strand = netGrid[k]!;
     const points = strand.map((v) => ({ x: v.x, y: v.y, z: v.z }));
-    g.add(new Mesh(new TubeGeometry(polyCurve(points), down * 3, cordRadius, 5, false), m.wire));
+    g.add(new Mesh(new TubeGeometry(polyCurve(points), down * 3, cordRadius, 5, false), m.netCord));
   }
   // Horizontal courses follow the natural sag of the bag and gather towards the bottom ring.
   for (let j = 2; j < down; j += 2) {
@@ -470,7 +473,7 @@ export function buildSnookerPocket(
       const v = netGrid[k]![j]!;
       points.push({ x: v.x, y: v.y, z: v.z });
     }
-    g.add(new Mesh(new TubeGeometry(polyCurve(points), around * 2, cordRadius, 5, false), m.wire));
+    g.add(new Mesh(new TubeGeometry(polyCurve(points), around * 2, cordRadius, 5, false), m.netCord));
   }
   const ring = new Mesh(new TorusGeometry(ringR, 0.004, 10, 40), m.brass);
   ring.position.set(q.centre.x, q.centre.y, ringZ);
