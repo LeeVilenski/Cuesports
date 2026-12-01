@@ -236,8 +236,8 @@ and the choice to specialise matter.
   specialise offer, each tour's Q-School place, the nickname, the first major invite, the first 147 or a
   century, a golden break, and so on.
 - Rivals: the player who beats you most, or knocks you out of a final, becomes a rival per tour, with
-  pre-match lines and a head-to-head on the walk-on card. The v1 rivals (Gaz, Priya, Viktor, Cal) carry
-  over.
+  pre-match lines and a head-to-head on the walk-on card. The v1 rivals (Gaz, Priya, Viktor, Cal) are
+  now named regulars with no fixed place in any draw (see "Circuit fields" below).
 
 ## UI plan
 
@@ -380,6 +380,16 @@ Each phase ships on its own and leaves the game playable.
    - **Rivals:** in each group (the circuit, each tour), the player who has beaten you most (at least
      twice, and leading the head-to-head) is your rival. Joe sends a "has your number" message after
      three defeats, and rivals are marked on the walk-on card and in his between-rounds talk.
+   - **Circuit fields:** no fixed rivals. The circuit has 14 named regulars (Gaz 1.9 … Cal 4.9) and
+     26 locals (1.0–5.0), each at their own level. An event draws its field from the players whose
+     level suits its range (0.3 below to 0.15 above), and the strongest is seeded into the other half.
+     So the regulars turn up wherever they fit, but nobody is guaranteed the final. Joe names the top
+     seed before the event, and beating them for the first time makes the news.
+   - **Character and form:** every computer player has traits (pot, position, safety, nerve, each −1
+     to 1) from their style plus a little of their own, and a consistency that sets how far their form
+     swings (±0.15 to ±0.45 levels) from match to match. Traits shape the AI's errors and choices
+     (`skillWith` in `packages/ai/src/skill.ts`), nerve sets how much a pressure ball shakes them, and
+     the walk-on card shows their standout traits and their form on the day. Code: `game/players.ts`.
    - **Venues:** career matches light the room by venue. The pub is warm and close, the hall cool and
      bright, and the arena black with only the table lit.
    - **Not built:** sponsor patches on the shirt, walk-on music, and venue models (the lighting changes,

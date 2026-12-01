@@ -1,5 +1,6 @@
 import { Rng } from '@cuesports/shared';
 import type { MatchGame } from './match';
+import { characterOf, type Character } from './players';
 
 /**
  * The tours and the players on them. Every name here is made up. Each player has a home tour,
@@ -70,7 +71,7 @@ export const CROSSOVER: Record<TourId, Record<TourId, number>> = {
   pyramid: { pyramid: 0, pool: -0.8, snooker: -1.0, blackball: -1.0, billiards: -1.2 },
 };
 
-export interface TourPlayer {
+export interface TourPlayer extends Character {
   id: string;
   name: string;
   /** Index into the figure presets. */
@@ -178,10 +179,10 @@ const STYLES = [
 export const PROS = 16;
 export const HOPEFULS = 8;
 
-function makeRoster(): TourPlayer[] {
+function makeRoster(): Omit<TourPlayer, keyof Character>[] {
   const rng = new Rng(20261128);
   const used = new Set<string>();
-  const out: TourPlayer[] = [];
+  const out: Omit<TourPlayer, keyof Character>[] = [];
   for (const t of TOURS) {
     for (let i = 0; i < PROS + HOPEFULS; i++) {
       const pickName = () =>
@@ -219,7 +220,22 @@ function makeRoster(): TourPlayer[] {
   return out;
 }
 
-export const TOUR_PLAYERS: TourPlayer[] = makeRoster();
+// Traits from each player's style (after the roster is drawn, so the draw itself never changes).
+export const TOUR_PLAYERS: TourPlayer[] = makeRoster().map((p) => ({ ...p, ...characterOf(p.id, p.style) }));
+
+/** Names for other players (the circuit's locals), never one a tour player has. */
+export function freshNames(n: number, seed: number): string[] {
+  const rng = new Rng(seed);
+  const used = new Set(TOUR_PLAYERS.map((p) => p.name));
+  const out: string[] = [];
+  while (out.length < n) {
+    const name = `${FIRST[Math.floor(rng.next() * FIRST.length)]} ${LAST[Math.floor(rng.next() * LAST.length)]}`;
+    if (used.has(name)) continue;
+    used.add(name);
+    out.push(name);
+  }
+  return out;
+}
 
 export const tourPlayer = (id: string): TourPlayer | undefined => TOUR_PLAYERS.find((p) => p.id === id);
 

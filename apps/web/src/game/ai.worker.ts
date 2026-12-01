@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { chooseShot, type AiShot } from '@cuesports/ai';
+import { chooseShot, type AiShot, type Traits } from '@cuesports/ai';
 import type { BallState, ShotInput } from '@cuesports/physics';
 import {
   BALKLINE_47_2,
@@ -35,6 +35,10 @@ export interface AiRequest {
   budgetMs: number;
   /** Personality: −1 cautious to 1 attacking. */
   attack?: number;
+  /** What sets the player apart at their level. */
+  traits?: Partial<Traits>;
+  /** How big the shot is, 0 to 1. */
+  pressure?: number;
   /** Shots already tried from this position that failed to hit a ball on. */
   failed?: ShotInput[];
 }
@@ -77,6 +81,8 @@ self.onmessage = (e: MessageEvent<AiRequest>) => {
     simTable: r.simTable,
     budgetMs: r.budgetMs,
     attack: r.attack ?? 0,
+    ...(r.traits ? { traits: r.traits } : {}),
+    pressure: r.pressure ?? 0,
     failed: r.failed ?? [],
     now: () => performance.now(),
   });

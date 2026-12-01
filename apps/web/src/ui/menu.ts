@@ -58,17 +58,22 @@ import {
   EVENTS,
   inRound,
   isLocked,
+  matchLevel,
   nextOpponent,
   opponent,
   REWARDS,
+  regularTier,
+  ROSTER,
   roundName,
   rounds,
+  topSeed,
   unlockedBy,
   VENUES,
   venueOf,
   YOU,
   type CareerState,
 } from '../game/career';
+import { formWord, traitWords } from '../game/players';
 import {
   BUILDS,
   buildId,
@@ -1812,7 +1817,7 @@ export class Menu {
       });
       body.append(list);
     }
-    // Rivals: the players who've earned it by beating you, then the circuit's finalists.
+    // Rivals: the players who've earned it by beating you, then the circuit's regulars.
     body.append(h('h3', {}, 'Rivals'));
     const earned = rivals(s);
     for (const r of earned) {
@@ -1828,19 +1833,18 @@ export class Menu {
         ),
       );
     }
+    // Then the circuit's named regulars: the faces you'll keep running into.
     const seen = new Set<string>(earned.map((r) => r.id));
-    for (const e of EVENTS) {
-      if (seen.has(e.rival)) continue;
-      seen.add(e.rival);
-      const o = opponent(e.rival);
+    for (const o of ROSTER) {
+      if (!o.regular || seen.has(o.id)) continue;
       const [w, l] = s.h2h[o.id] ?? [0, 0];
-      const venue = VENUES.find((x) => x.id === e.venue)!;
+      const where = VENUES.filter((v) => v.tier === regularTier(o.level))[0]?.kind ?? 'Club';
       body.append(
         h(
           'div',
           { className: 'rival' },
           h('strong', {}, o.name),
-          h('span', {}, `${o.style} · ${venue.kind} finals`),
+          h('span', {}, `${o.style} · ${where} regular`),
           h('small', {}, w + l ? `You ${w}–${l}` : 'Not met yet'),
         ),
       );
@@ -2112,20 +2116,30 @@ export class Menu {
       ? 'Win for the title'
       : `Win to reach the ${roundName(e, run.round + 1).toLowerCase()}`;
     const level = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.round(opp.level) - 1))]!;
+    const top = opp.id === topSeed(run)?.id;
+    const rival = isRival(s, opp.id);
+    // What they're like, and how they look today.
+    const word = formWord(matchLevel(s, run, opp).form);
+    const traits = traitWords(o.traits);
+    const about = [
+      ...traits.map((t) => t[0]!.toUpperCase() + t.slice(1)),
+      ...(word ? [`${word} today`] : []),
+    ];
     return h(
       'div',
-      { className: `walk-on${opp.id === e.rival ? ' rival-card' : ''}` },
+      { className: `walk-on${top || rival ? ' rival-card' : ''}` },
       h('small', {}, `${roundName(e, run.round)} · ${gameName(e)}`),
       h('strong', {}, `${s.nickname ? `“${s.nickname}”` : 'You'} vs ${o.name}`),
       h(
         'span',
         {},
-        `${o.style} · ${level}${opp.id === e.rival || isRival(s, opp.id) ? ' · your rival' : ''}${
+        `${o.style} · ${level}${top ? ' · top seed' : ''}${rival ? ' · your rival' : ''}${
           isTourEvent(e) && tourPlayer(o.id) && tourPlayer(o.id)!.home !== e.tour
             ? ` · from the ${tourDef(tourPlayer(o.id)!.home).name}`
             : ''
         }`,
       ),
+      ...(about.length ? [h('span', {}, about.join(' · '))] : []),
       h('span', {}, w + l ? `Head to head: you ${w}–${l}` : 'First meeting'),
       h('span', {}, `Your ${gameName(e)}: familiarity ${s.player.familiarity[e.game] ?? 0}`),
       h('em', {}, stake),

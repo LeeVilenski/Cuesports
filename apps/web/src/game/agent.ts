@@ -4,6 +4,8 @@ import {
   EVENTS,
   enter,
   enterField,
+  matchLevel,
+  topSeed,
   venueOf,
   nextOpponent,
   opponent,
@@ -14,6 +16,7 @@ import {
   topTier,
   VENUES,
   type CareerEvent,
+  type CareerRun,
   type CareerMessage,
   type CareerState,
 } from './career';
@@ -30,6 +33,7 @@ import {
 } from './economy';
 import { isTourEvent, MAJOR_FIELD } from './tour-events';
 import { tourDef } from './roster';
+import { formWord } from './players';
 import {
   bankEvent,
   canSpecialise,
@@ -230,7 +234,13 @@ export const confidenceBand = (c: number): string =>
 // Talks
 
 /** Joe's talk before an event. */
-export function preTalk(state: CareerState, e: CareerEvent, target: number, seed: number): string[] {
+export function preTalk(
+  state: CareerState,
+  e: CareerEvent,
+  target: number,
+  seed: number,
+  run?: CareerRun,
+): string[] {
   const rng = new Rng(seed);
   const venue = venueOf(e);
   const firstTime = !state.log.some((l) => careerEvent(l.event)?.game === e.game);
@@ -245,10 +255,14 @@ export function preTalk(state: CareerState, e: CareerEvent, target: number, seed
         `Good news: ${venue.name} have a spot for you in the ${e.title}.`,
         `Took some phoning, but you're in the ${e.title}.`,
       ]);
-  const field = pick(rng, [
-    `${2 ** rounds(e)} players. ${opponent(e.rival).name} is in the other half. ${opponent(e.rival).style}.`,
-    `Watch out for ${opponent(e.rival).name}. If you're both still standing at the end, it's you and them.`,
-  ]);
+  const top = run ? topSeed(run) : null;
+  const t = top && opponent(top.id);
+  const field = t
+    ? pick(rng, [
+        `${2 ** rounds(e)} players. ${t.name}'s the top seed, in the other half. ${t.style}.`,
+        `Watch out for ${t.name}. Top seed. If you're both still standing at the end, it's you and them.`,
+      ])
+    : `${2 ** rounds(e)} players.`;
   const want = targetText(e, target);
   const ask =
     state.confidence < 30
@@ -282,14 +296,23 @@ export function betweenRounds(state: CareerState, seed: number, stat?: string): 
   const o = opponent(opp.id);
   const won = pick(rng, ['Nice work.', "That's more like it.", 'Job done.', 'Good. Keep that going.']);
   const next =
-    opp.id === e.rival
-      ? `${o.name} next, in the ${roundName(e, run.round).toLowerCase()}. ${o.style}. This is the one.`
+    opp.id === topSeed(run)?.id
+      ? `${o.name} next, in the ${roundName(e, run.round).toLowerCase()}. Top seed. ${o.style}. This is the one.`
       : `${o.name} in the ${roundName(e, run.round).toLowerCase()}. ${o.style}.`;
+  const { form } = matchLevel(state, run, opp);
+  const word = formWord(form);
+  const day = word
+    ? [
+        form > 0
+          ? `Word is ${o.name}'s ${word} this week. Make them earn it.`
+          : `${o.name} looks ${word} today. Get on top early.`,
+      ]
+    : [];
   const [w, l] = state.h2h[opp.id] ?? [0, 0];
   const grudge = isRival(state, opp.id)
     ? [`Your rival. ${o.name} has beaten you ${l} time${l === 1 ? '' : 's'} to your ${w}. Not today.`]
     : [];
-  return [stat ? `${won} ${stat}` : won, next, ...grudge];
+  return [stat ? `${won} ${stat}` : won, next, ...day, ...grudge];
 }
 
 /** Joe's verdict on the whole event. */
@@ -431,9 +454,9 @@ export function enterEvent(state: CareerState, e: CareerEvent, seed: number, boo
         ? "I've sorted the entry and the travel. Don't make me regret it."
         : ''
       : `Entry and travel: £${c.total}${booked ? " (I've paid the travel)" : ''}.`;
-  const talk = [...preTalk(state, e, target, seed), ...(paid ? [paid] : [])];
   // Tour events have their own field: the ranking decides who plays.
   const base = isTourEvent(e) ? enterField(e, fieldFor(state, e, seed, true), seed) : enter(e, seed);
+  const talk = [...preTalk(state, e, target, seed, base), ...(paid ? [paid] : [])];
   const run = { ...base, target, talk, booked };
   return { ...pay(state, e, booked), run };
 }
@@ -659,11 +682,12 @@ export function playMatch(
           "They're your rival now. Next time you draw them, I want to see you enjoy it.",
       ),
     );
-  if (won && opp.id === e.rival && !(before.h2h[opp.id]?.[0] ?? 0))
+  // Beating the top seed for the first time: the talk of the venue.
+  if (won && before.run && opp.id === topSeed(before.run)?.id && !(before.h2h[opp.id]?.[0] ?? 0))
     s = send(
       s,
       message(
-        `rival-${opp.id}`,
+        `beat-${opp.id}`,
         `You beat ${opponent(opp.id).name}`,
         `Everyone at ${venueOf(e).name} is talking about it. ${opponent(opp.id).name} doesn't lose often. ` +
           "Don't let it go to your head: they'll want it back.",

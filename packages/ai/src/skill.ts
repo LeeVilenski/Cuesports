@@ -16,6 +16,50 @@ export interface SkillProfile {
   sloppiness: number;
   /** Whether it considers safety shots at all. */
   safeties: boolean;
+  /** How much it minds leaving the opponent a shot (1 = normal; safety players more). */
+  safetyCare?: number;
+}
+
+/**
+ * What sets one player apart from another at the same level, each −1 (a weakness) to 1 (a
+ * strength), 0 being ordinary for the level:
+ * - pot: aim (a fine potter, or one who misses the long ones),
+ * - position: where the cue ball goes, and the pace control that gets it there,
+ * - safety: how soon and how carefully they play safe,
+ * - nerve: how they hold up on the big balls (the 9, the black, the match ball).
+ */
+export interface Traits {
+  pot: number;
+  position: number;
+  safety: number;
+  nerve: number;
+}
+
+const unitClamp = (x: number) => Math.max(-1, Math.min(1, x));
+
+/**
+ * A level shaped by a player's traits and the pressure of the shot (0 an ordinary ball, 1 the
+ * ball for the match: see pressure.ts). Everyone tightens up a little under pressure; strong
+ * nerve keeps it out, weak nerve doubles it.
+ */
+export function skillWith(level: number, traits?: Partial<Traits>, pressure = 0): SkillProfile {
+  const pot = unitClamp(traits?.pot ?? 0);
+  const position = unitClamp(traits?.position ?? 0);
+  const safety = unitClamp(traits?.safety ?? 0);
+  const nerve = unitClamp(traits?.nerve ?? 0);
+  // Safety players think about it earlier than the level would.
+  const base = skill(level);
+  const safeties = base.safeties || (safety > 0 && level >= 2.5 - 0.6 * safety);
+  const shake = 1 + Math.max(0, Math.min(1, pressure)) * (0.3 - 0.3 * nerve);
+  return {
+    ...base,
+    aimSigma: base.aimSigma * (1 - 0.3 * pot) * shake,
+    powerSigma: base.powerSigma * (1 - 0.25 * position) * shake,
+    tipSigma: base.tipSigma * (1 - 0.2 * position),
+    position: base.position * (1 + 0.4 * position),
+    safeties,
+    safetyCare: 1 + 0.5 * safety,
+  };
 }
 
 export const SKILLS: readonly SkillProfile[] = [
