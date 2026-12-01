@@ -24,7 +24,15 @@ import {
   type CueStyle,
 } from './equipment';
 import { buildFigure, type FigureParts, type Look } from './figure';
-import { BRIDGE_V, GRIP_AXIS, type HandShape } from './hands';
+import {
+  BRIDGE_FLAT_HEIGHT,
+  BRIDGE_HALF_SPAN,
+  BRIDGE_MAX_HEIGHT,
+  BRIDGE_V,
+  bridgeTilt,
+  GRIP_AXIS,
+  type HandShape,
+} from './hands';
 import { poseLimb } from './limb';
 import {
   add,
@@ -87,10 +95,11 @@ export function chooseTool(st: StanceInput, t: TableFrame): { tool: Tool; kb: nu
   const s = { x: Math.sin(st.shot.aim), y: -Math.cos(st.shot.aim) };
   const ce = Math.max(Math.cos(st.shot.elevation), 0.2);
   const edge = exitDistance(st.ball, b, t.hx, t.hy);
-  const kbHand = Math.max(0.06, Math.min(BRIDGE_HAND, (edge - 0.04 - st.R) / ce));
+  const kbReach = (edge - 0.04 - st.R) / ce;
+  const kbHand = Math.max(0.06, Math.min(BRIDGE_HAND, kbReach));
   // How far past the outside of the rail the hand would have to reach.
   const stretch = edge - st.R - kbHand * ce;
-  if (stretch <= (t.restReach ?? 0.75)) return { tool: 'hand', kb: kbHand };
+  if (stretch <= (t.restReach ?? 0.75)) return { tool: 'hand', kb: handBridge(st, t, kbReach) };
   // A ball close behind the cue ball, under where the rest head would sit.
   let kb = BRIDGE_REST;
   let blocked = false;
@@ -106,6 +115,73 @@ export function chooseTool(st: StanceInput, t: TableFrame): { tool: Tool; kb: nu
     }
   }
   return { tool: blocked ? 'spider' : 'rest', kb };
+}
+
+/** The tip's distance back from the cue ball's centre when addressing it (radius + the address gap). */
+const ADDRESS = 0.015;
+/** The longest bridge a player will take to get the hand clear of a ball. */
+const BRIDGE_HAND_MAX = 0.42;
+
+/**
+ * Where the bridge hand goes (distance back along the cue from the tip). Normally BRIDGE_HAND; shorter
+ * when the cue is so steep there that even a raised bridge can't hold it; and, when a ball is where the
+ * fingers or palm would go, moved back so the fingertips land just behind it (cueing over it with a
+ * raised bridge), or else forward of it.
+ */
+function handBridge(st: StanceInput, t: TableFrame, kbReach: number): number {
+  const e = drawnCueElevation(st.shot);
+  const ce = Math.cos(e);
+  const se = Math.sin(e);
+  const back = st.R + ADDRESS;
+  const b = { x: -Math.cos(st.shot.aim), y: -Math.sin(st.shot.aim) };
+  const s = { x: Math.sin(st.shot.aim), y: -Math.cos(st.shot.aim) };
+  // The highest bridge the hand can make, as a distance along the cue.
+  const byHeight = se > 1e-6 ? (BRIDGE_MAX_HEIGHT - 0.004 + 0.008 - st.R) / se - back : Infinity;
+  const longest = Math.max(0.06, Math.min(BRIDGE_HAND_MAX, kbReach, byHeight));
+  const ideal = Math.max(0.06, Math.min(BRIDGE_HAND, longest));
+  /** The hand's footprint for a bridge at kb: horizontal distances back from the cue ball's centre. */
+  const footprint = (kb: number) => {
+    const v = (back + kb) * ce;
+    const p = { x: st.ball.x + b.x * v, y: st.ball.y + b.y * v };
+    const surface = Math.abs(p.x) > t.hl || Math.abs(p.y) > t.hw ? t.railTop : 0;
+    const height = Math.max(BRIDGE_FLAT_HEIGHT, st.R + (back + kb) * se - 0.008 - surface);
+    const { tilt, ahead } = bridgeTilt(height);
+    // A raised hand's palm is up off the cloth; a flat one lies behind the V.
+    const palm = tilt < 0.6 ? 0.07 : 0.02;
+    return { v, ahead, palm, from: v - ahead - 0.012, to: v + palm };
+  };
+  const balls = (st.others ?? [])
+    .map((o) => {
+      const dx = o.x - st.ball.x;
+      const dy = o.y - st.ball.y;
+      return { along: dx * b.x + dy * b.y, lateral: Math.abs(dx * s.x + dy * s.y) };
+    })
+    .filter((o) => o.along > 0 && o.lateral < BRIDGE_HALF_SPAN + st.R);
+  const clash = (kb: number) => {
+    const f = footprint(kb);
+    return balls.find((o) => o.along + st.R > f.from && o.along - st.R < f.to);
+  };
+  let kb = ideal;
+  for (let i = 0; i < 6; i++) {
+    const o = clash(kb);
+    if (!o) return kb;
+    // Behind it: the fingertips just past the ball (how far ahead they land depends on the height).
+    let behind = kb;
+    for (let j = 0; j < 4; j++) behind = (o.along + st.R + 0.017 + footprint(behind).ahead) / ce - back;
+    if (behind <= longest && behind > kb) {
+      kb = behind;
+      continue;
+    }
+    // Forward of it, with the fingertips clear of the cue ball.
+    const front = (o.along - st.R - 0.005 - footprint(kb).palm) / ce - back;
+    const f = front >= 0.06 ? footprint(front) : null;
+    if (f && f.v - f.ahead >= st.R + 0.01 && front < kb) {
+      kb = front;
+      continue;
+    }
+    return ideal;
+  }
+  return kb;
 }
 
 export type { Look } from './figure';
@@ -834,12 +910,19 @@ export class Character {
       let local: Vector3;
       const down = this.down > 0.5;
       if (s === 'l' && down && p.tool === 'hand') {
-        // Bridge: flat on the cloth, fingers towards the ball, the cue in the V.
+        // Bridge: on the cloth, fingers towards the ball, the cue in the V. To hold the cue higher
+        // (over a ball, or a steep cue) the hand stands up on its fingertips, tipped forward.
         shape = 'bridge';
-        hy = norm(v3(p.cueTip.x - p.cueButt.x, p.cueTip.y - p.cueButt.y, 0));
-        hz = v3(0, 0, 1);
+        const flatY = norm(v3(p.cueTip.x - p.cueButt.x, p.cueTip.y - p.cueButt.y, 0));
+        anchor = add(hand, v3(0, 0, BRIDGE_FLAT_HEIGHT - 0.02));
+        const t = this.table;
+        const surface = t && (Math.abs(hand.x) > t.hl || Math.abs(hand.y) > t.hw) ? t.railTop : 0;
+        const { tilt } = bridgeTilt(anchor.z - surface, L.hand.scale);
+        const c = Math.cos(tilt);
+        const sn = Math.sin(tilt);
+        hy = add(scale(flatY, c), v3(0, 0, -sn));
+        hz = add(v3(0, 0, c), scale(flatY, sn));
         hx = norm(cross(hy, hz));
-        anchor = add(hand, v3(0, 0, 0.022));
         local = BRIDGE_V;
       } else if (s === 'r' || (down && p.tool !== 'hand')) {
         // Grip: fingers round the cue (or, left hand, round the rest).
