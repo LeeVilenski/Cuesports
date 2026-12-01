@@ -1,7 +1,43 @@
 import type { Turn } from '@cuesports/rules';
 import type { GainItem } from '../game/agent';
 import { ballArt } from '../render/textures';
+import type { MatchGame } from '../game/match';
+import { GAME_LOOK } from './game-look';
 import { h } from './kit';
+
+/** A run of balls on the scoreboard's rail; `seat` marks a player's own group (8-ball). */
+export interface RailSegment {
+  balls: { id: string; down: boolean }[];
+  seat?: number;
+  /** A word before the balls ("open" while the 8-ball table is open). */
+  label?: string;
+}
+
+/** Points games: points in the frame, the current break, points remaining (snooker), the target. */
+export interface BoardFrame {
+  points: [number, number];
+  break: number;
+  remaining: number | null;
+  target?: number;
+}
+
+/** Snooker ball values, for the points a foul is worth. */
+const SNOOKER_VALUE: Record<string, number> = { yellow: 2, green: 3, brown: 4, blue: 5, pink: 6, black: 7 };
+
+/**
+ * Snooker: how many snookers the player behind needs, or 0. A foul is worth at least 4, or the
+ * value of the ball on once only the colours are left.
+ */
+export function snookersRequired(
+  points: readonly number[],
+  remaining: number,
+  targets: readonly string[],
+): number {
+  const deficit = Math.abs((points[0] ?? 0) - (points[1] ?? 0));
+  if (deficit <= remaining) return 0;
+  const per = Math.max(4, targets.length === 1 ? (SNOOKER_VALUE[targets[0]!] ?? 0) : 0);
+  return Math.ceil((deficit - remaining) / per);
+}
 
 export type CallChoice = { ball: string; pocket: string } | 'safety' | null;
 
@@ -116,6 +152,12 @@ export class MatchHud {
       cb.onPushOut(this.pushOn);
     });
     this.toast.addEventListener('click', () => (this.toast.hidden = true));
+    window.addEventListener('resize', () => this.markWrap());
+    // Shot messages sit just below the scoreboard, however tall it is.
+    // The ball rail rides on the names' line when it fits; the board styles itself for either.
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--board-h', `${this.board.offsetHeight}px`);
+    }).observe(this.board);
     this.root.append(
       this.xpPop,
       this.pressure,
@@ -140,73 +182,193 @@ export class MatchHud {
   /** Shows the scoreboard for the current turn, or hides it (practice). */
   showBoard(
     info: {
+      game: MatchGame;
       players: [string, string];
       score: [number, number];
       raceTo: number;
       turn: Turn;
-      /** Snooker: points in the frame, current break, points remaining. */
-      frame?: { points: [number, number]; break: number; remaining: number | null } | null;
+      frame?: BoardFrame | null;
+      /** The TV ball rail: rotation games' balls in order, or each player's 8-ball group. */
+      rail?: RailSegment[] | null;
     } | null,
   ): void {
     this.board.hidden = info === null;
     if (!info) return;
-    const { players, score, raceTo, turn, frame } = info;
+    const { game, players, score, raceTo, turn, frame, rail } = info;
+    const look = GAME_LOOK[game];
+    this.board.className = `scoreboard sb-${look.family}`;
+    this.board.dataset.game = game;
+    this.board.style.setProperty('--sb-accent', look.accent);
+    this.board.style.setProperty('--sb-ink', look.ink);
+
+    const badge = h('div', { className: 'badge', ariaHidden: 'true' });
+    const bb = h(
+      'span',
+      { className: `bb${look.stripe ? ' stripe' : ''}${look.number ? '' : ' plain'}` },
+      look.number ?? '',
+    );
+    bb.style.setProperty('--c', look.ball);
+    badge.append(bb);
+
     const side = (i: number) =>
       h(
         'div',
-        { className: `side${turn.player === i ? ' active' : ''}` },
-        h('span', { className: 'name' }, players[i]!),
-        frame ? h('span', { className: 'frames', title: 'Frames' }, `(${score[i]})`) : '',
-        h('span', { className: 'score' }, String(frame ? frame.points[i] : score[i])),
+        { className: `side p${i}${turn.player === i ? ' active' : ''}` },
+        h('span', { className: 'name', title: players[i]! }, players[i]!),
+        turn.player === i && (turn.visits ?? 1) > 1
+          ? h('span', { className: 'tag', title: 'Visits' }, `${turn.visits} visits`)
+          : '',
         turn.player === i && turn.fouls > 0
           ? h('span', { className: 'fouls', title: 'Fouls in a row' }, '●'.repeat(turn.fouls))
           : '',
+        h('span', { className: 'score' }, String(frame ? frame.points[i] : score[i])),
+        // Points games over several frames: frames won, in a pill beside the points.
+        frame && raceTo > 1 ? h('span', { className: 'fr', title: 'Frames won' }, String(score[i])) : '',
       );
+
+    // The middle says what wins: the race (with frames won either side, in points games), or the
+    // points target in a one-game match.
+    const goal = (label: string, value: number) =>
+      h(
+        'span',
+        { className: 'goal' },
+        h('span', { className: 'lbl' }, label),
+        h('span', { className: 'num' }, String(value)),
+      );
+    const mid = h('div', { className: 'mid' });
+    const snooker = !!frame && frame.remaining !== null;
+    if (raceTo > 1) mid.append(snooker ? goal('best of', raceTo * 2 - 1) : goal('race to', raceTo));
+    else if (frame?.target) mid.append(goal('first to', frame.target));
+    // No rail: the ball on sits in the middle.
     const target = turn.targets[0];
-    const art = target ? ballArt(target) : null;
-    const on = target
-      ? h(
-          'span',
-          { className: 'ball-on', title: `Ball on: the ${target}` },
-          (() => {
-            const dot = h('span', { className: 'dot' }, target);
-            dot.style.setProperty('--c', art!.stripe ?? art!.base);
-            return dot;
-          })(),
-        )
-      : '';
-    const mid = frame
-      ? h(
-          'div',
-          { className: 'mid' },
-          h('small', {}, frame.remaining === null ? `race to ${raceTo}` : `best of ${raceTo * 2 - 1}`),
-          h(
-            'small',
-            {},
-            frame.break > 0
-              ? `break ${frame.break}`
-              : frame.remaining === null
-                ? ((
-                    { spot: 'yellow', yellow: 'yellow', cue: 'white', pcue: 'first to 8' } as Record<
-                      string,
-                      string
-                    >
-                  )[turn.cueBallChoices ? 'pcue' : (turn.cueBall ?? '')] ??
-                  (turn.mustCall ? 'call your shots' : ''))
-                : turn.freeBall
-                  ? 'free ball'
-                  : `on: ${onLabel(turn)}`,
-          ),
-          frame.remaining === null ? '' : h('small', {}, `${frame.remaining} left`),
-        )
-      : h(
-          'div',
-          { className: 'mid' },
-          h('small', {}, `race to ${raceTo}`),
-          on,
-          (turn.visits ?? 1) > 1 ? h('small', {}, `${turn.visits} visits`) : '',
+    if (!frame && !rail?.length && target) mid.append(this.ballDot(target, 'on'));
+
+    const strip = h('div', { className: 'strip' }, badge, side(0), mid, side(1));
+    const ballOn = turn.targets.length === 1 ? target : undefined;
+    const band = rail?.length
+      ? this.railRow(rail, ballOn, turn.player)
+      : frame
+        ? this.notes(frame, turn, raceTo)
+        : null;
+    this.board.replaceChildren(strip, band ?? '');
+    this.markWrap();
+  }
+
+  /** A small ball, as on the rail. */
+  private ballDot(id: string, extra = ''): HTMLElement {
+    const art = ballArt(id);
+    const dot = h(
+      'span',
+      {
+        className: `rb${art.stripe ? ' stripe' : ''}${art.number ? '' : ' plain'}${extra ? ` ${extra}` : ''}`,
+      },
+      art.number ?? '',
+    );
+    dot.style.setProperty('--c', art.stripe ?? art.base);
+    return dot;
+  }
+
+  /** Points games: the break, what is on, what is left, and what is needed, as broadcast notes. */
+  private notes(frame: BoardFrame, turn: Turn, raceTo: number): HTMLElement | null {
+    const out: HTMLElement[] = [];
+    const note = (cls: string, ...parts: (Node | string)[]) =>
+      out.push(h('span', { className: `note ${cls}` }, ...parts));
+    const b = (text: string | number) => h('b', {}, String(text));
+    if (frame.break > 0) note('hot', 'break', b(frame.break));
+    if (frame.remaining !== null) {
+      // Snooker: the ball on, the points left and any snookers needed.
+      const target = turn.targets[0];
+      if (turn.freeBall) note('', b('free ball'));
+      else if (target) {
+        const label = onLabel(turn);
+        note(
+          '',
+          'on',
+          target.startsWith('red') || label === 'a colour' ? '' : this.ballDot(target),
+          b(label),
         );
-    this.board.replaceChildren(side(0), mid, side(1));
+      }
+      note('', b(frame.remaining), 'left');
+      const snookers = snookersRequired(frame.points, frame.remaining, turn.targets);
+      if (snookers > 0) note('warn', b(snookers), `snooker${snookers > 1 ? 's' : ''} req.`);
+    } else {
+      // The ball each player strikes (billiards), or any ball (Free pyramid).
+      if (turn.cueBallChoices) note('', b('any ball'));
+      else if (turn.cueBall && turn.cueBall !== 'cue') note('', 'playing', this.ballDot(turn.cueBall));
+      if (turn.mustCall) note('', b('call your shots'));
+      if (raceTo > 1 && frame.target) note('', 'game to', b(frame.target));
+    }
+    if (!out.length) return null;
+    return h('div', { className: 'band notes' }, ...out);
+  }
+
+  /**
+   * Puts the band (rail or notes) on the names' line when the top bar has room for both, else
+   * under them (`wrapped`). Measured from the natural widths, so the board is only as wide as it
+   * needs to be either way. Phones in portrait always stack.
+   */
+  private markWrap(): void {
+    const board = this.board;
+    const strip = board.querySelector<HTMLElement>('.strip');
+    const band = board.querySelector<HTMLElement>('.band');
+    const bar = board.parentElement;
+    if (!strip || !band || !bar || board.hidden) {
+      board.classList.remove('wrapped');
+      return;
+    }
+    if (window.matchMedia('(max-width: 560px)').matches) {
+      board.classList.add('wrapped');
+      return;
+    }
+    board.classList.add('measure');
+    const need = strip.offsetWidth + band.offsetWidth + 2;
+    board.classList.remove('measure');
+    const css = getComputedStyle(bar);
+    const gap = parseFloat(css.columnGap) || 0;
+    let room = bar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    for (const el of bar.children)
+      if (el !== board && (el as HTMLElement).offsetWidth) room -= (el as HTMLElement).offsetWidth + gap;
+    board.classList.toggle('wrapped', need > room);
+  }
+
+  /** The balls in order, potted ones greyed out; the ball on is ringed. */
+  private railRow(rail: RailSegment[], on: string | undefined, player: number): HTMLElement {
+    const all = rail.flatMap((s) => s.balls);
+    const left = all.filter((b) => !b.down).length;
+    const ballDot = (b: { id: string; down: boolean }) => {
+      const art = ballArt(b.id);
+      const dot = h(
+        'span',
+        {
+          className: `rb${art.stripe ? ' stripe' : ''}${art.number ? '' : ' plain'}${b.down ? ' down' : ''}${b.id === on && !b.down ? ' on' : ''}`,
+          title: `${art.number ? `${b.id} ball` : 'Ball'}${b.down ? ': potted' : ''}`,
+        },
+        art.number ?? '',
+      );
+      dot.dataset.ball = b.id;
+      dot.style.setProperty('--c', art.stripe ?? art.base);
+      return dot;
+    };
+    return h(
+      'div',
+      { className: 'band rail', ariaLabel: `${left} of ${all.length} balls left` },
+      ...rail.map((seg) =>
+        h(
+          'span',
+          {
+            className: `rail-seg${seg.seat === undefined ? '' : ` seat${seg.seat === player ? ' mine' : ''}`}`,
+          },
+          seg.label ? h('span', { className: 'rail-label' }, seg.label) : '',
+          ...seg.balls.map(ballDot),
+        ),
+      ),
+    );
+  }
+
+  /** Greys out a ball on the rail as it drops, mid-shot (the board catches up after the shot). */
+  railPotted(id: string): void {
+    for (const el of this.board.querySelectorAll<HTMLElement>('.rail .rb'))
+      if (el.dataset.ball === id) el.classList.add('down');
   }
 
   setPushAvailable(can: boolean): void {
