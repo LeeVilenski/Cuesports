@@ -82,9 +82,10 @@ Not yet: the break box option, and fouls that need ball tracking in the hand (to
   foul ends the frame. Either player may concede.
 - Once only the black is left, a lead of more than 7 ends the frame at once (a foul on the last black
   ends the frame too, so snookers can't help).
+- No miss is called when the offender needs snookers, either before the stroke or once the penalty is
+  added: they are trying to lay a snooker, not dodging the ball on.
 
-Not yet: an "angled" cue ball in the pocket jaws (counts as snookered), and the refinements to the miss
-rule when a player needs snookers.
+Not yet: an "angled" cue ball in the pocket jaws (counts as snookered).
 
 ## English pool
 

@@ -6,16 +6,26 @@ import {
   LatheGeometry,
   Mesh,
   MeshStandardMaterial,
-  Path,
   Shape,
+  ShapeGeometry,
   type Texture,
   Vector2,
+  Vector3,
 } from 'three';
-import { buildSnookerPocket, snookerPocketMaterials, type Vec3 } from './snooker-pocket';
+import {
+  buildSnookerPocket,
+  gridMesh,
+  snookerPocketMaterials,
+  type SnookerPocketMaterials,
+  type Vec3,
+} from './snooker-pocket';
+import type { PocketLeather, SnookerPlan } from './snooker-rails';
 
 /**
  * A full-size snooker table, after match tables such as the Riley Aristocrat:
  * - 3569 x 1778mm playing area, about 136mm of cushion and rail each side (3.84 x 2.05m overall);
+ * - six cushion rails, each timber carrying its own cushion, joined at the pockets by the
+ *   leather-covered pocket tops, which also round off the corners (see snooker-rails.ts);
  * - 851–876mm from the floor to the top of the cushion (WPBSA);
  * - a 45mm slate bed, under mahogany rails with rounded edges and a moulding beneath;
  * - a deep panelled frieze, recessed round each pocket so the net and ball rails hang free;
@@ -25,8 +35,6 @@ export const SNOOKER_BODY = {
   /** Floor to the top of the cushion. */
   height: 0.865,
   slate: 0.045,
-  /** Radius of the rounded outer corners of the rails. */
-  cornerRadius: 0.03,
   /** The rail comes down just over the slate's edge, no further. */
   railBottom: -0.047,
   mouldingBottom: -0.047,
@@ -176,16 +184,18 @@ export interface SnookerBodyParams {
   /** Outer half-sizes of the rails. */
   hx: number;
   hy: number;
-  /** The cut-out in the rails for the cushions and pockets. */
-  railHole: readonly Vec2[];
+  /** The six rails, their cushions and the pocket tops, in plan. */
+  plan: SnookerPlan;
   pockets: readonly {
     pocket: PocketSpec;
     outline: readonly Vec2[];
     centre: Vec2;
-    backRadius: number;
+    slateEdge: readonly Vec2[];
   }[];
   wood: MeshStandardMaterial;
   cloth: MeshStandardMaterial;
+  /** The cushions' cloth. */
+  cushion: MeshStandardMaterial;
   /** The room's environment map, for the parts below the rails. */
   env: Texture | null;
 }
@@ -212,10 +222,40 @@ export function buildSnookerBody(q: SnookerBodyParams): {
   roomLit(wood, 0.6);
   roomLit(dark, 0.8);
 
-  // Rails: from the slate's edge up to the rail top, rounded along the top.
-  const rail = roundedRect(hx, hy, B.cornerRadius);
-  rail.holes.push(new Path(q.railHole.map((p) => new Vector2(p.x, p.y))));
-  g.add(slab(rail, B.railBottom, q.railTop, 0.006, wood));
+  // The six rails, each its timber and its own cushion. The cushions' noses are rounded back from the
+  // nose line (which stays where the physics has it); their backs run in under the timber.
+  const mats = snookerPocketMaterials();
+  for (const mat of Object.values(mats)) roomLit(mat, mat.envMapIntensity * 0.2);
+  const nose = 0.005;
+  const below = 0.01;
+  for (const r of q.plan.rails) {
+    g.add(slab(toShape(r.timber), B.railBottom, q.railTop, 0.01, wood));
+    // A bead moulding along the rail's outside, just above its bottom edge.
+    const [a, b] = r.face;
+    const o = r.out;
+    const bead = [
+      { x: a.x - o.x * 0.02, y: a.y - o.y * 0.02 },
+      { x: b.x - o.x * 0.02, y: b.y - o.y * 0.02 },
+      { x: b.x + o.x * 0.006, y: b.y + o.y * 0.006 },
+      { x: a.x + o.x * 0.006, y: a.y + o.y * 0.006 },
+    ];
+    g.add(slab(toShape(bead), B.railBottom - 0.004, B.railBottom + 0.018, 0.0055, wood));
+    const cushion = new Mesh(
+      new ExtrudeGeometry(toShape(r.cushion), {
+        depth: q.cushionTop + below - 2 * nose,
+        bevelEnabled: true,
+        bevelThickness: nose,
+        bevelSize: nose,
+        bevelOffset: -nose,
+        bevelSegments: 4,
+      }),
+      q.cushion,
+    );
+    cushion.position.z = -below + nose;
+    g.add(cushion);
+  }
+  // The pockets' leather tops, joining the rails.
+  for (const pk of q.plan.pockets) g.add(pocketLeather(pk.leather, q.cushionTop, mats));
 
   // The frieze, set well back under the rails (so the corner nets and ball rails hang clear of it),
   // with small recesses where the nets need room.
@@ -277,8 +317,6 @@ export function buildSnookerBody(q: SnookerBodyParams): {
   const floorZ = q.cushionTop - B.height;
   const blockTop = B.friezeBottom - 0.028;
   const blockBottom = blockTop - 0.11;
-  const mats = snookerPocketMaterials();
-  for (const mat of Object.values(mats)) roomLit(mat, mat.envMapIntensity * 0.2);
   const brass = mats.brass;
   const legAt: { x: number; y: number; w: number; d: number }[] = [];
   // Evenly spaced along the sides: corner legs at ±cornerX, the others a third of the way in.
@@ -318,18 +356,14 @@ export function buildSnookerBody(q: SnookerBodyParams): {
         pocket: pk.pocket,
         outline: pk.outline,
         centre: pk.centre,
-        backRadius: pk.backRadius,
-        railTop: q.railTop,
-        hx,
-        hy,
-        cornerRadius: B.cornerRadius,
-        railWidth: q.trim.railWidth,
+        slateEdge: pk.slateEdge,
         slate: B.slate,
         // Just inside the rail edge, under its overhang, well clear of the frieze.
         runnerOut: hy - 0.03,
         ballRadius: q.table.balls.object.radius,
         wellDepth: B.wellDepth,
         cloth: q.cloth,
+        netTop: NET_TOP,
       },
       mats,
     );
@@ -337,4 +371,129 @@ export function buildSnookerBody(q: SnookerBodyParams): {
     runners.set(pk.pocket.id, built.runner);
   }
   return { group: g, runners, floorZ };
+}
+
+/** The net hangs from just under the leather's lip, all round the hole. */
+const NET_TOP = -0.006;
+
+/** Leather tiles for the grain: UVs in tiles of this many metres. */
+const LEATHER_TILE = 0.12;
+
+/**
+ * A pocket's leather: a rounded band behind the hole from one rail's end to the other (at a corner
+ * a quarter ring making the corner of the table; at a middle pocket straight across, deep at its
+ * ends and thin in the middle where the hole's back comes closest to the outside). Its top is level with the cushions, below the wooden rails, rolled over into the
+ * hole on the inside and down the outside to a short apron with a stitched seam near the top and a
+ * scalloped hem. Like moulded leathers it flares at its ends. Inside, its lip turns down a little
+ * way into the hole, and the net hangs from just under it.
+ */
+function pocketLeather(lt: PocketLeather, cushionTop: number, m: SnookerPocketMaterials): Group {
+  const g = new Group();
+  const B = SNOOKER_BODY;
+  // The profile is drawn for a band of nominal width; `at` fits it to the band's real width.
+  const ri = 0;
+  const ro = 0.024;
+  const top = cushionTop + 0.001;
+  const seam = top - 0.016;
+  const hem = B.railBottom - 0.006;
+  // The cross-section, (radius, height), from the bottom of the lining in the hole, over the top,
+  // and down the outside to the hem.
+  const prof: [number, number][] = [
+    // Just inside the hole's cloth lining, so the leather is what shows.
+    [ri - 0.0005, NET_TOP - 0.004],
+    [ri - 0.0015, NET_TOP + 0.004],
+    [ri - 0.0015, top - 0.012],
+    [ri + 0.0015, top - 0.006],
+    [ri + 0.005, top - 0.0018],
+    [ri + 0.011, top - 0.0003],
+    [(ri + ro) / 2, top],
+    [ro - 0.011, top - 0.0003],
+    [ro - 0.005, top - 0.0018],
+    [ro - 0.0005, top - 0.006],
+    [ro + 0.0015, top - 0.011],
+    [ro + 0.002, seam + 0.002],
+    [ro + 0.0012, seam],
+    [ro + 0.002, seam - 0.002],
+    [ro + 0.002, hem + 0.004],
+    [ro + 0.001, hem],
+    [ro - 0.003, hem],
+  ];
+  const mid = (ri + ro) / 2;
+  const total = lt.along[lt.along.length - 1]!;
+  // A point across the band at profile "radius" r and height z, at point i along it: the inner half
+  // of the profile measured from the band's inside edge, the outer half from its outside edge, so
+  // the rolls keep their shape however wide the band is.
+  const at = (i: number, r: number, z: number) => {
+    const a = lt.inside[i]!;
+    const b = lt.outside[i]!;
+    const w = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = { x: (b.x - a.x) / w, y: (b.y - a.y) / w };
+    const o = r < mid ? r - ri : w - (ro - r);
+    return new Vector3(a.x + n.x * o, a.y + n.y * o, z);
+  };
+  const normalAt = (i: number) => {
+    const a = lt.inside[i]!;
+    const b = lt.outside[i]!;
+    const w = Math.hypot(b.x - a.x, b.y - a.y);
+    return { x: (b.x - a.x) / w, y: (b.y - a.y) / w };
+  };
+  // Moulded leathers flare at their ends, like a bell: the apron outwards and the lip into the
+  // hole, more the further down, and the top rises a little where it meets each rail.
+  const flare = (t: number) => {
+    const e = Math.min(t * total, (1 - t) * total) / 0.04;
+    return e < 1 ? (1 - e) * (1 - e) : 0;
+  };
+  const shaped = (r: number, z: number, t: number): [number, number] => {
+    const f = flare(t);
+    const rise = 0.003 * f;
+    if (r >= mid) {
+      const d = Math.min(1, Math.max(0, (top - z) / (top - hem)));
+      return [r + 0.014 * f * Math.pow(d, 1.3), z + rise * (1 - d)];
+    }
+    const d = Math.min(1, Math.max(0, (top - z) / (top - NET_TOP)));
+    return [r - 0.007 * f * Math.pow(d, 1.3), z + rise * (1 - d)];
+  };
+  // The hem is scalloped, as the leathers are cut.
+  const lobes = Math.max(4, Math.round(total / 0.018));
+  const scallop = (t: number) => 0.004 * Math.sqrt(Math.abs(Math.sin(Math.PI * lobes * t)));
+  const hemAt = prof.length - 3;
+  const profAt = (t: number): [number, number][] =>
+    prof.map(([r, z], i) => shaped(r, i >= hemAt ? z - scallop(t) : z, t));
+  const tOf = (i: number) => lt.along[i]! / total;
+  const grid: Vector3[][] = lt.inside.map((_, i) => profAt(tOf(i)).map(([r, z]) => at(i, r, z)));
+  g.add(new Mesh(gridMesh(grid, LEATHER_TILE), m.leather));
+  // The two ends, against the rails' ends: the cross-section, closed along the bottom.
+  for (const i of [0, lt.inside.length - 1]) {
+    const shape = new Shape(profAt(tOf(i)).map(([r, z]) => new Vector2(r, z)));
+    const geo = new ShapeGeometry(shape);
+    const pos = geo.getAttribute('position');
+    for (let k = 0; k < pos.count; k++) {
+      const v = at(i, pos.getX(k), pos.getY(k));
+      pos.setXYZ(k, v.x, v.y, v.z);
+    }
+    geo.computeVertexNormals();
+    g.add(new Mesh(geo, m.leather));
+  }
+  // White thread where the net is sewn on: a row round the outside, along the seam, and one round
+  // the inside of the lip, where the net hangs from.
+  const up = new Vector3(0, 0, 1);
+  const dashGeo = new BoxGeometry(0.004, 0.0011, 0.0008);
+  const row = (r: number, z: number, facing: 1 | -1) => {
+    let next = 0;
+    lt.inside.forEach((_, i) => {
+      if (i === 0 || i === lt.inside.length - 1 || lt.along[i]! < next) return;
+      next = lt.along[i]! + 0.006;
+      const t = tOf(i);
+      const n = normalAt(i);
+      const out = new Vector3(n.x * facing, n.y * facing, 0);
+      const d = new Mesh(dashGeo, m.stitch);
+      d.matrixAutoUpdate = false;
+      const [rr, zz] = shaped(r, z, t);
+      d.matrix.makeBasis(new Vector3(-out.y, out.x, 0), up, out).setPosition(at(i, rr, zz));
+      g.add(d);
+    });
+  };
+  row(ro + 0.0024, seam + 0.0045, 1);
+  row(ri - 0.0024, NET_TOP + 0.003, -1);
+  return g;
 }

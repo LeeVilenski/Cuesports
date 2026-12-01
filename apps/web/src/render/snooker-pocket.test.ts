@@ -15,6 +15,7 @@ vi.mock('./textures', async () => {
     clothTexture: t,
     woodTexture: t,
     leatherTexture: t,
+    leatherBump: t,
     netTexture: t,
   };
 });

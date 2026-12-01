@@ -186,6 +186,27 @@ describe('snooker: fouls', () => {
     expect(again.balls.find((b) => b.id === 'red1')!.pos).toEqual({ x: 0.3, y: 0.3 });
   });
 
+  it('no miss is called when the offender needs snookers', () => {
+    const balls = position({ cue: [0, 0], red1: [0.6, 0], pink: [1.0, 0.2], black: [1.4, 0] });
+    // Red (1) + pink + black left: 1 + 7 + 6 + 7 = 21. Trailing by 30 before the shot.
+    const j = R.judge(
+      state({ scores: [2, 32], misses: [2, 0] }),
+      {},
+      balls,
+      shot(balls, [strike, hit('pink')]),
+      opts,
+    );
+    expect(j.message).not.toContain('Foul and a miss');
+    expect(j.frame).toBeNull();
+    expect(j.state.misses[0]).toBe(0);
+    // Only needing snookers after the penalty counts too: 18 behind, then 24 behind with 21 left.
+    const after = R.judge(state({ scores: [2, 20] }), {}, balls, shot(balls, [strike, hit('pink')]), opts);
+    expect(after.message).not.toContain('Foul and a miss');
+    // Still in it after the penalty: a miss.
+    const level = R.judge(state(), {}, balls, shot(balls, [strike, hit('pink')]), opts);
+    expect(level.message).toContain('Foul and a miss');
+  });
+
   it('three misses in a row with a clear view lose the frame', () => {
     const balls = position({ cue: [0, 0], red1: [0.6, 0], black: [1.4, 0] });
     let s = state({ misses: [2, 0] });
