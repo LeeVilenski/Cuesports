@@ -306,11 +306,12 @@ export function buildSnookerPocket(
     const dx = Math.cos(th);
     const dy = Math.sin(th);
     const edge = rayToRoundedBox(p.position.x, p.position.y, dx, dy, q.hx, q.hy, q.cornerRadius);
-    // Along the rail (at the ends of a middle pocket's leather) it stops on the rail top and the
-    // "flap" runs down into the wood, out of sight.
-    const reach = p.kind === 'corner' ? 0.2 : 0.075;
-    const overEdge = edge + 0.003 <= rIn + reach;
-    const rOut = Math.min(edge + 0.003, rIn + reach);
+    // The leather is a narrow welt around the mouth, not a broad sheet laid over the rail.
+    // Keep its top return to a small, consistent width; the outside flap then drops down the
+    // vertical rail face. The former 75–200mm reach made the pocket look like a leather cap.
+    const weltWidth = p.kind === 'corner' ? 0.032 : 0.026;
+    const overEdge = edge + 0.003 <= rIn + weltWidth;
+    const rOut = Math.min(edge + 0.003, rIn + weltWidth);
     // The flap is deepest in the middle and rounds off towards the ends.
     const f = Math.cos(((th - at) / span) * (Math.PI / 2));
     const flap = 0.02 + 0.045 * Math.pow(Math.max(0, f), 1.3);
