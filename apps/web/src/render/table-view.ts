@@ -437,7 +437,7 @@ export function buildTableView(
     const inner = backRadius(geo, p.id);
 
     if (snooker) {
-      snookerPockets.push({ pocket: p, outline: holes.get(p.id)!, centre });
+      snookerPockets.push({ pocket: p, outline: holes.get(p.id)!, centre, slateEdge: edge });
       continue;
     }
 
