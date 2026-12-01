@@ -409,7 +409,7 @@ test('career: training plays with your own reach', async ({ page }) => {
   await page.reload();
   await page.getByRole('button', { name: /^Career/ }).click();
   await page.getByRole('button', { name: /^Training/ }).click();
-  await page.getByRole('button', { name: /^Cueing: Straight in/ }).click();
+  await page.getByRole('button', { name: /^Cueing: Long red/ }).click();
   // A starting player can't use the full power bar: the rest of it is shaded.
   await expect(page.locator('.power-cap')).toBeVisible();
   await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
