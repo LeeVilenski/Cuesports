@@ -429,6 +429,7 @@ export function buildTableView(
       hx,
       hy,
       railHole,
+      railSegments: geo.segments,
       pockets: snookerPockets,
       wood: woodMat,
       cloth: cushionMat,
