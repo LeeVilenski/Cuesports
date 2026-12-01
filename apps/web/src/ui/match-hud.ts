@@ -116,6 +116,12 @@ export class MatchHud {
       cb.onPushOut(this.pushOn);
     });
     this.toast.addEventListener('click', () => (this.toast.hidden = true));
+    // Shot messages sit just below the scoreboard, however tall it is.
+    // The ball rail rides on the names' line when it fits; the board styles itself for either.
+    new ResizeObserver(() => {
+      this.markWrap();
+      document.documentElement.style.setProperty('--board-h', `${this.board.offsetHeight}px`);
+    }).observe(this.board);
     this.root.append(
       this.xpPop,
       this.pressure,
@@ -146,16 +152,18 @@ export class MatchHud {
       turn: Turn;
       /** Snooker: points in the frame, current break, points remaining. */
       frame?: { points: [number, number]; break: number; remaining: number | null } | null;
+      /** Rotation games: every object ball in order, and whether it is down (the TV ball rail). */
+      rail?: { id: string; down: boolean }[] | null;
     } | null,
   ): void {
     this.board.hidden = info === null;
     if (!info) return;
-    const { players, score, raceTo, turn, frame } = info;
+    const { players, score, raceTo, turn, frame, rail } = info;
     const side = (i: number) =>
       h(
         'div',
         { className: `side${turn.player === i ? ' active' : ''}` },
-        h('span', { className: 'name' }, players[i]!),
+        h('span', { className: 'name', title: players[i]! }, players[i]!),
         frame ? h('span', { className: 'frames', title: 'Frames' }, `(${score[i]})`) : '',
         h('span', { className: 'score' }, String(frame ? frame.points[i] : score[i])),
         turn.player === i && turn.fouls > 0
@@ -206,7 +214,45 @@ export class MatchHud {
           on,
           (turn.visits ?? 1) > 1 ? h('small', {}, `${turn.visits} visits`) : '',
         );
-    this.board.replaceChildren(side(0), mid, side(1));
+    const strip = h('div', { className: 'strip' }, side(0), mid, side(1));
+    this.board.replaceChildren(strip, rail?.length ? this.railRow(rail, target) : '');
+    this.markWrap();
+  }
+
+  /** Notes whether the ball rail has wrapped under the names (it then gets a top border). */
+  private markWrap(): void {
+    const strip = this.board.querySelector<HTMLElement>('.strip');
+    const rail = this.board.querySelector<HTMLElement>('.rail');
+    this.board.classList.toggle('wrapped', !!strip && !!rail && rail.offsetTop > strip.offsetTop);
+  }
+
+  /** The balls in order, potted ones greyed out; the ball on is ringed. */
+  private railRow(rail: { id: string; down: boolean }[], on: string | undefined): HTMLElement {
+    const left = rail.filter((b) => !b.down).length;
+    return h(
+      'div',
+      { className: 'rail', ariaLabel: `${left} of ${rail.length} balls left` },
+      ...rail.map((b) => {
+        const art = ballArt(b.id);
+        const dot = h(
+          'span',
+          {
+            className: `rb${art.stripe ? ' stripe' : ''}${b.down ? ' down' : ''}${b.id === on && !b.down ? ' on' : ''}`,
+            title: `${b.id} ball${b.down ? ': potted' : ''}`,
+          },
+          b.id,
+        );
+        dot.dataset.ball = b.id;
+        dot.style.setProperty('--c', art.stripe ?? art.base);
+        return dot;
+      }),
+    );
+  }
+
+  /** Greys out a ball on the rail as it drops, mid-shot (the board catches up after the shot). */
+  railPotted(id: string): void {
+    for (const el of this.board.querySelectorAll<HTMLElement>('.rail .rb'))
+      if (el.dataset.ball === id) el.classList.add('down');
   }
 
   setPushAvailable(can: boolean): void {

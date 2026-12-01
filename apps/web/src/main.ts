@@ -647,6 +647,18 @@ function loadRack(): void {
   placePlayers();
 }
 
+/** Rotation games: the object balls in number order and which are down, for the scoreboard. */
+function ballRail(): { id: string; down: boolean }[] | null {
+  const game = match?.config.game;
+  if (game !== 'nine-ball' && game !== 'ten-ball') return null;
+  const n = game === 'nine-ball' ? 9 : 10;
+  return Array.from({ length: n }, (_, i) => {
+    const id = String(i + 1);
+    const b = balls.find((x) => x.id === id);
+    return { id, down: !b || b.state === 'pocketed' };
+  });
+}
+
 /** Updates the HUD and controls for whoever is at the table now. */
 function syncTurn(): void {
   if (!match) return;
@@ -665,6 +677,7 @@ function syncTurn(): void {
     raceTo: match.config.raceTo,
     turn: t,
     frame: match.framePoints,
+    rail: ballRail(),
   });
   matchHud.setPushAvailable(t.canPushOut && !match.rackResult);
   matchHud.showDecision(
@@ -2975,6 +2988,10 @@ function frame(now: number): void {
         // A short buzz as a ball drops.
         if (c.kind === 'drop' && haptics) navigator.vibrate?.(18);
       }
+    // The scoreboard's ball rail greys a ball out as it drops.
+    if (match && !replaying)
+      for (const e of playing.events)
+        if (e.type === 'pocket' && e.t > heardTo && e.t <= playT) matchHud.railPotted(e.ball);
     heardTo = playT;
     // The drop animation keeps running after the simulation ends.
     ballsView.showFrame(playing, playT);
