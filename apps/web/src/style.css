@@ -561,19 +561,36 @@ input {
    Less intrusive match HUD (playtest: the scoreboard and sheets covered too much of the table).
    These rules override the earlier ones. */
 
-/* Scoreboard: a compact strip in the top bar, beside the menu button. */
+/* Scoreboard: a compact strip in the top bar, beside the menu button. Names get all the room the
+   bar has (they only shorten when it runs out); rotation games add the ball rail underneath. */
 .top .scoreboard {
   position: static;
   translate: none;
   flex: 0 1 auto;
+  flex-direction: column;
   min-width: 0;
-  height: 36px;
+  margin-inline: auto;
   font-size: 12px;
   border-radius: 10px;
 }
 
+.scoreboard .strip {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.top .scoreboard .strip {
+  height: 36px;
+}
+
 .top:has(.scoreboard:not([hidden])) .status {
   display: none;
+}
+
+.scoreboard .side {
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .top .scoreboard .side {
@@ -582,7 +599,8 @@ input {
 }
 
 .top .scoreboard .name {
-  max-width: 9ch;
+  min-width: 2ch;
+  max-width: 22ch;
 }
 
 .top .scoreboard .score {
@@ -594,6 +612,7 @@ input {
 }
 
 .top .scoreboard .mid {
+  flex: 0 0 auto;
   flex-direction: row;
   gap: 6px;
   padding: 0 6px;
@@ -605,6 +624,94 @@ input {
   display: none; /* race / best-of: shown on the result bar instead */
 }
 
+/* The ball rail: every ball in order, as on a TV broadcast; potted balls fade to grey. */
+.scoreboard .rail {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+  padding: 3px 8px 4px;
+  border-top: 1px solid var(--glass-line);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.rail .rb {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  font-size: 8.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: #111;
+  /* A white number disc on the ball's colour; stripes get a white band top and bottom. */
+  background: radial-gradient(circle, #fff 0 42%, transparent 44%), var(--c);
+  box-shadow: inset -2px -2px 3px rgba(0, 0, 0, 0.35);
+  transition:
+    opacity 0.35s,
+    filter 0.35s,
+    transform 0.35s;
+}
+
+.rail .rb.stripe {
+  background:
+    radial-gradient(circle, #fff 0 42%, transparent 44%),
+    linear-gradient(#f7f3e8 0 20%, var(--c) 20% 80%, #f7f3e8 80%);
+}
+
+.rail .rb.on {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.rail .rb.down {
+  opacity: 0.28;
+  filter: grayscale(1);
+  transform: scale(0.82);
+}
+
+/* Narrow screens: the two players stack, each name across the width, the ball on beside them. */
+@media (max-width: 560px) {
+  .top .scoreboard .strip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'a m'
+      'b m';
+    height: auto;
+  }
+
+  .top .scoreboard .strip > .side:first-child {
+    grid-area: a;
+  }
+
+  .top .scoreboard .strip > .side:last-child {
+    grid-area: b;
+  }
+
+  .top .scoreboard .strip > .mid {
+    grid-area: m;
+    flex-direction: column;
+    gap: 1px;
+    border-left: 1px solid var(--glass-line);
+  }
+
+  .top .scoreboard .side {
+    height: 22px;
+    padding: 0 8px;
+  }
+
+  .top .scoreboard .side .score {
+    margin-left: auto;
+    padding-left: 8px;
+  }
+
+  .top .scoreboard .name {
+    max-width: none;
+  }
+}
+
 .top .ball-on .dot {
   width: 18px;
   height: 18px;
@@ -613,7 +720,8 @@ input {
 
 /* Shot messages: one small note under the top bar that fades; tap to hide. */
 .toast {
-  top: calc(52px + var(--safe-t));
+  /* Below the top bar, or below the scoreboard when it is taller (the ball rail, stacked names). */
+  top: calc(max(52px, 14px + var(--board-h, 0px)) + var(--safe-t));
   max-width: min(70vw, 460px);
   padding: 4px 10px;
   font-size: 12px;
@@ -680,7 +788,7 @@ input {
   }
 
   .toast {
-    top: calc(46px + var(--safe-t));
+    top: calc(max(46px, 12px + var(--board-h, 0px)) + var(--safe-t));
   }
 
   .power {
