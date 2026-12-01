@@ -414,8 +414,7 @@ export function buildSnookerPocket(
 
       // Matching countersunk fixing on the vertical return, aligned with the top fixing.
       const sideScrew = new Mesh(new CylinderGeometry(0.0023, 0.0023, 0.0014, 14), m.brass);
-      if (onLong) sideScrew.rotation.x = Math.PI / 2;
-      else sideScrew.rotation.z = Math.PI / 2;
+      if (!onLong) sideScrew.rotation.z = Math.PI / 2;
       sideScrew.position.set(
         face.x + (onLong ? 0 : Math.sign(e.x) * 0.0015),
         face.y + (onLong ? Math.sign(e.y) * 0.0015 : 0),
