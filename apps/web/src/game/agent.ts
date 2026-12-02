@@ -294,11 +294,38 @@ export function betweenRounds(state: CareerState, seed: number, stat?: string): 
   if (!run || !e || !opp) return [];
   const rng = new Rng(seed);
   const o = opponent(opp.id);
-  const won = pick(rng, ['Nice work.', "That's more like it.", 'Job done.', 'Good. Keep that going.']);
+  const left = rounds(e) - run.round;
+  const won =
+    left === 1
+      ? pick(rng, [
+          'One more. Just one more.',
+          "You're in the final, kid. Breathe.",
+          "Final's yours to take. Don't look at the trophy yet.",
+          "That's the hard part done. Now the hardest part.",
+        ])
+      : left === 2
+        ? pick(rng, [
+            "Semi-finals. Now we're talking.",
+            'Last four. The room gets quieter from here.',
+            'Good. Two more like that and we celebrate.',
+          ])
+        : pick(rng, [
+            'Nice work.',
+            "That's more like it.",
+            'Job done.',
+            'Good. Keep that going.',
+            'Through. No fuss, no drama. I like that.',
+            "That'll do. Don't celebrate, there's more to play.",
+            'Tidy. Get a drink of water and sit down.',
+          ]);
   const next =
     opp.id === topSeed(run)?.id
       ? `${o.name} next, in the ${roundName(e, run.round).toLowerCase()}. Top seed. ${o.style}. This is the one.`
-      : `${o.name} in the ${roundName(e, run.round).toLowerCase()}. ${o.style}.`;
+      : pick(rng, [
+          `${o.name} in the ${roundName(e, run.round).toLowerCase()}. ${o.style}.`,
+          `Next up, ${o.name}. ${o.style}.`,
+          `It's ${o.name} in the ${roundName(e, run.round).toLowerCase()}. ${o.style}, so be ready for it.`,
+        ]);
   const { form } = matchLevel(state, run, opp);
   const word = formWord(form);
   const day = word
@@ -309,47 +336,188 @@ export function betweenRounds(state: CareerState, seed: number, stat?: string): 
       ]
     : [];
   const [w, l] = state.h2h[opp.id] ?? [0, 0];
-  const grudge = isRival(state, opp.id)
+  const history = isRival(state, opp.id)
     ? [`Your rival. ${o.name} has beaten you ${l} time${l === 1 ? '' : 's'} to your ${w}. Not today.`]
-    : [];
-  return [stat ? `${won} ${stat}` : won, next, ...day, ...grudge];
+    : w + l >= 2
+      ? [
+          w > l
+            ? `You've had the better of ${o.name} before: ${w}-${l}. They'll remember that.`
+            : w < l
+              ? `${o.name} leads you ${l}-${w}. Time to start evening that up.`
+              : `You and ${o.name} are ${w}-${l}. Somebody's going ahead today.`,
+        ]
+      : [];
+  return [stat ? `${won} ${stat}` : won, next, ...day, ...history];
 }
 
-/** Joe's verdict on the whole event. */
+/** Titles won in a row, counting back from the most recent event. */
+export function titleStreak(log: CareerState['log']): number {
+  let n = 0;
+  for (let i = log.length - 1; i >= 0 && log[i]!.champion; i--) n++;
+  return n;
+}
+
+/** Events in a row where Joe's target was missed. */
+export function missStreak(log: CareerState['log']): number {
+  let n = 0;
+  for (let i = log.length - 1; i >= 0 && log[i]!.reached < log[i]!.target && !log[i]!.champion; i--) n++;
+  return n;
+}
+
+/** Titles in your last few events. */
+const recentTitles = (log: CareerState['log'], n = 5): number =>
+  log.slice(-n).filter((l) => l.champion).length;
+
+/** Who knocked you out, and how: for Joe's verdict. */
+export interface Exit {
+  /** The player who beat you. */
+  by: string;
+  /** They were the top seed. */
+  topSeed?: boolean;
+}
+
+/**
+ * Joe's verdict on the whole event. He judges the result against his target, but he remembers
+ * what came before: a run of titles buys you a bad week, and a rival or the top seed is a fair
+ * excuse. `before` is the career before this event was logged.
+ */
 export function debrief(
+  before: CareerState,
   e: CareerEvent,
   reached: number,
   target: number,
   champion: boolean,
   seed: number,
   stat?: string,
+  exit?: Exit,
 ): string[] {
-  const rng = new Rng(seed);
+  const rng = new Rng(seed + before.log.length * 131);
   const diff = reached - target;
-  const verdict = champion
-    ? pick(rng, [
-        `Champion! The ${e.title} is yours. I told you there was something there.`,
-        'You only went and won it! Drinks are on me. Well, one drink.',
-      ])
-    : diff > 0
-      ? pick(rng, [
-          'Better than I asked for. Much better.',
-          "That's beyond what I wanted. Phone's going to ring.",
-        ])
-      : diff === 0
-        ? pick(rng, ["That's what I asked for. Solid.", 'Target met. No complaints from me.'])
-        : diff === -1
+  const streak = titleStreak(before.log);
+  const recent = recentTitles(before.log);
+  const misses = missStreak(before.log);
+  const defending = (before.best[e.id] ?? 0) >= rounds(e);
+  const o = exit && opponent(exit.by);
+  const rival = !!exit && isRival(before, exit.by);
+  const [w, l] = (exit && before.h2h[exit.by]) || [0, 0];
+
+  let verdict: string;
+  if (champion) {
+    verdict =
+      streak >= 2
+        ? pick(rng, [
+            `That's ${streak + 1} titles in a row. I've stopped being surprised, and I've started enjoying it.`,
+            `${streak + 1} on the bounce. They're going to start drawing lots to avoid you.`,
+            `Another one. ${streak + 1} straight. I'm running out of shelf space for you, kid.`,
+          ])
+        : defending
           ? pick(rng, [
-              'Not quite what I wanted, but not the end of the world.',
-              'Close. Not close enough, but close.',
+              `Defended it. Winning a title once is one thing. Winning it again is a player.`,
+              `Still the champion of the ${e.title}. Everyone came for you and nobody got you.`,
             ])
-          : pick(rng, [
-              'That was poor, kid, and you know it.',
-              "I stuck my neck out for that booking. Let's not do that again.",
-            ]);
-  const out =
-    reached === 0 ? 'Out in the first match.' : champion ? '' : `You won ${reached} of ${rounds(e)} matches.`;
-  return [verdict, ...(out ? [out] : []), ...(stat ? [stat] : [])];
+          : misses >= 2
+            ? pick(rng, [
+                "Champion! And after the few weeks we've had. I knew it was in there.",
+                "Now that's how you end a slump. Champion. I'm not going to say I was worried. I was worried.",
+              ])
+            : pick(rng, [
+                `Champion! The ${e.title} is yours. I told you there was something there.`,
+                'You only went and won it! Drinks are on me. Well, one drink.',
+                `The ${e.title}, won. Ring your mother, kid.`,
+                "Champion. I didn't sit down for the whole final, and my knees aren't what they were.",
+                "You won it. Every match. That's not luck, that's a player.",
+              ]);
+  } else if (diff > 0) {
+    verdict = pick(rng, [
+      'Better than I asked for. Much better.',
+      "That's beyond what I wanted. Phone's going to ring.",
+      "I'd have taken that before we set off. I'd have bitten your hand off for it.",
+      "More than I asked for. Don't tell anyone I said so, they'll want a bigger fee.",
+    ]);
+  } else if (diff === 0) {
+    verdict = pick(rng, [
+      "That's what I asked for. Solid.",
+      'Target met. No complaints from me.',
+      'Did the job. Exactly the job, mind. Next time, a bit more.',
+      "That's the bar, and you cleared it. Good.",
+    ]);
+  } else if (streak >= 2) {
+    // A run of titles: losing one is not a crisis.
+    verdict = pick(rng, [
+      `Ah well. ${streak} titles on the bounce had to end somewhere.`,
+      `Can't win them all, though you've had a good go at it. ${streak} in a row before this one.`,
+      "Didn't win it. First time in a while I've had to say that. Don't make a habit of it.",
+    ]);
+  } else if (recent >= 2 || before.confidence >= 75) {
+    verdict = pick(rng, [
+      "Not your week. One bad event doesn't undo what you've been doing.",
+      'Off day. It happens to everyone. Even me, back when I could see the pockets.',
+      "Short of what I wanted, but I'm not worried about you. Not yet.",
+    ]);
+  } else if (exit?.topSeed || rival) {
+    verdict = rival
+      ? pick(rng, [
+          `${o!.name} again. That one's getting personal, isn't it?`,
+          `Beaten by ${o!.name}. Again. We need to work out what they're doing to you.`,
+        ])
+      : pick(rng, [
+          `Lost to the top seed. No shame in that, but I want you beating them, not losing well.`,
+          `${o!.name} is the top seed for a reason. Next time, though.`,
+        ]);
+  } else if (diff === -1) {
+    verdict = pick(rng, [
+      'Not quite what I wanted, but not the end of the world.',
+      'Close. Not close enough, but close.',
+      'One match short. That one match is the whole game, kid.',
+      "Nearly. I don't get paid for nearly, and neither do you.",
+    ]);
+  } else if (misses >= 2) {
+    verdict = pick(rng, [
+      `That's ${misses + 1} in a row now where you've come up short. Something needs to change.`,
+      `${misses + 1} events, ${misses + 1} times under target. I'm not angry. I'm thinking.`,
+    ]);
+  } else {
+    verdict = pick(rng, [
+      'That was poor, kid, and you know it.',
+      "I stuck my neck out for that booking. Let's not do that again.",
+      "Not good enough. You're better than that, which is what annoys me.",
+      "We'll put that one down to experience. Painful experience.",
+    ]);
+  }
+
+  const lost = exit && o ? roundName(e, reached).toLowerCase() : '';
+  const how = champion
+    ? ''
+    : !o
+      ? reached === 0
+        ? 'Out in the first match.'
+        : `You won ${reached === 1 ? 'a match' : `${reached} matches`} before going out.`
+      : reached === 0
+        ? pick(rng, [`${o.name} put you out in the ${lost}.`, `Out in the ${lost}, to ${o.name}.`])
+        : pick(rng, [
+            `You won ${reached === 1 ? 'one match' : `${reached} matches`}, then ${o.name} had you in the ${lost}.`,
+            `${reached === 1 ? 'One win' : `${reached} wins`}, then out to ${o.name} in the ${lost}.`,
+          ]);
+  const record =
+    !champion && o && !rival && w + l >= 2
+      ? [
+          l + 1 > w
+            ? `That's ${l + 1} times ${o.name}'s beaten you now. ${l + 1 >= 3 ? 'Starting to look like a habit.' : ''}`.trim()
+            : `You're still ${w}-${l + 1} against ${o.name}, mind. You know you can beat them.`,
+        ]
+      : [];
+  const closer =
+    champion || diff >= 0 || rng.next() < 0.4
+      ? []
+      : [
+          pick(rng, [
+            'Get on the practice table this week.',
+            "Sleep on it. Then forget it. That's the trick.",
+            "Have a look at your training. There's something in there for this.",
+            "We go again next week. That's the good thing about this game.",
+          ]),
+        ];
+  return [verdict, ...(how ? [how] : []), ...record, ...(stat ? [stat] : []), ...closer];
 }
 
 /** A short comment on how you played, from the last match's figures. */
@@ -491,6 +659,7 @@ function endWeek(s0: CareerState, played: string | null): CareerState {
           "tour card at the end of it. Have a look on the Tours tab. Until you choose, I'll keep finding you whatever's going.",
       ),
     );
+  if (s.week % CHECKIN_WEEKS === 0 && s.week < WEEKS) s = send(s, checkIn(s));
   const { state, seasonOver } = nextWeek(s);
   let out = state;
   if (seasonOver) {
@@ -552,6 +721,180 @@ function offers(s: CareerState): CareerState {
       action: { kind: 'nickname', choices: nicknameChoices(out) },
     });
   return out;
+}
+
+/** Letters for the things worth a letter: streaks, milestones, revenge, a slump, the bank balance. */
+function milestones(
+  before: CareerState,
+  s0: CareerState,
+  e: CareerEvent,
+  won: boolean,
+  oppId: string,
+  champion: boolean,
+): CareerState {
+  let s = s0;
+  const n = s.log.length;
+  const streak = titleStreak(s.log);
+  if (champion && (streak === 3 || streak === 5 || (streak >= 10 && streak % 5 === 0)))
+    s = send(
+      s,
+      message(
+        `streak-${n}`,
+        `${streak} in a row`,
+        streak === 3
+          ? `Three titles on the trot. I've been doing this forty years and I can count on my fingers the players ` +
+              "who've done that this early. Don't change a thing. Not your cue, not your socks, nothing."
+          : streak === 5
+            ? 'Five straight. People have started ringing me to ask who you are, and then ringing back to ask ' +
+              'what you eat for breakfast. I tell them nothing. Keep them guessing.'
+            : `${streak} in a row. I've run out of things to say, kid, and I always have something to say.`,
+      ),
+    );
+  const titles = s.log.filter((l) => l.champion).length;
+  if (champion && [5, 10, 25, 50, 100].includes(titles))
+    s = send(
+      s,
+      message(
+        `titles-${titles}`,
+        `Title number ${titles}`,
+        {
+          5: "Five titles. That's a proper cabinet now. When I first saw you play I'd have settled for one.",
+          10: "Ten titles. Double figures. Players I managed for twenty years never got there. I won't name names.",
+          25: "Twenty-five. I had a frame made for the first one. I'm going to need a bigger wall.",
+          50: 'Fifty titles, kid. Fifty. I want you to stop and look at that number for a minute before we go again.',
+          100: "A hundred. I don't know what to say. Actually I do: thank you for letting an old man come along.",
+        }[titles]!,
+      ),
+    );
+  // A first title in a game: Joe wants you good at everything.
+  const game = e.game;
+  const gameTitles = s.log.filter((l) => l.champion && careerEvent(l.event)?.game === game).length;
+  if (champion && gameTitles === 1 && titles > 1)
+    s = send(
+      s,
+      message(
+        `game-${game}`,
+        `Your first ${gameName(e)} title`,
+        `First ${gameName(e)} title. ${pick(new Rng(n * 17), [
+          "That's another string to your bow. The more games you can win, the more I can book you into.",
+          "Not everyone can switch between games like that. It's going to serve you well.",
+          'Put that one next to the others. A different game, the same result. I like that.',
+        ])}`,
+      ),
+    );
+  // Revenge on a rival.
+  const [w0, l0] = before.h2h[oppId] ?? [0, 0];
+  if (won && isRival(before, oppId) && l0 > w0)
+    s = send(
+      s,
+      message(
+        `revenge-${oppId}-${w0 + 1}`,
+        `${opponent(oppId).name}, beaten`,
+        `You finally got ${opponent(oppId).name}. I watched their face when the last ball went down. ` +
+          `It's ${w0 + 1}-${l0} now. Still behind, but they'll be thinking about you on the drive home.`,
+      ),
+    );
+  // A slump: three events under target in a row.
+  if (missStreak(s.log) === 3 && missStreak(before.log) === 2)
+    s = send(
+      s,
+      message(
+        `slump-${n}`,
+        'A word',
+        "Three in a row now under what I asked for. I'm not going to shout. Everyone has a stretch like this. " +
+          "Here's what we do: practise the boring shots, sleep properly, and go into the next one thinking about one " +
+          "match, not the whole event. You'll come out of it. They always do, the good ones.",
+      ),
+    );
+  // The bank balance.
+  for (const m of [1000, 5000, 10000, 25000, 50000, 100000])
+    if (before.money < m && s.money >= m)
+      s = send(
+        s,
+        message(
+          `bank-${m}`,
+          `£${m.toLocaleString('en-GB')} in the bank`,
+          m <= 1000
+            ? "You've got a grand in the bank. First thing: don't spend it. Second thing: maybe a new pair of shoes. Those ones squeak."
+            : m <= 10000
+              ? `£${m.toLocaleString('en-GB')} in the bank. You can play for a living now. Not many can say that.`
+              : `£${m.toLocaleString('en-GB')}. My accountant has started being nice to me, so thank you for that.`,
+        ),
+      );
+  return s;
+}
+
+/** How often Joe writes, in weeks, whatever's happened. */
+export const CHECKIN_WEEKS = 4;
+
+/** Stories from forty years in the game, told one at a time. */
+const STORIES = [
+  'Did I ever tell you about the time I drove a player to Blackpool and he forgot his cue? Played with a house ' +
+    'cue, warped like a banana. Won the whole thing. Never let him forget it.',
+  "I used to play, you know. Not well. I had a decent safety game and the nerve of a mouse. That's why I'm on " +
+    "the phone and you're on the table.",
+  'The best player I ever saw never turned pro. Worked in a bakery. Said the hours suited him. Some people just ' +
+    "don't want it. You do. That's half the battle.",
+  "An old pro told me once: the table doesn't know who you are. It doesn't care about your ranking. Every rack, " +
+    "it's just balls on cloth. I think about that a lot.",
+  'My first player bought me a watch when he won his first title. It stopped in 1994. I still wear it.',
+  'People ask me what makes a champion. Honestly? The ones who practise the shots they hate. Long reds, ' +
+    'rest shots, thin cuts. Nobody watches you practise. Everybody watches you miss.',
+  'I once booked a player into the wrong event. Turned up for nine-ball, it was a billiards handicap. He played ' +
+    "it anyway and came third. That's the spirit I like.",
+  'Had a call from an old friend at one of the halls. Asked how my new player was doing. I said "ask me in a ' +
+    'year". He laughed. I wasn\'t joking.',
+  "Fish and chips before a match, never after. That's my one rule. I won't explain it. It works.",
+  "When I started, you couldn't get a game on television unless you were somebody. Now everyone's filming " +
+    "everything. Smile when you pot the winner. You never know who's watching.",
+  'My wife says I talk about you more than I talk about the grandchildren. I told her the grandchildren ' +
+    "don't pay my commission. She didn't laugh.",
+  'Nerves are just your body telling you it matters. The day you stop getting them is the day to pack it in.',
+];
+
+/** Joe's regular letter: how the last few weeks went, a story, and what's next. */
+function checkIn(s: CareerState): CareerMessage {
+  const rng = new Rng(s.seed + s.season * 101 + s.week * 7);
+  const since = s.log.filter((l) => l.season === s.season && (l.week ?? 0) > s.week - CHECKIN_WEEKS);
+  const titles = since.filter((l) => l.champion).length;
+  const met = since.filter((l) => l.champion || l.reached >= l.target).length;
+  const earned = since.reduce((t, l) => t + (l.prize ?? 0), 0);
+  const greeting = pick(rng, ['Kid,', 'Right then.', 'A quick one from me.', "It's Joe. Who else."]);
+  const form = !since.length
+    ? pick(rng, [
+        "Quiet few weeks. Rest is good, but don't let the cue get cold.",
+        "Nothing played since I last wrote. That's fine, but the tables won't wait forever.",
+      ])
+    : titles >= 2
+      ? `${titles} titles from ${since.length} event${since.length === 1 ? '' : 's'} since I last wrote. I've had the best month I've had in years, and I didn't pot a ball.`
+      : titles === 1
+        ? `A title in the last few weeks, and ${met} of ${since.length} event${since.length === 1 ? '' : 's'} where you hit my target. Good going.`
+        : met >= since.length / 2
+          ? `${met} of ${since.length} event${since.length === 1 ? '' : 's'} on target since I last wrote. No trophy, but steady. The trophies come.`
+          : `${since.length} event${since.length === 1 ? '' : 's'}, ${met} on target. Not the stretch we wanted. We'll turn it round.`;
+  const money = earned > 0 ? [`£${earned} in your pocket from those, after my bit.`] : [];
+  // A story, in order, so he doesn't tell the same one twice for a long while.
+  const told = s.inbox.filter((m) => m.id.startsWith('checkin-')).length;
+  const story = STORIES[(told + (s.seed % STORIES.length)) % STORIES.length]!;
+  const extra = s.trainingReady ? ["There's a training session waiting for you, by the way. Use it."] : [];
+  const sign = pick(rng, [
+    'Chalk up.',
+    'Keep potting.',
+    'Speak soon.',
+    "Don't do anything I wouldn't.",
+    'Joe.',
+  ]);
+  return message(
+    `checkin-${s.season}-${s.week}`,
+    pick(rng, [
+      'Checking in',
+      'How we are doing',
+      'A few words',
+      'From the office',
+      'Week ' + s.week + ' notes',
+    ]),
+    [greeting, form, ...money, story, `Next: ${nextGoal(s)}`, ...extra, sign].join(' '),
+  );
 }
 
 /** Signs the sponsor offered in a message. */
@@ -617,7 +960,10 @@ export function playMatch(
   const money = winnings(s, e, reached0);
   const reached = champion ? rounds(e) : run.round;
   const target = run0.target ?? targetFor(before, e);
-  const confidence = Math.max(0, Math.min(100, s.confidence + confidenceDelta(reached, target, champion)));
+  // A run of titles buys a bad week: he won't lose much faith over one miss.
+  const delta = confidenceDelta(reached, target, champion);
+  const forgiven = !champion && titleStreak(before.log) >= 2 ? Math.max(delta, -2) : delta;
+  const confidence = Math.max(0, Math.min(100, s.confidence + forgiven));
   s = {
     ...s,
     confidence,
@@ -629,7 +975,10 @@ export function playMatch(
     run: {
       ...run,
       debrief: [
-        ...debrief(e, reached, target, champion, seed, stat),
+        ...debrief(before, e, reached, target, champion, seed, stat, {
+          by: opp.id,
+          topSeed: !!before.run && opp.id === topSeed(before.run)?.id,
+        }),
         ...(money.gross
           ? [`£${money.gross} in prize money. My cut's £${money.cut}, so £${money.net} for you.`]
           : []),
@@ -693,6 +1042,7 @@ export function playMatch(
           "Don't let it go to your head: they'll want it back.",
       ),
     );
+  s = milestones(before, s, e, won, opp.id, champion);
   if (before.confidence >= 30 && confidence < 30)
     s = send(
       s,
