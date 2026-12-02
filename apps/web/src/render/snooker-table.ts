@@ -191,6 +191,7 @@ export interface SnookerBodyParams {
     outline: readonly Vec2[];
     centre: Vec2;
     slateEdge: readonly Vec2[];
+    jaws: readonly (readonly Vec2[])[];
   }[];
   wood: MeshStandardMaterial;
   cloth: MeshStandardMaterial;
@@ -357,6 +358,7 @@ export function buildSnookerBody(q: SnookerBodyParams): {
         outline: pk.outline,
         centre: pk.centre,
         slateEdge: pk.slateEdge,
+        jaws: pk.jaws,
         slate: B.slate,
         // Just inside the rail edge, under its overhang, well clear of the frieze.
         runnerOut: hy - 0.03,
@@ -399,9 +401,10 @@ function pocketLeather(lt: PocketLeather, cushionTop: number, m: SnookerPocketMa
   // The cross-section, (radius, height), from the bottom of the lining in the hole, over the top,
   // and down the outside to the hem.
   const prof: [number, number][] = [
-    // Just inside the hole's cloth lining, so the leather is what shows.
-    [ri - 0.0005, NET_TOP - 0.004],
-    [ri - 0.0015, NET_TOP + 0.004],
+    // Just inside the hole's lining, so the leather is what shows, its bottom edge tucked back
+    // against the lining so there is no gap to see down between them.
+    [ri + 0.001, NET_TOP - 0.004],
+    [ri - 0.0015, NET_TOP + 0.002],
     [ri - 0.0015, top - 0.012],
     [ri + 0.0015, top - 0.006],
     [ri + 0.005, top - 0.0018],

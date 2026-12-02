@@ -23,8 +23,6 @@ export interface Vec3 {
   z: number;
 }
 
-const darkWall = new MeshStandardMaterial({ color: '#0c0b0a', roughness: 1, side: DoubleSide });
-
 /** Distance from p to an open polyline. */
 function distanceToLine(line: readonly Vec2[], p: Vec2): number {
   let best = Infinity;
@@ -231,6 +229,8 @@ export interface SnookerPocketParams {
   cloth: MeshStandardMaterial;
   /** The slate's front edge round the hole, where the cloth wraps over into it. */
   slateEdge: readonly Vec2[];
+  /** The cushions' jaws at this pocket: their cloth carries on down the hole's sides below them. */
+  jaws: readonly (readonly Vec2[])[];
   /** Height the net hangs from (default: just under the slate). */
   netTop?: number;
 }
@@ -265,8 +265,7 @@ export function buildSnookerPocket(
   const g = new Group();
   const p = q.pocket;
   const R = q.ballRadius;
-  // ---- The hole's walls down through the slate: the cloth wraps over the slate's front edge,
-  // where the balls drop; round the sides and back, behind the net, it is dark.
+  // ---- The hole's walls down through the slate.
   const wall = (pick: (a: Vec2, b: Vec2) => boolean, mat: MeshStandardMaterial) => {
     const pos: number[] = [];
     const o = q.outline;
@@ -283,12 +282,16 @@ export function buildSnookerPocket(
     geo.computeVertexNormals();
     g.add(new Mesh(geo, mat));
   };
-  const onFront = (a: Vec2, b: Vec2) =>
-    distanceToLine(q.slateEdge, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) < 0.002;
+  const mid = (a: Vec2, b: Vec2) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  // Cloth over the slate's front edge and down the sides below the cushions' jaws; leather round
+  // the back, behind the net.
+  const clothed = (a: Vec2, b: Vec2) =>
+    distanceToLine(q.slateEdge, mid(a, b)) < 0.002 ||
+    q.jaws.some((j) => distanceToLine(j, mid(a, b)) < 0.006);
   const liningMat = q.cloth.clone();
   liningMat.side = DoubleSide;
-  wall(onFront, liningMat);
-  wall((a, b) => !onFront(a, b), darkWall);
+  wall(clothed, liningMat);
+  wall((a, b) => !clothed(a, b), m.leather);
 
   // ---- Net: from under the slate round the hole down to a black ring a little wider than a ball.
   const floorZ = -q.wellDepth + R;
