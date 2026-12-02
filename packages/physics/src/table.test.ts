@@ -74,11 +74,12 @@ describe('snooker pockets', () => {
       return pocketEvents(r).length > 0;
     };
     // Coming in straight, a ball has the whole 88 mm opening: up to about 18 mm off the pocket's
-    // line it drops at any pace. A little further off it clips a jaw and only drops if slow.
+    // line it drops at any pace. A little further off it clips a jaw and only drops if not hit hard.
     for (const speed of [0.6, 2, 6]) expect(run(speed, 0.018), `${speed} m/s`).toBe(true);
-    expect(run(0.8, 0.022)).toBe(true);
-    expect(run(2, 0.022)).toBe(false);
-    expect(run(0.8, 0.025)).toBe(false);
+    expect(run(2, 0.022)).toBe(true);
+    expect(run(6, 0.022)).toBe(false);
+    expect(run(0.8, 0.025)).toBe(true);
+    expect(run(2, 0.025)).toBe(false);
     // A hard, dead-straight pot still goes in.
     expect(run(6, 0)).toBe(true);
   });
