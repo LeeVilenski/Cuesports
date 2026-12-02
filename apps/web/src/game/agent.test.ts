@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   booking,
   confidenceDelta,
+  debrief,
   enterEvent,
   finishIntro,
   INTRO,
   markRead,
   nextGoal,
+  restWeek,
   playMatch,
   preTalk,
   statLine,
@@ -141,5 +143,39 @@ describe('Old Joe', () => {
     expect(s.confidence).toBe(50);
     expect(s.inbox).toEqual([]);
     expect(s.best['lion-9ball']).toBe(2);
+  });
+
+  it("doesn't call a semi-final after a run of titles poor, and counts the matches you played", () => {
+    const e = careerEvent('arena-9ball')!;
+    const titles = Array.from({ length: 4 }, () => ({ event: e.id, reached: 3, target: 3, champion: true }));
+    const s: CareerState = { ...newCareer(), log: titles, confidence: 90 };
+    const opp = 'cal';
+    for (let seed = 0; seed < 40; seed++) {
+      const lines = debrief(s, e, 1, 3, false, seed, '', { by: opp }).join(' ');
+      expect(lines).not.toMatch(/poor|neck out/);
+      expect(lines).not.toMatch(/of 3 matches/);
+      expect(lines).toMatch(/semi-final/);
+    }
+  });
+
+  it('has more than a couple of things to say', () => {
+    const e = careerEvent('club-9ball')!;
+    const said = new Set<string>();
+    for (let seed = 0; seed < 60; seed++) said.add(debrief(newCareer(), e, 0, 2, false, seed)[0]!);
+    expect(said.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('writes every few weeks, with a different story each time', () => {
+    let s = finishIntro(newCareer());
+    for (let i = 0; i < 10; i++) s = restWeek(s);
+    const letters = s.inbox.filter((m) => m.id.startsWith('checkin-'));
+    expect(letters.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(letters.map((m) => m.body)).size).toBe(letters.length);
+  });
+
+  it('writes about a run of titles', () => {
+    let s = newCareer();
+    for (let i = 0; i < 3; i++) s = play(s, i % 2 ? 'lion-uk8' : 'lion-9ball', 99, i + 1);
+    expect(s.inbox.some((m) => m.id.startsWith('streak-'))).toBe(true);
   });
 });
