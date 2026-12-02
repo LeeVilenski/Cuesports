@@ -365,7 +365,6 @@ export function buildSnookerBody(q: SnookerBodyParams): {
         ballRadius: q.table.balls.object.radius,
         wellDepth: B.wellDepth,
         cloth: q.cloth,
-        netTop: NET_TOP,
       },
       mats,
     );
