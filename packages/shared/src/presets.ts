@@ -99,8 +99,8 @@ export const SNOOKER_12FT: TableSpec = {
   pockets: sixPockets(
     SNOOKER_L,
     SNOOKER_W,
-    // Snooker pockets as on match tables cut to the WPBSA templates: an 88 mm corner (3½ in) and a
-    // 102 mm middle (4 in) between the cushion noses, the cushions rounding into the pocket on a
+    // Snooker pockets as on match tables cut to the WPBSA templates: a 90 mm corner (about 3½ in)
+    // and a 105 mm middle (about 4 in) between the cushion noses, the cushions rounding into the pocket on a
     // large radius (the WPBSA middle layout has 3⅛ in; the corner template sweeps round on one
     // long curve, so 80 mm there), and a dead pocket back.
     // The corner jaws close in towards the back (144°), with the slate's fall set 30 mm behind the
@@ -108,7 +108,7 @@ export const SNOOKER_12FT: TableSpec = {
     // or off it, meets the far jaw before it is over the hole and is thrown back across and out,
     // unless it is barely rolling. Pool pockets are wide enough that this doesn't happen.
     {
-      mouthWidth: 0.088,
+      mouthWidth: 0.09,
       jawAngle: 144,
       jawRadius: 0.08,
       shelfDepth: 0.03,
@@ -118,7 +118,7 @@ export const SNOOKER_12FT: TableSpec = {
       backRestitution: 0.05,
     },
     {
-      mouthWidth: 0.102,
+      mouthWidth: 0.105,
       jawAngle: 90,
       jawRadius: 0.05,
       shelfDepth: 0.015,
