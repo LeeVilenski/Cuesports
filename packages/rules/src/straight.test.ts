@@ -103,4 +103,39 @@ describe('Straight pool', () => {
       expect(gap - 2 * a.radius).toBeGreaterThan(1e-5);
     }
   });
+
+  it('racks all 15 when the last two balls go in on the same shot', () => {
+    const { s, balls } = start();
+    for (const b of balls) if (b.id !== 'cue' && b.id !== '1' && b.id !== '2') b.state = 'pocketed';
+    balls.find((b) => b.id === 'cue')!.pos = { x: -0.8, y: 0 };
+    const j = R.judge(
+      s,
+      { call: { ball: '2', pocket: 'top-right' } },
+      balls,
+      shot(balls, [hit('2'), pot('2'), pot('1', 'bottom-right')]),
+      R.defaults,
+    );
+    expect(j.points).toEqual([2, 0]);
+    expect(j.balls.filter((b) => b.id !== 'cue' && b.state !== 'pocketed')).toHaveLength(15);
+    expect(j.turn.player).toBe(0);
+    expect(j.turn.ballInHand).toBe('none');
+    expect(j.message).toMatch(/All fifteen/);
+  });
+
+  it('gives ball in hand behind the head string when the cue ball is in the way of a full rack', () => {
+    const { s, balls } = start();
+    for (const b of balls) if (b.id !== 'cue' && b.id !== '1' && b.id !== '2') b.state = 'pocketed';
+    const apex = R.newFrame(R.defaults, new Rng(1), 0).balls.find((b) => b.id === '1')!.pos;
+    balls.find((b) => b.id === '1')!.pos = { x: -0.3, y: 0.3 };
+    balls.find((b) => b.id === 'cue')!.pos = { ...apex };
+    const j = R.judge(
+      s,
+      { call: { ball: '2', pocket: 'top-right' } },
+      balls,
+      shot(balls, [hit('2'), pot('2'), pot('1', 'bottom-right')]),
+      R.defaults,
+    );
+    expect(j.balls.filter((b) => b.id !== 'cue' && b.state !== 'pocketed')).toHaveLength(15);
+    expect(j.turn.ballInHand).toBe('behind-head-string');
+  });
 });

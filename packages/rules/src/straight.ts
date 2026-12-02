@@ -11,7 +11,8 @@ import type { Foul, Judgement, Ruleset, ShotDeclaration, Turn } from './types';
  *   balls potted are spotted, nothing scores, and the turn passes.
  * - When one object ball is left (and the cue ball), the other 14 are racked again with the apex
  *   space empty and play continues. If the 15th ball is in the rack area it goes on the head spot;
- *   if the cue ball is, it comes back in hand behind the head string.
+ *   if the cue ball is, it comes back in hand behind the head string. If the 15th ball went in on
+ *   the shot that scored the 14th, all 15 are racked.
  * - The opening break must pot a called ball, or drive two object balls and the cue ball to a
  *   cushion; otherwise it costs 2 points. Other fouls cost 1 point (scores can go below zero), and
  *   a third foul in a row costs a further 15.
@@ -66,8 +67,13 @@ function rackSpots(): Vec2[] {
   return rackRows(IDS, spec, footSpot(table), [1, 2, 3, 4, 5]).map((b) => b.pos);
 }
 
-/** Racks 14 balls again, leaving the apex empty; the last ball and the cue ball move if in the way. */
-export function rerack14(balls: BallState[]): { cueInHand: boolean } {
+/**
+ * Racks the potted balls again. With one ball left, the 14 go back with the apex empty, and the
+ * last ball goes to the head spot if it is in the way. With none left (the 15th went in on the
+ * shot that scored the 14th), all 15 are racked. Either way the cue ball, if it is in the rack
+ * area, comes back in hand behind the head string.
+ */
+export function rerack(balls: BallState[]): { cueInHand: boolean } {
   const spots = rackSpots();
   const R = table.balls.object.radius;
   const area = (p: Vec2) => spots.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 2 * R);
@@ -76,7 +82,7 @@ export function rerack14(balls: BallState[]): { cueInHand: boolean } {
   const cue = balls.find((b) => b.id === 'cue')!;
   const cueInHand = cue.state !== 'pocketed' && area(cue.pos);
   if (cueInHand) cue.state = 'pocketed';
-  let k = 1;
+  let k = last ? 1 : 0;
   for (const b of balls) {
     if (b.id === 'cue' || b.id === last?.id || b.state !== 'pocketed') continue;
     const p = spots[k++]!;
@@ -185,10 +191,11 @@ export const STRAIGHT_POOL: Ruleset<StraightState, StraightOptions> = {
     state.break += points;
     state.inHand = false;
     let msg = `${points === 1 ? `The ${call!.ball}` : `${points} balls`}: run ${state.break}.`;
-    if (liveObjects(balls).length === 1) {
-      const { cueInHand } = rerack14(balls);
+    const left = liveObjects(balls).length;
+    if (left <= 1) {
+      const { cueInHand } = rerack(balls);
       state.inHand = cueInHand;
-      msg += ' Fourteen balls racked again.';
+      msg += left ? ' Fourteen balls racked again.' : ' All fifteen racked again.';
     }
     return done(state, balls, [], msg, opts, f.potted);
   },
