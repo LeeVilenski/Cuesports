@@ -1,4 +1,4 @@
-import type { CushionSpec, JawThrow } from '@cuesports/shared';
+import type { CushionSpec } from '@cuesports/shared';
 import { classify } from './motion';
 import type { BallState } from './types';
 
@@ -104,42 +104,3 @@ export function collideCushion(
   b.state = classify({ ...b, state: 'stationary' });
   return vn0;
 }
-
-/**
- * A snooker jaw throws back a ball that strikes it above a crawl (see PocketSpec.jawThrow): after
- * the ordinary cushion bounce, its speed along the cushion is cut to `keep` and it comes away from
- * the cushion at least `kick` times as fast as it was running along it. Its spin is cut with it, so
- * it doesn't roll back on into the pocket. `incoming` is its speed before the bounce.
- *
- * On the cushion leading up to the jaw (`toward` is the way along it to the pocket), only a ball
- * coming off it running on towards the pocket, close along the cushion, is thrown: one bouncing
- * back out into the table, or away from the pocket, plays off the cushion as usual.
- */
-export function throwOffJaw(
-  b: BallState,
-  normal: { x: number; y: number },
-  incoming: number,
-  jaw: JawThrow,
-  toward: { x: number; y: number } | null,
-): void {
-  const x = Math.min(1, Math.max(0, (incoming - jaw.slow) / (jaw.fast - jaw.slow)));
-  const s = x * x * (3 - 2 * x);
-  if (s <= 0) return;
-  const vn = b.vel.x * normal.x + b.vel.y * normal.y;
-  const tx = b.vel.x - normal.x * vn;
-  const ty = b.vel.y - normal.y * vn;
-  const along = Math.hypot(tx, ty);
-  if (toward) {
-    const on = tx * toward.x + ty * toward.y;
-    // Away from the pocket, or off the cushion at more than about 25°: it isn't going in anyway.
-    if (on <= 0 || vn > JAW_RUN_ON * on) return;
-  }
-  const k = 1 - s * (1 - jaw.keep);
-  const away = Math.max(vn, s * jaw.kick * along);
-  b.vel = { x: normal.x * away + tx * k, y: normal.y * away + ty * k };
-  b.spin = { x: b.spin.x * k, y: b.spin.y * k, z: b.spin.z * k };
-  b.state = classify({ ...b, state: 'stationary' });
-}
-
-/** tan 25°: off the cushion more steeply than this, a ball is not running on into the pocket. */
-const JAW_RUN_ON = 0.47;

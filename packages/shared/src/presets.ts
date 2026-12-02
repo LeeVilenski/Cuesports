@@ -1,13 +1,5 @@
 import { type Vec2, norm2 } from './math';
-import type {
-  BallSetSpec,
-  ClothSpec,
-  CushionSpec,
-  JawThrow,
-  MarkingSpec,
-  PocketSpec,
-  TableSpec,
-} from './specs';
+import type { BallSetSpec, ClothSpec, CushionSpec, MarkingSpec, PocketSpec, TableSpec } from './specs';
 
 interface PocketParams {
   mouthWidth: number;
@@ -18,7 +10,6 @@ interface PocketParams {
   fallRadius: number;
   dropFacingRestitution: number | null;
   backRestitution: number | null;
-  jawThrow?: JawThrow;
 }
 
 /** Builds the six pockets of a standard table from corner and side pocket parameters. */
@@ -66,12 +57,6 @@ function makePocket(
   return { id, kind, position: { x: mouth.x + axis.x * d, y: mouth.y + axis.y * d }, axis, ...p };
 }
 
-/**
- * Snooker jaws throw back a ball that strikes them, or the cushion just before them, unless it is
- * barely rolling: played into the cushion and on into the pocket, it stays out.
- */
-const SNOOKER_JAWS = { slow: 0.25, fast: 0.6, keep: 0.4, kick: 0.5, railZone: 0.4 };
-
 const STANDARD_BALL_FRICTION = { a: 9.951e-3, b: 0.108, c: 1.088 };
 
 // --- Snooker -----------------------------------------------------------------------------------
@@ -115,20 +100,22 @@ export const SNOOKER_12FT: TableSpec = {
     SNOOKER_L,
     SNOOKER_W,
     // Snooker pockets as on match tables cut to the WPBSA templates: an 88 mm corner (3½ in) and a
-    // 102 mm middle (4 in) between the cushion noses, the jaws running straight back so the pocket
-    // stays that wide to its back (the opening must not narrow past the fall of the slate), and the
-    // cushions rounding into the pocket on a large radius (the WPBSA middle layout has 3⅛ in),
-    // with a short shelf and a dead pocket back.
+    // 102 mm middle (4 in) between the cushion noses, the cushions rounding into the pocket on a
+    // large radius (the WPBSA middle layout has 3⅛ in; the corner template sweeps round on one
+    // long curve, so 80 mm there), and a dead pocket back.
+    // The corner jaws close in towards the back (144°), with the slate's fall set 30 mm behind the
+    // mouth: a ball coming in straight has the whole opening, but one arriving along the cushion,
+    // or off it, meets the far jaw before it is over the hole and is thrown back across and out,
+    // unless it is barely rolling. Pool pockets are wide enough that this doesn't happen.
     {
       mouthWidth: 0.088,
-      jawAngle: 135,
-      jawRadius: 0.04,
-      shelfDepth: 0.015,
+      jawAngle: 144,
+      jawRadius: 0.08,
+      shelfDepth: 0.03,
       dropSag: 0.01,
       fallRadius: 0.045,
       dropFacingRestitution: null,
-      backRestitution: 0.15,
-      jawThrow: SNOOKER_JAWS,
+      backRestitution: 0.05,
     },
     {
       mouthWidth: 0.102,
@@ -139,7 +126,6 @@ export const SNOOKER_12FT: TableSpec = {
       fallRadius: 0.05,
       dropFacingRestitution: null,
       backRestitution: 0.15,
-      jawThrow: SNOOKER_JAWS,
     },
   ),
   markings: snookerMarkings,

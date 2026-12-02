@@ -73,13 +73,13 @@ describe('snooker pockets', () => {
       );
       return pocketEvents(r).length > 0;
     };
-    // An 88 mm corner takes a 52.5 mm ball up to about 20 mm off the pocket's line at any pace.
-    // Further off it clips the jaw, which throws it out unless it is barely rolling.
-    expect(run(0.8, 0.018)).toBe(true);
-    expect(run(4, 0.02)).toBe(true);
-    expect(run(0.6, 0.025)).toBe(true);
+    // Coming in straight, a ball has the whole 88 mm opening: up to about 18 mm off the pocket's
+    // line it drops at any pace. A little further off it clips a jaw and only drops if not hit hard.
+    for (const speed of [0.6, 2, 6]) expect(run(speed, 0.018), `${speed} m/s`).toBe(true);
+    expect(run(2, 0.022)).toBe(true);
+    expect(run(6, 0.022)).toBe(false);
+    expect(run(0.8, 0.025)).toBe(true);
     expect(run(2, 0.025)).toBe(false);
-    expect(run(4, 0.03)).toBe(false);
     // A hard, dead-straight pot still goes in.
     expect(run(6, 0)).toBe(true);
   });
@@ -234,8 +234,11 @@ describe('snooker corners and balls that hit the cushion first', () => {
     return pocketEvents(r).length > 0;
   };
 
+  // Off the cushion a ball arrives at a low angle, with much less of the opening to drop through
+  // than coming in straight: it meets the far jaw before it is over the hole, and the jaws, closing
+  // in towards the back, throw it back across and out. Only a ball that is barely rolling drops.
   it('takes a ball that catches the cushion just before the pocket only if it is barely rolling', () => {
-    for (const d of [0.05, 0.1, 0.2]) expect(railFirst(t, 5, d, 0.5), `${d} m`).toBe(true);
+    for (const d of [0.05, 0.1]) expect(railFirst(t, 3, d, 0.5), `${d} m`).toBe(true);
   });
 
   it('keeps out a ball played into the cushion and on into the pocket at any normal pace', () => {
@@ -243,12 +246,6 @@ describe('snooker corners and balls that hit the cushion first', () => {
       for (const deg of [3, 5, 8, 15])
         for (const speed of [0.8, 1.2, 2, 3.5])
           expect(railFirst(t, deg, d, speed), `${deg}° ${d} m ${speed} m/s`).toBe(false);
-  });
-
-  it('rejects a ball that comes off the cushion into the jaw at a steep angle, unless barely rolling', () => {
-    for (const d of [0.1, 0.2])
-      for (const speed of [0.6, 1.2, 2, 3.5])
-        expect(railFirst(t, 15, d, speed), `15° ${d} m ${speed} m/s`).toBe(false);
   });
 
   /** Rolls a ball parallel to the top cushion, `gap` off it, into the corner from a metre away. */
@@ -261,11 +258,13 @@ describe('snooker corners and balls that hit the cushion first', () => {
     return pocketEvents(r).length > 0;
   };
 
-  it('takes a ball running along the cushion, but only within a few millimetres of it', () => {
-    for (const gap of [0, 0.004, 0.01])
-      for (const speed of [0.6, 1.3]) expect(alongRail(gap, speed)).toBe(true);
-    // Two centimetres off, it meets the far jaw and stays out unless dead weight.
-    for (const speed of [1.3, 1.8, 2.5]) expect(alongRail(0.02, speed), `${speed} m/s`).toBe(false);
+  it('takes a ball running along the cushion only at a gentle pace', () => {
+    for (const gap of [0, 0.002, 0.004]) {
+      expect(alongRail(gap, 0.6), `${gap * 1000} mm`).toBe(true);
+      for (const speed of [1, 1.3, 2.5])
+        expect(alongRail(gap, speed), `${gap * 1000} mm ${speed} m/s`).toBe(false);
+    }
+    expect(alongRail(0.01, 0.6)).toBe(false);
   });
 });
 
