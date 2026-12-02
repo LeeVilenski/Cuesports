@@ -164,6 +164,8 @@ export interface SnookerPocketMaterials {
   leather: MeshStandardMaterial;
   stitch: MeshStandardMaterial;
   brass: MeshStandardMaterial;
+  /** The ring the net hangs from: black-coated metal. */
+  ring: MeshStandardMaterial;
   net: MeshStandardMaterial;
   wire: MeshStandardMaterial;
   strap: MeshStandardMaterial;
@@ -192,6 +194,12 @@ export function snookerPocketMaterials(): SnookerPocketMaterials {
       color: '#c99a3e',
       roughness: 0.28,
       metalness: 0.95,
+      envMapIntensity: 4,
+    }),
+    ring: new MeshStandardMaterial({
+      color: '#111111',
+      roughness: 0.35,
+      metalness: 0.4,
       envMapIntensity: 4,
     }),
     net: new MeshStandardMaterial({
@@ -245,7 +253,7 @@ function bar(a: Vector3, b: Vector3, w: number, t: number, face: Vector3, mat: M
 
 /**
  * Below a snooker pocket (its leather-covered top is built with the rails, in snooker-table.ts): the
- * cloth lining the hole down through the slate; a knotted string net hanging to a brass ring; and the ball
+ * cloth lining the hole down through the slate; a knotted string net hanging to a black ring; and the ball
  * rails, hung from the ring and strapped to the frieze at the far end, that potted balls roll out
  * along. Returns the meshes and the path a ball's centre takes along the rails, from under the ring
  * to the end stop.
@@ -282,7 +290,7 @@ export function buildSnookerPocket(
   wall(onFront, liningMat);
   wall((a, b) => !onFront(a, b), darkWall);
 
-  // ---- Net: from under the slate round the hole down to a brass ring a little wider than a ball.
+  // ---- Net: from under the slate round the hole down to a black ring a little wider than a ball.
   const floorZ = -q.wellDepth + R;
   const ringR = R * 1.12;
   const ringZ = floorZ + R * 0.35;
@@ -328,7 +336,7 @@ export function buildSnookerPocket(
     for (let j = 0; j <= down; j++)
       uvs.setXY(k * (down + 1) + j, (k / around) * reps, (j / down) * depthReps);
   g.add(new Mesh(netGeo, m.net));
-  const ring = new Mesh(new TorusGeometry(ringR, 0.004, 10, 40), m.brass);
+  const ring = new Mesh(new TorusGeometry(ringR, 0.004, 10, 40), m.ring);
   ring.position.set(q.centre.x, q.centre.y, ringZ);
   g.add(ring);
 
