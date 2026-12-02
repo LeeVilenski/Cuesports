@@ -1,6 +1,6 @@
-import { DEFAULT_CUE, type JawThrow, type TableSpec, type Vec2 } from '@cuesports/shared';
+import { DEFAULT_CUE, type TableSpec, type Vec2 } from '@cuesports/shared';
 import { collideBalls, collideCluster } from './ball-collision';
-import { collideCushion, throwOffJaw } from './cushion';
+import { collideCushion } from './cushion';
 import { overDrop, tableGeometry, type Segment } from './geometry';
 import { advanceBall, classify } from './motion';
 import { applyStrike } from './strike';
@@ -209,31 +209,6 @@ export function simulate(
         return [p.id, { ...table.cushion, restitution: e, minRestitution: e, restitutionSlope: 0 }] as const;
       }),
   );
-  // Snooker jaws throw back a ball that strikes them above a crawl (PocketSpec.jawThrow). Each
-  // pocket's knuckles, and the cushion leading up to them, by where the knuckle starts.
-  const jawStarts = table.pockets.flatMap((p) =>
-    p.jawThrow
-      ? geo.segments
-          .filter((s) => s.id.startsWith(`jaw:${p.id}:`) && s.id.endsWith(':arc1'))
-          .map((s) => ({ at: s.a, spec: p.jawThrow! }))
-      : [],
-  );
-  /** The jaw a contact is at, if it throws, and which way along the cushion its pocket lies. */
-  const jawThrowAt = (seg: Segment, pos: Vec2): { spec: JawThrow; toward: Vec2 | null } | undefined => {
-    if (jawStarts.length === 0) return undefined;
-    if (seg.kind === 'jaw' && seg.pocket !== undefined && !seg.id.endsWith(':facing')) {
-      const spec = table.pockets.find((p) => p.id === seg.pocket)?.jawThrow;
-      return spec ? { spec, toward: null } : undefined;
-    }
-    if (seg.kind !== 'rail') return undefined;
-    for (const j of jawStarts) {
-      const dx = j.at.x - pos.x;
-      const dy = j.at.y - pos.y;
-      const l = Math.hypot(dx, dy);
-      if (l < j.spec.railZone) return { spec: j.spec, toward: l > 1e-9 ? { x: dx / l, y: dy / l } : null };
-    }
-    return undefined;
-  };
   const hl = geo.halfLength;
   const hw = geo.halfWidth;
 
@@ -305,8 +280,6 @@ export function simulate(
         c.seg.kind === 'pocket' && backBounce ? backBounce : falling ? deadened! : table.cushion,
         cloth.slideFriction,
       );
-      const jaw = speed > 0 && !falling ? jawThrowAt(c.seg, cp) : undefined;
-      if (jaw) throwOffJaw(b, { x: dx / d, y: dy / d }, incoming, jaw.spec, jaw.toward);
       if (speed > 0 && c.seg.kind === 'pocket' && backBounce) {
         // The back of the pocket is leather and net, and the ball is already falling when it gets
         // there: it doesn't slide round the back and out along a facing, it dies.

@@ -83,24 +83,6 @@ export interface PocketSpec {
    * it stays over the hole long enough, so a firm ball can rattle back out (snooker, English pool).
    */
   backRestitution: number | null;
-  /**
-   * Snooker jaws: the cushion rubber at the pocket is cut so its nose stands proud on top and falls
-   * away underneath. A ball that strikes the knuckle at more than crawling pace, or comes off the
-   * cushion within `railZone` of it running on towards the pocket, is thrown back off the jaw
-   * instead of running on into the pocket: it keeps
-   * only `keep` of its speed along the cushion and comes away from it at at least `kick` times that
-   * speed. The effect fades in between `slow` and `fast` (m/s at contact), so a barely rolling ball
-   * still drops. Absent: the jaws behave like the rest of the cushion.
-   */
-  jawThrow?: JawThrow;
-}
-
-export interface JawThrow {
-  slow: number;
-  fast: number;
-  keep: number;
-  kick: number;
-  railZone: number;
 }
 
 export type MarkingSpec =
