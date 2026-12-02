@@ -26,13 +26,15 @@ import {
   buyKit,
   coach,
   coachedThisWeek,
-  COACHING_XP,
+  buyUpgrade,
+  coachingXp,
   coachingPrice,
   cueDef,
   CUES,
   equipCue,
   isRival,
   KIT_PRICES,
+  UPGRADES,
   rivals,
 } from '../game/economy';
 import { isTourEvent, MAJOR_FIELD, MAJOR_WEEKS } from '../game/tour-events';
@@ -51,7 +53,7 @@ import {
   rankOf,
   ranking,
 } from '../game/tours';
-import { cost, cut, eligibility, prize, seasonSummary, weekEvents, WEEKS } from '../game/season';
+import { cost, cut, eligibility, livingCost, prize, seasonSummary, weekEvents, WEEKS } from '../game/season';
 import { ATTRS, levelCost, pointCost, TRAINING } from '../game/attributes';
 import {
   bestText,
@@ -1279,7 +1281,7 @@ export class Menu {
           'purple',
           'star',
           'Shop & coaching',
-          `Cues, kit and a coach · £${s.money}`,
+          `Coaching, investments, cues and kit · £${s.money}`,
           () => this.go('shop'),
           'wide',
         ),
@@ -1412,7 +1414,10 @@ export class Menu {
       h(
         'p',
         { className: 'fine-print' },
-        `Joe's bookings on the Home tab save you the travel. He takes ${Math.round(cut(s) * 100)}% of prize money.`,
+        (s.tours.length
+          ? `On tour you pay your own entries, travel and hotels. `
+          : `Joe's bookings on the Home tab save you the travel. `) +
+          `Living costs £${livingCost(s)} a week, played or not. Joe takes ${Math.round(cut(s) * 100)}% of prize money.`,
       ),
     );
     // The weeks ahead.
@@ -1703,7 +1708,7 @@ export class Menu {
         { className: 'fine-print' },
         coachedThisWeek(s)
           ? "You've had your session this week. One a week: there's only so much a coach can teach."
-          : `One session a week: £${price} for ${COACHING_XP} XP on the skill of your choice. It speeds you up, but it won't take you past your ceiling (${cap}).`,
+          : `One session a week: £${price} for ${coachingXp(s)} XP on the skill of your choice. It speeds you up, but it won't take you past your ceiling (${cap}).`,
       ),
     );
     const grid = h('div', { className: 'shop-grid' });
@@ -1723,6 +1728,32 @@ export class Menu {
       );
     }
     body.append(grid);
+    // Investments
+    body.append(
+      h('h3', {}, 'Investments'),
+      h('p', { className: 'fine-print' }, 'Big buys that pay you back for the rest of your career.'),
+    );
+    for (const u of UPGRADES) {
+      const owned = s.upgrades.includes(u.id);
+      body.append(
+        h(
+          'div',
+          { className: `shop-item${owned ? ' using' : ''}` },
+          h('span', {}, h('strong', {}, u.name), h('small', {}, u.blurb)),
+          owned
+            ? h('em', {}, 'Yours')
+            : h(
+                'button',
+                {
+                  className: 'coach-btn primary',
+                  disabled: s.money < u.price,
+                  onclick: () => update(buyUpgrade(this.cb.career(), u.id)),
+                },
+                `£${u.price.toLocaleString('en-GB')}`,
+              ),
+        ),
+      );
+    }
     // Cues
     body.append(h('h3', {}, 'Cues'));
     for (const c of CUES) {
