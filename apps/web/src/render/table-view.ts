@@ -320,14 +320,25 @@ export function buildTableView(
   // Chinese 8-ball (heyball) tables are built like snooker tables: leathers, nets and a wooden body.
   const snooker = table.id.startsWith('snooker') || table.id.startsWith('chinese');
 
-  // Cloth, slightly larger than the cushion line so it shows inside the pocket mouths.
-  const ex = hl + CUSHION_WIDTH + 0.06;
-  const ey = hw + CUSHION_WIDTH + 0.06;
-  // Cloth with real holes cut at the pockets, so you can see down into them.
   // Snooker tables are built as six rails joined by the pockets, which round off the corners.
   const plan = snooker
     ? snookerPlan(geo, { hl, hw, cushionWidth: CUSHION_WIDTH, railWidth: RAIL_WIDTH })
     : null;
+  // The holes are exactly the physics drop areas: a ball over one of these falls.
+  const drops = new Map(table.pockets.map((p) => [p.id, dropOutline(geo, p.id)]));
+  // Snooker holes open on back past the drop area to the leather (where no ball can go).
+  const holes = new Map(
+    table.pockets.map((p) => [
+      p.id,
+      plan?.pockets.find((q) => q.pocket.id === p.id)?.hole ?? drops.get(p.id)!,
+    ]),
+  );
+  // Cloth with real holes cut at the pockets, so you can see down into them: slightly larger than
+  // the cushion line so it shows inside the pocket mouths, and always wider than every hole (a hole
+  // crossing the cloth's edge breaks the triangulation, leaving cloth across the back of it).
+  const holePts = [...holes.values()].flat();
+  const ex = Math.max(hl + CUSHION_WIDTH + 0.06, ...holePts.map((q) => Math.abs(q.x) + 0.008));
+  const ey = Math.max(hw + CUSHION_WIDTH + 0.06, ...holePts.map((q) => Math.abs(q.y) + 0.008));
   const clothShape = toShape(
     plan
       ? clothPlan(ex, ey, hx - plan.cornerRadius, hy - plan.cornerRadius, plan.cornerRadius - 0.01)
@@ -337,15 +348,6 @@ export function buildTableView(
           { x: ex, y: ey },
           { x: -ex, y: ey },
         ],
-  );
-  // The holes are exactly the physics drop areas: a ball over one of these falls.
-  const drops = new Map(table.pockets.map((p) => [p.id, dropOutline(geo, p.id)]));
-  // Snooker corner holes open on back past the drop area to the leather (where no ball can go).
-  const holes = new Map(
-    table.pockets.map((p) => [
-      p.id,
-      plan?.pockets.find((q) => q.pocket.id === p.id)?.hole ?? drops.get(p.id)!,
-    ]),
   );
   for (const outline of holes.values()) clothShape.holes.push(toPath(outline));
   const clothGeo = new ShapeGeometry(clothShape, 32);
@@ -437,7 +439,16 @@ export function buildTableView(
     const inner = backRadius(geo, p.id);
 
     if (snooker) {
-      snookerPockets.push({ pocket: p, outline: holes.get(p.id)!, centre, slateEdge: edge });
+      snookerPockets.push({
+        pocket: p,
+        outline: holes.get(p.id)!,
+        centre,
+        slateEdge: edge,
+        jaws: [0, 1].map((i) => {
+          const segs = geo.segments.filter((s) => s.id.startsWith(`jaw:${p.id}:${i}:`));
+          return [segs[0]!.a, ...segs.map((s) => s.b)];
+        }),
+      });
       continue;
     }
 

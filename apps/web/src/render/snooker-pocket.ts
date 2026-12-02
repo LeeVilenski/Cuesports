@@ -23,7 +23,8 @@ export interface Vec3 {
   z: number;
 }
 
-const darkWall = new MeshStandardMaterial({ color: '#0c0b0a', roughness: 1, side: DoubleSide });
+/** The shadow under the table, seen through the net round the back of a hole. */
+const behindNet = new MeshStandardMaterial({ color: '#0d0c0b', roughness: 1, side: DoubleSide });
 
 /** Distance from p to an open polyline. */
 function distanceToLine(line: readonly Vec2[], p: Vec2): number {
@@ -231,6 +232,8 @@ export interface SnookerPocketParams {
   cloth: MeshStandardMaterial;
   /** The slate's front edge round the hole, where the cloth wraps over into it. */
   slateEdge: readonly Vec2[];
+  /** The cushions' jaws at this pocket: their cloth carries on down the hole's sides below them. */
+  jaws: readonly (readonly Vec2[])[];
   /** Height the net hangs from (default: just under the slate). */
   netTop?: number;
 }
@@ -265,30 +268,72 @@ export function buildSnookerPocket(
   const g = new Group();
   const p = q.pocket;
   const R = q.ballRadius;
-  // ---- The hole's walls down through the slate: the cloth wraps over the slate's front edge,
-  // where the balls drop; round the sides and back, behind the net, it is dark.
+  // ---- The hole's walls down through the slate.
   const wall = (pick: (a: Vec2, b: Vec2) => boolean, mat: MeshStandardMaterial) => {
     const pos: number[] = [];
+    const uv: number[] = [];
     const o = q.outline;
+    let along = 0;
+    // Netting tiles in diamonds about 2 cm across, like the net below.
+    const tu = 0.02;
+    const tv = 0.018;
     for (let i = 0; i < o.length; i++) {
       const a = o[i]!;
       const b = o[(i + 1) % o.length]!;
-      if (!pick(a, b)) continue;
-      pos.push(a.x, a.y, -q.slate, b.x, b.y, -q.slate, b.x, b.y, 0);
-      pos.push(a.x, a.y, -q.slate, b.x, b.y, 0, a.x, a.y, 0);
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (pick(a, b)) {
+        const u0 = along / tu;
+        const u1 = (along + l) / tu;
+        const v0 = 0;
+        const v1 = q.slate / tv;
+        pos.push(a.x, a.y, -q.slate, b.x, b.y, -q.slate, b.x, b.y, 0);
+        uv.push(u0, v0, u1, v0, u1, v1);
+        pos.push(a.x, a.y, -q.slate, b.x, b.y, 0, a.x, a.y, 0);
+        uv.push(u0, v0, u1, v1, u0, v1);
+      }
+      along += l;
     }
     if (pos.length === 0) return;
     const geo = new BufferGeometry();
     geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
     geo.computeVertexNormals();
     g.add(new Mesh(geo, mat));
   };
-  const onFront = (a: Vec2, b: Vec2) =>
-    distanceToLine(q.slateEdge, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) < 0.002;
+  const mid = (a: Vec2, b: Vec2) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  // Cloth over the slate's front edge and down the sides below the cushions' jaws; round the back,
+  // the net, laced on just under the leather's lip and hanging on down into the bag below.
+  const clothed = (a: Vec2, b: Vec2) =>
+    distanceToLine(q.slateEdge, mid(a, b)) < 0.002 ||
+    q.jaws.some((j) => distanceToLine(j, mid(a, b)) < 0.006);
   const liningMat = q.cloth.clone();
   liningMat.side = DoubleSide;
-  wall(onFront, liningMat);
-  wall((a, b) => !onFront(a, b), darkWall);
+  wall(clothed, liningMat);
+  wall((a, b) => !clothed(a, b), m.net);
+  // Behind the net it is dark under the table, as it is round the bag below.
+  const back: number[] = [];
+  const o = q.outline;
+  const away = (v: Vec2) => {
+    const dx = v.x - q.centre.x;
+    const dy = v.y - q.centre.y;
+    const l = Math.hypot(dx, dy) || 1;
+    return { x: v.x + (dx / l) * 0.004, y: v.y + (dy / l) * 0.004 };
+  };
+  for (let i = 0; i < o.length; i++) {
+    const a = o[i]!;
+    const b = o[(i + 1) % o.length]!;
+    if (clothed(a, b)) continue;
+    const a2 = away(a);
+    const b2 = away(b);
+    back.push(a2.x, a2.y, -q.slate - 0.02, b2.x, b2.y, -q.slate - 0.02, b2.x, b2.y, 0);
+    back.push(a2.x, a2.y, -q.slate - 0.02, b2.x, b2.y, 0, a2.x, a2.y, 0);
+  }
+  if (back.length) {
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute(back, 3));
+    geo.computeVertexNormals();
+    g.add(new Mesh(geo, behindNet));
+  }
 
   // ---- Net: from under the slate round the hole down to a black ring a little wider than a ball.
   const floorZ = -q.wellDepth + R;
