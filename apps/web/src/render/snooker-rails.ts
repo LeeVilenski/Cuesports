@@ -165,9 +165,10 @@ function joint(
   leather: PocketLeather,
 ): { back: Vec2; edge: Vec2 } {
   const l = lines(j, dims);
-  // At a corner the rail runs on to where the leather starts, level with its centre; at a middle
-  // pocket it stops level with the widest point of the hole.
-  const s = dot(leather.centre, j.u) - leather.stop - gap;
+  // Every rail ends where its cushion is cut off at the pocket, so the cushion's cloth meets the
+  // wood there.
+  void leather;
+  const s = dot(j.cut, j.u) - gap;
   const at = (q: Vec2) => add(q, j.u, s - dot(q, j.u));
   return { back: at(l.back), edge: at(l.edge) };
 }
@@ -227,7 +228,14 @@ export function snookerPlan(geo: TableGeometry, dims: SnookerPlanDims): SnookerP
       const s = CUSHION_UNDER / Math.max(0.2, dot(f, j.out));
       return add(j.cut, f, s);
     };
-    const cushion = dedupe([under(a.jj), ...a.jj.knuckle.slice().reverse(), ...b.jj.knuckle, under(b.jj)]);
+    const cushion = dedupe([
+      under(a.jj),
+      ...jawFace(a.jj, pa.position).reverse(),
+      ...a.jj.knuckle.slice().reverse(),
+      ...b.jj.knuckle,
+      ...jawFace(b.jj, pb.position),
+      under(b.jj),
+    ]);
     rails.push({ timber, cushion, face: [ja.edge, jb.edge], out: a.jj.out });
   }
   return { cornerRadius, pockets, rails };
@@ -336,6 +344,31 @@ function openHole(drop: readonly Vec2[], ring: PocketLeather): Vec2[] {
     } else out.push(at(a, inRing(a) ? Math.max(rd, ring.inner) : rd));
   }
   return dedupe(out);
+}
+
+/** How far the cushion's face inside the pocket bows out, so it curves rather than runs straight. */
+const FACE_BOW = 0.003;
+
+/**
+ * The cushion's cloth-covered face inside the pocket, from the end of its rounded jaw to where it
+ * meets the wood: a gentle curve carrying on the jaw's line, bowing at most FACE_BOW into the
+ * opening, rather than a straight cut. (The balls play off the physics facing, which it follows to
+ * within those few millimetres, deep in the pocket.)
+ */
+function jawFace(j: JawPlan, pocket: Vec2): Vec2[] {
+  const d = sub(j.cut, j.t2);
+  const l = len(d);
+  if (l < 1e-6) return [j.t2];
+  const f = { x: d.x / l, y: d.y / l };
+  let n = { x: -f.y, y: f.x };
+  if (dot(n, sub(pocket, j.t2)) < 0) n = { x: -n.x, y: -n.y };
+  const steps = Math.max(2, Math.ceil(l / 0.004));
+  const pts: Vec2[] = [];
+  for (let k = 0; k <= steps; k++) {
+    const u = k / steps;
+    pts.push(add(add(j.t2, f, l * u), n, FACE_BOW * 4 * u * (1 - u)));
+  }
+  return pts;
 }
 
 function dedupe(pts: Vec2[]): Vec2[] {
