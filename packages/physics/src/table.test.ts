@@ -73,13 +73,15 @@ describe('snooker pockets', () => {
       );
       return pocketEvents(r).length > 0;
     };
-    // Coming in straight, a ball has the whole 90 mm opening: up to about 18 mm off the pocket's
-    // line it drops at any pace. A little further off it clips a jaw and only drops if not hit hard.
-    for (const speed of [0.6, 2, 6]) expect(run(speed, 0.018), `${speed} m/s`).toBe(true);
-    expect(run(2, 0.022)).toBe(true);
-    expect(run(6, 0.022)).toBe(false);
-    expect(run(0.8, 0.025)).toBe(true);
-    expect(run(2, 0.025)).toBe(false);
+    // Coming in straight, a ball has the whole 105 mm opening: up to about 20 mm off the pocket's
+    // line it drops at any pace. Further off it clips a jaw and only drops if not hit hard, and
+    // past about 30 mm not at all.
+    for (const speed of [0.6, 2, 6]) expect(run(speed, 0.02), `${speed} m/s`).toBe(true);
+    expect(run(2, 0.025)).toBe(true);
+    expect(run(4, 0.025)).toBe(false);
+    expect(run(0.8, 0.03)).toBe(true);
+    expect(run(2, 0.03)).toBe(false);
+    expect(run(0.8, 0.035)).toBe(false);
     // A hard, dead-straight pot still goes in.
     expect(run(6, 0)).toBe(true);
   });
@@ -259,11 +261,11 @@ describe('snooker corners and balls that hit the cushion first', () => {
   };
 
   it('takes a ball running along the cushion only at a gentle pace', () => {
-    // Tight against the cushion it drops up to a medium pace; a few millimetres off it, only gently.
-    for (const speed of [0.6, 1.3]) expect(alongRail(0, speed), `${speed} m/s`).toBe(true);
-    expect(alongRail(0, 2.5)).toBe(false);
-    expect(alongRail(0.004, 0.6)).toBe(true);
-    for (const speed of [1, 1.3, 2.5]) expect(alongRail(0.004, speed), `4 mm ${speed} m/s`).toBe(false);
+    for (const gap of [0, 0.004]) {
+      expect(alongRail(gap, 0.6), `${gap * 1000} mm`).toBe(true);
+      for (const speed of [1, 1.3, 2.5])
+        expect(alongRail(gap, speed), `${gap * 1000} mm ${speed} m/s`).toBe(false);
+    }
     expect(alongRail(0.01, 0.6)).toBe(false);
   });
 });
