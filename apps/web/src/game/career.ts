@@ -428,6 +428,10 @@ export interface CareerState {
   coached: string | null;
   sponsor: Sponsor | null;
   nickname: string | null;
+  /** Things bought for good: a car, a practice table (see economy.ts). */
+  upgrades: string[];
+  /** Money spent on entries, travel, living and memberships, by season. */
+  outgoings: Record<string, number>;
 }
 
 export interface TourMembership {
@@ -469,6 +473,8 @@ export const newCareer = (): CareerState => ({
   coached: null,
   sponsor: null,
   nickname: null,
+  upgrades: [],
+  outgoings: {},
 });
 
 export const rounds = (e: CareerEvent): number => e.raceTo.length;

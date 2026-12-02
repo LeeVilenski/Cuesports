@@ -1,7 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { booking, enterEvent, playMatch, restWeek } from './agent';
+import { booking, enterEvent, playMatch, restWeek, train } from './agent';
 import { careerEvent, newCareer, parseCareer, tierOpen, type CareerState } from './career';
-import { cost, cut, eligibility, fee, prize, weekEvents, WEEKS, winnings } from './season';
+import {
+  cost,
+  cut,
+  eligibility,
+  fee,
+  livingCost,
+  membershipFee,
+  prize,
+  seasonSummary,
+  travel,
+  weekEvents,
+  WEEKS,
+  winnings,
+} from './season';
+import { tourEvent } from './tour-events';
+import { buyUpgrade, coach, kitBonus } from './economy';
+import { TRAINING } from './attributes';
 
 function playOut(s: CareerState, id: string, wins: number, booked = false): CareerState {
   s = enterEvent(s, careerEvent(id)!, 3, booked);
@@ -75,7 +91,8 @@ describe('money', () => {
     expect(cut(s)).toBe(0.2);
     expect(winnings(s, e, 3)).toEqual({ gross: 400, cut: 80, net: 320 });
     const won = playOut(s, 'lion-9ball', 99);
-    expect(won.money).toBe(50 + 80);
+    // The win opens the clubs: the week's living costs are a club player's.
+    expect(won.money).toBe(50 + 80 - livingCost(won));
     expect(won.log.at(-1)).toMatchObject({ season: 1, week: 1, prize: 80 });
     expect(won.run?.debrief?.join(' ')).toMatch(/£100 in prize money/);
   });
@@ -90,5 +107,45 @@ describe('money', () => {
   it('starts an old career at season 1, week 1, with a little money', () => {
     const s = parseCareer(JSON.stringify({ best: {}, unlocked: [], h2h: {}, run: null }));
     expect([s.season, s.week, s.money]).toEqual([1, 1, 50]);
+  });
+
+  it('makes a pro pay their own way on tour, even on a booking', () => {
+    const e = tourEvent('pool', 1, 1, 'challenge');
+    const s = { ...newCareer(), money: 5000, confidence: 95 };
+    expect(cost(s, e, true)).toEqual({ fee: e.fee, travel: travel(e), total: e.fee + travel(e) });
+    expect(travel(tourEvent('pool', 1, 4, 'major'))).toBeGreaterThan(travel(e));
+  });
+
+  it('charges living costs every week, and keeps a tally for the review', () => {
+    let s: CareerState = { ...newCareer(), money: 1000, best: { 'lion-9ball': 2 } };
+    const cost1 = livingCost(s);
+    expect(cost1).toBeGreaterThan(0);
+    s = restWeek(s);
+    expect(s.money).toBe(1000 - cost1);
+    expect(seasonSummary(s, 1).spent).toBe(cost1);
+    // Never below nothing.
+    expect(restWeek({ ...s, money: 3 }).money).toBe(0);
+    expect(membershipFee(true)).toBeGreaterThan(membershipFee(false));
+  });
+
+  it('sells investments that pay back', () => {
+    const rich = { ...newCareer(), money: 50000 };
+    const club = careerEvent('club-9ball')!;
+    const car = buyUpgrade(rich, 'car');
+    expect(car.money).toBe(50000 - 2500);
+    expect(travel(club, car)).toBe(travel(club) / 2);
+    // Majors are a flight: the car doesn't help.
+    const major = tourEvent('pool', 1, 4, 'major');
+    expect(travel(major, car)).toBe(travel(major));
+    expect(buyUpgrade(car, 'car')).toBe(car);
+    expect(buyUpgrade({ ...newCareer(), money: 10 }, 'car').upgrades).toEqual([]);
+    expect(kitBonus(buyUpgrade(rich, 'psych')).nerve).toBe(3);
+    const t = TRAINING[0]!;
+    const plain = train({ ...rich, trainingReady: true }, t, 3).lastGains!.xp;
+    const table = train({ ...buyUpgrade(rich, 'table'), trainingReady: true }, t, 3).lastGains!.xp;
+    const a = Object.keys(plain)[0] as keyof typeof plain;
+    expect(table[a]).toBe(Math.round(plain[a]! * 1.5));
+    const coached = coach(buyUpgrade(rich, 'coach'), 'cueing', 99).lastGains!.xp.cueing;
+    expect(coached).toBe(coach(rich, 'cueing', 99).lastGains!.xp.cueing! * 2);
   });
 });

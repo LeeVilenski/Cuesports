@@ -84,8 +84,65 @@ export function buyCue(s: CareerState, id: string): CareerState {
   return { ...s, money: s.money - c.price, cues: [...s.cues, id], cue: id };
 }
 
+/** Rating points from what you've bought: your cue, and the sports psychologist. */
+export function kitBonus(s: CareerState): Partial<Ratings> {
+  const b: Partial<Ratings> = { ...cueBonus(s) };
+  for (const u of UPGRADES)
+    if (s.upgrades.includes(u.id))
+      for (const [k, v] of Object.entries(u.bonus ?? {}) as [Attr, number][]) b[k] = (b[k] ?? 0) + v;
+  return b;
+}
+
 export const equipCue = (s: CareerState, id: string): CareerState =>
   s.cues.includes(id) ? { ...s, cue: id } : s;
+
+// ---------------------------------------------------------------------------------------------
+// Investments: big one-off buys that pay you back over a career.
+
+export interface UpgradeDef {
+  id: 'car' | 'table' | 'coach' | 'psych';
+  name: string;
+  price: number;
+  blurb: string;
+  /** Rating points in every match. */
+  bonus?: Partial<Ratings>;
+}
+
+export const UPGRADES: UpgradeDef[] = [
+  {
+    id: 'car',
+    name: 'A car of your own',
+    price: 2500,
+    blurb: 'Halves your travel, except the flights to majors and the Finals.',
+  },
+  {
+    id: 'table',
+    name: 'Practice table at home',
+    price: 4000,
+    blurb: 'Half as much XP again from every training session.',
+  },
+  {
+    id: 'coach',
+    name: 'Coach on retainer',
+    price: 7500,
+    blurb: `Your own coach: paid sessions give twice the XP.`,
+  },
+  {
+    id: 'psych',
+    name: 'Sports psychologist',
+    price: 10000,
+    blurb: 'Composure +3 in every match, for good.',
+    bonus: { nerve: 3 },
+  },
+];
+
+export const hasUpgrade = (s: CareerState, id: UpgradeDef['id']): boolean => s.upgrades.includes(id);
+
+export function buyUpgrade(s: CareerState, id: string): CareerState {
+  const u = UPGRADES.find((x) => x.id === id);
+  if (!u || s.upgrades.includes(id) || s.money < u.price) return s;
+  return { ...s, money: s.money - u.price, upgrades: [...s.upgrades, id] };
+}
 
 // ---------------------------------------------------------------------------------------------
 // Kit: the career's cosmetic prizes can be bought as well as won.
@@ -114,8 +171,9 @@ export function buyKit(s: CareerState, key: string): CareerState {
 // ---------------------------------------------------------------------------------------------
 // Coaching
 
-/** XP from one paid session. */
+/** XP from one paid session; twice that with a coach on retainer. */
 export const COACHING_XP = 50;
+export const coachingXp = (s: CareerState): number => COACHING_XP * (hasUpgrade(s, 'coach') ? 2 : 1);
 
 /** A session costs more the higher you play. */
 export function coachingPrice(s: CareerState): number {
@@ -130,13 +188,14 @@ export const coachedThisWeek = (s: CareerState): boolean => s.coached === weekKe
 export function coach(s: CareerState, attr: Attr, ceiling: number): CareerState {
   const price = coachingPrice(s);
   if (coachedThisWeek(s) || s.money < price || s.player.ratings[attr] >= ceiling) return s;
-  const a = addXp(s.player, { [attr]: COACHING_XP }, ceiling);
+  const xp = coachingXp(s);
+  const a = addXp(s.player, { [attr]: xp }, ceiling);
   return {
     ...s,
     money: s.money - price,
     coached: weekKey(s),
     player: a.player,
-    lastGains: { xp: { [attr]: COACHING_XP }, ups: a.ups, levels: 0 },
+    lastGains: { xp: { [attr]: xp }, ups: a.ups, levels: 0 },
   };
 }
 

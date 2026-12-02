@@ -9,7 +9,7 @@ import {
   type CareerEvent,
   type CareerState,
 } from './career';
-import { isTourEvent } from './tour-events';
+import { isTourEvent, type TourEventKind } from './tour-events';
 import { prizeShare, qschoolFree, tourEligibility, tourWeekEvents } from './tours';
 
 /**
@@ -29,7 +29,41 @@ export const PRIZES = [100, 400, 1200, 4000];
 
 export const fee = (e: CareerEvent, s?: CareerState): number =>
   isTourEvent(e) ? (e.kind === 'qschool' && s && qschoolFree(s, e.tour) ? 0 : e.fee) : (FEES[e.tier] ?? 0);
-export const travel = (e: CareerEvent): number => TRAVEL[e.tier] ?? 0;
+/** Travel and a hotel on tour, by event: the majors and the Finals are a flight away. */
+export const TOUR_TRAVEL: Record<TourEventKind, number> = {
+  challenge: 150,
+  qschool: 200,
+  ranking: 400,
+  major: 900,
+  finals: 1200,
+};
+
+/** Travel to an event. A car of your own halves the drive, but not the flights to the big ones. */
+export function travel(e: CareerEvent, s?: CareerState): number {
+  const full = isTourEvent(e) ? TOUR_TRAVEL[e.kind] : (TRAVEL[e.tier] ?? 0);
+  const flight = isTourEvent(e) && (e.kind === 'major' || e.kind === 'finals');
+  return s?.upgrades.includes('car') && !flight ? Math.round(full / 2) : full;
+}
+
+/** Rent, food and the rest, every week, played or not: home is free while you're at the pub. */
+export function livingCost(s: CareerState): number {
+  if (s.tours.length) return 200;
+  return [0, 25, 50, 100][topTier(s)] ?? 100;
+}
+
+/** A tour's membership for a season: more for a card holder. */
+export const membershipFee = (card: boolean): number => (card ? 1000 : 250);
+
+/** Money out, kept per season for Joe's review. */
+export function spend(s: CareerState, amount: number): CareerState {
+  const paid = Math.min(amount, s.money);
+  const key = String(s.season);
+  return {
+    ...s,
+    money: s.money - paid,
+    outgoings: { ...s.outgoings, [key]: (s.outgoings[key] ?? 0) + paid },
+  };
+}
 
 /**
  * The prize for a result: all of it for the title, half for the runner-up, a quarter for losing in
@@ -47,14 +81,20 @@ export function prize(e: CareerEvent, reached: number): number {
 export const cut = (s: CareerState): number =>
   s.tours.length || topTier(s) >= 3 ? 0.1 : topTier(s) >= 2 ? 0.15 : 0.2;
 
-/** What an event costs you: Joe pays the travel to his own bookings, and the entry too when he rates you. */
+/**
+ * What an event costs you. On the circuit Joe pays the travel to his own bookings, and the entry too
+ * when he rates you. On tour you're a professional: you pay your own way.
+ */
+export const joeCovers = (e: CareerEvent, booked: boolean): boolean => booked && !isTourEvent(e);
+
 export function cost(
   s: CareerState,
   e: CareerEvent,
   booked: boolean,
 ): { fee: number; travel: number; total: number } {
-  const f = booked && s.confidence >= 75 ? 0 : fee(e, s);
-  const t = booked ? 0 : travel(e);
+  const covered = joeCovers(e, booked);
+  const f = covered && s.confidence >= 75 ? 0 : fee(e, s);
+  const t = covered ? 0 : travel(e, s);
   return { fee: f, travel: t, total: f + t };
 }
 
@@ -115,10 +155,8 @@ export function eligibility(s: CareerState, e: CareerEvent, booked = false): Eli
 }
 
 /** Pays to enter (the run is started by the caller). */
-export const pay = (s: CareerState, e: CareerEvent, booked: boolean): CareerState => ({
-  ...s,
-  money: s.money - cost(s, e, booked).total,
-});
+export const pay = (s: CareerState, e: CareerEvent, booked: boolean): CareerState =>
+  spend(s, cost(s, e, booked).total);
 
 /** Prize money for a finished event, after Joe's cut. */
 export function winnings(
@@ -145,5 +183,6 @@ export function seasonSummary(s: CareerState, season: number) {
     titles: events.filter((l) => l.champion).length,
     met: events.filter((l) => l.reached >= l.target).length,
     earned: events.reduce((a, l) => a + (l.prize ?? 0), 0),
+    spent: s.outgoings[String(season)] ?? 0,
   };
 }

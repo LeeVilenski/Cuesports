@@ -90,7 +90,7 @@ import { addMatch, emptyStats, percent } from './game/stats';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
 import { eligibility } from './game/season';
 import { isTourEvent } from './game/tour-events';
-import { cueBonus } from './game/economy';
+import { kitBonus } from './game/economy';
 import { AGENT, enterEvent, gainsItems, playMatch, shotGains, train, type GainItem } from './game/agent';
 import { matchSituation, rackBadge } from './game/rack-story';
 import { shotFeats, snookered, type Spot } from './game/feats';
@@ -1007,9 +1007,9 @@ function defaultObject(g: NonNullable<ReturnType<typeof computeGuide>>): { x: nu
 /** Your career ratings for this shot: in a career match on your turn, or a training session. */
 function careerTuning(): ShotTuning | null {
   if (challenge?.training)
-    return shotTuning(career.player, challenge.spec.table, shotSituation(), cueBonus(career));
+    return shotTuning(career.player, challenge.spec.table, shotSituation(), kitBonus(career));
   if (!match?.config.career || aiTurn()) return null;
-  return shotTuning(career.player, match.config.game, shotSituation(), cueBonus(career));
+  return shotTuning(career.player, match.config.game, shotSituation(), kitBonus(career));
 }
 
 /** The table as the players see it, for choosing the bridge (set in placePlayers). */

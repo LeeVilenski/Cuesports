@@ -48,7 +48,20 @@ import {
   qschoolResult,
   tourCeiling,
 } from './tours';
-import { cost, eligibility, nextWeek, pay, seasonSummary, weekEvents, winnings, WEEKS } from './season';
+import {
+  cost,
+  eligibility,
+  joeCovers,
+  livingCost,
+  membershipFee,
+  nextWeek,
+  pay,
+  seasonSummary,
+  spend as spendMoney,
+  weekEvents,
+  winnings,
+  WEEKS,
+} from './season';
 import {
   addLevelXp,
   addXp,
@@ -616,12 +629,17 @@ export const markRead = (s: CareerState, id: string): CareerState => ({
 export function enterEvent(state: CareerState, e: CareerEvent, seed: number, booked = false): CareerState {
   const target = targetFor(state, e);
   const c = cost(state, e, booked);
+  const covered = joeCovers(e, booked);
   const paid =
     c.total === 0
-      ? booked && c.fee === 0 && e.tier > 0
+      ? covered && c.fee === 0 && e.tier > 0
         ? "I've sorted the entry and the travel. Don't make me regret it."
         : ''
-      : `Entry and travel: £${c.total}${booked ? " (I've paid the travel)" : ''}.`;
+      : covered
+        ? `Entry: £${c.total}. I've paid the travel.`
+        : isTourEvent(e)
+          ? `Entry £${c.fee}, travel and hotel £${c.travel}. You're a pro now: you pay your own way.`
+          : `Entry and travel: £${c.total}.`;
   // Tour events have their own field: the ranking decides who plays.
   const base = isTourEvent(e) ? enterField(e, fieldFor(state, e, seed, true), seed) : enter(e, seed);
   const talk = [...preTalk(state, e, target, seed, base), ...(paid ? [paid] : [])];
@@ -659,9 +677,45 @@ function endWeek(s0: CareerState, played: string | null): CareerState {
           "tour card at the end of it. Have a look on the Tours tab. Until you choose, I'll keep finding you whatever's going.",
       ),
     );
+  // The week's living costs.
+  const living = livingCost(s);
+  const had = s.money;
+  s = spendMoney(s, living);
+  if (living && had >= living * 3 && s.money < living * 3)
+    s = send(
+      s,
+      message(
+        `skint-${s.season}-${s.week}`,
+        'Money',
+        `You're down to £${s.money}, kid, and it costs you £${living} a week just to live. ` +
+          "Enter events you can win, take my bookings where I'm paying the travel, and don't buy anything shiny.",
+      ),
+    );
   if (s.week % CHECKIN_WEEKS === 0 && s.week < WEEKS) s = send(s, checkIn(s));
   const { state, seasonOver } = nextWeek(s);
   let out = state;
+  // A new season: the tours want their membership.
+  if (seasonOver && out.tours.length) {
+    const fees = out.tours.map((m) => ({ m, fee: membershipFee(hasCard(out, m.tour)) }));
+    const total = fees.reduce((t, f) => t + f.fee, 0);
+    out = spendMoney(out, total);
+    out = send(
+      out,
+      message(
+        `membership-${out.season}`,
+        `Season ${out.season} memberships`,
+        `Membership's due for the new season: ` +
+          fees
+            .map(
+              (f) =>
+                `£${f.fee} for the ${tourDef(f.m.tour).name}${hasCard(out, f.m.tour) ? ' (card holder)' : ''}`,
+            )
+            .join(', ') +
+          `. I've paid it out of your account: £${total} in all. On tour you'll be paying £${livingCost(out)} a week to live, ` +
+          'plus your own travel and hotels, so budget for it.',
+      ),
+    );
+  }
   if (seasonOver) {
     const sum = seasonSummary(state, season);
     const verdict =
@@ -688,7 +742,7 @@ function endWeek(s0: CareerState, played: string | null): CareerState {
         `season-${season}`,
         `Season ${season}: the review`,
         `${verdict} ${sum.events} event${sum.events === 1 ? '' : 's'}, ${sum.titles} title${sum.titles === 1 ? '' : 's'}, ` +
-          `£${sum.earned} won after my cut.${sponsorLine} You've got £${out.money} in the bank. Season ${out.season} starts now: ${WEEKS} weeks, same deal.`,
+          `£${sum.earned} won after my cut, £${sum.spent} spent on entries, travel and living.${sponsorLine} You've got £${out.money} in the bank. Season ${out.season} starts now: ${WEEKS} weeks, same deal.`,
       ),
     );
   }
@@ -1104,7 +1158,13 @@ function develop(
 
 /** A training session: XP by stars, and it uses up the session until after the next event. */
 export function train(s: CareerState, t: Training, stars: number): CareerState {
-  const xp = trainingXp(t, stars);
+  const base = trainingXp(t, stars);
+  // A table at home: half as much again.
+  const xp = s.upgrades.includes('table')
+    ? (Object.fromEntries(
+        Object.entries(base).map(([k, v]) => [k, Math.round(v! * 1.5)]),
+      ) as Partial<Ratings>)
+    : base;
   const a = addXp(s.player, xp, ceiling(s));
   return { ...s, player: a.player, trainingReady: false, lastGains: { xp, ups: a.ups, levels: 0 } };
 }
