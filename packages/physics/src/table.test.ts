@@ -73,11 +73,12 @@ describe('snooker pockets', () => {
       );
       return pocketEvents(r).length > 0;
     };
-    // An 88 mm corner takes a 52.5 mm ball up to about 25 mm off the pocket's line, at any pace;
-    // much more than that and it catches the jaw and stays out.
+    // An 88 mm corner takes a 52.5 mm ball up to about 20 mm off the pocket's line at any pace.
+    // Further off it clips the jaw, which throws it out unless it is barely rolling.
     expect(run(0.8, 0.018)).toBe(true);
-    expect(run(4, 0.025)).toBe(true);
-    expect(run(0.8, 0.03)).toBe(false);
+    expect(run(4, 0.02)).toBe(true);
+    expect(run(0.6, 0.025)).toBe(true);
+    expect(run(2, 0.025)).toBe(false);
     expect(run(4, 0.03)).toBe(false);
     // A hard, dead-straight pot still goes in.
     expect(run(6, 0)).toBe(true);
@@ -233,8 +234,15 @@ describe('snooker corners and balls that hit the cushion first', () => {
     return pocketEvents(r).length > 0;
   };
 
-  it('takes a slow ball that catches the cushion just before the pocket', () => {
-    for (const d of [0.05, 0.1]) expect(railFirst(t, 5, d, 0.6), `${d} m`).toBe(true);
+  it('takes a ball that catches the cushion just before the pocket only if it is barely rolling', () => {
+    for (const d of [0.05, 0.1, 0.2]) expect(railFirst(t, 5, d, 0.5), `${d} m`).toBe(true);
+  });
+
+  it('keeps out a ball played into the cushion and on into the pocket at any normal pace', () => {
+    for (const d of [0.05, 0.1, 0.2])
+      for (const deg of [3, 5, 8, 15])
+        for (const speed of [0.8, 1.2, 2, 3.5])
+          expect(railFirst(t, deg, d, speed), `${deg}° ${d} m ${speed} m/s`).toBe(false);
   });
 
   it('rejects a ball that comes off the cushion into the jaw at a steep angle, unless barely rolling', () => {
