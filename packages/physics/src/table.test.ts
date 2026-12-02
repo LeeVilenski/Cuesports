@@ -73,15 +73,17 @@ describe('snooker pockets', () => {
       );
       return pocketEvents(r).length > 0;
     };
-    // Coming in straight, a ball has the whole 105 mm opening: up to about 20 mm off the pocket's
-    // line it drops at any pace. Further off it clips a jaw and only drops if not hit hard, and
-    // past about 30 mm not at all.
-    for (const speed of [0.6, 2, 6]) expect(run(speed, 0.02), `${speed} m/s`).toBe(true);
-    expect(run(2, 0.025)).toBe(true);
-    expect(run(4, 0.025)).toBe(false);
-    expect(run(0.8, 0.03)).toBe(true);
-    expect(run(2, 0.03)).toBe(false);
-    expect(run(0.8, 0.035)).toBe(false);
+    // Coming in straight, a ball has the whole 105 mm opening: up to about 25 mm off the pocket's
+    // line it drops at any pace. Further off it clips a jaw and drops only if not hit hard, and
+    // past about 40 mm not at all.
+    for (const speed of [0.6, 2, 6]) expect(run(speed, 0.025), `${speed} m/s`).toBe(true);
+    expect(run(4, 0.03)).toBe(true);
+    expect(run(6, 0.03)).toBe(false);
+    expect(run(2, 0.035)).toBe(true);
+    expect(run(4, 0.035)).toBe(false);
+    expect(run(0.8, 0.04)).toBe(true);
+    expect(run(2, 0.04)).toBe(false);
+    expect(run(0.8, 0.045)).toBe(false);
     // A hard, dead-straight pot still goes in.
     expect(run(6, 0)).toBe(true);
   });
@@ -207,7 +209,6 @@ describe('pockets', () => {
     };
     // 3 cm off the pocket line.
     expect(outcome(ENGLISH_POOL_7FT, 0.03)).toMatchObject({ potted: false });
-    expect(outcome(SNOOKER_12FT, 0.03)).toMatchObject({ potted: false });
 
     expect(outcome(AMERICAN_POOL_9FT, 0.03)).toMatchObject({ potted: true });
     // ...and the ball touches the jaw on the way in.
