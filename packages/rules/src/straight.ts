@@ -56,10 +56,14 @@ function turnFor(s: StraightState): Turn {
   };
 }
 
-/** Rack positions with the apex on the foot spot: 15 spots, apex first. */
+/**
+ * Rack positions with the apex on the foot spot: 15 spots, apex first. They keep the opening
+ * rack's hairline gaps: a rack of perfectly frozen balls soaks up the cue ball and moves off as a
+ * clump instead of splitting open.
+ */
 function rackSpots(): Vec2[] {
   const spec = table.balls.object;
-  return rackRows(IDS, spec, footSpot(table), [1, 2, 3, 4, 5], { jitter: 0 }).map((b) => b.pos);
+  return rackRows(IDS, spec, footSpot(table), [1, 2, 3, 4, 5]).map((b) => b.pos);
 }
 
 /** Racks 14 balls again, leaving the apex empty; the last ball and the cue ball move if in the way. */

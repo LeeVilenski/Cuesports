@@ -94,5 +94,13 @@ describe('Straight pool', () => {
     expect(j.points).toEqual([1, 0]);
     expect(j.balls.filter((b) => b.id !== 'cue' && b.state !== 'pocketed')).toHaveLength(15);
     expect(j.message).toMatch(/racked again/);
+    // Not frozen together: a rack with no gaps moves off as a clump instead of splitting open.
+    const rack = j.balls.filter((b) => b.id !== 'cue' && b.id !== '1');
+    for (const a of rack) {
+      const gap = Math.min(
+        ...rack.filter((b) => b !== a).map((b) => Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y)),
+      );
+      expect(gap - 2 * a.radius).toBeGreaterThan(1e-5);
+    }
   });
 });
