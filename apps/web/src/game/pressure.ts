@@ -47,15 +47,21 @@ export function ballStakes(p: PressureInput): number {
     return 0;
   }
   if (p.game === 'snooker' && p.points) {
-    const [me, them] = p.points;
+    const lead = p.points[0] - p.points[1];
     const remaining = p.remaining ?? 0;
+    const onRed = p.targets.some((t) => t.startsWith('red'));
+    // After a red, any colour: the 7 counted for it is the striker's alone. Miss it and the
+    // other player comes in on the reds (or the yellow), so it was never theirs to win.
+    const freeColour = !onRed && p.targets.length > 1;
+    const theirs = freeColour ? remaining - 7 : remaining;
     // Already out of reach: nothing riding on it.
-    if (me - them > remaining) return 0;
-    // The ball on is worth its value (a red: one, and then the black is on).
-    const on = p.targets.length ? Math.max(...p.targets.map(snookerValue)) : 7;
-    const value = p.targets.some((t) => t.startsWith('red')) ? 1 : on;
-    if (me + value - them > remaining - value) return 1;
-    if (me + value + 7 > them + remaining - value - 7 && remaining <= 27) return 0.5;
+    if (lead > theirs) return 0;
+    // The ball on is worth its value (a red: one, and then a colour is on, theirs only if missed).
+    const value = onRed ? 1 : p.targets.length ? Math.max(...p.targets.map(snookerValue)) : 7;
+    // What the other player could still score if the visit ended straight after this pot.
+    const left = onRed ? remaining - 8 : freeColour ? remaining - 7 : remaining - value;
+    if (lead + value > left) return 1;
+    if (lead + value + 7 > left - 7 && left <= 27) return 0.5;
     return 0;
   }
   if (p.points && p.target) {

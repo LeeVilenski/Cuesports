@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PhysicsEvent } from '@cuesports/physics';
-import { shotFeats, snookered, type Spot } from './feats';
+import { defaultTarget, shotFeats, snookered, type Spot } from './feats';
 import type { ShotRecord } from './record';
 
 const R = 0.028;
@@ -199,5 +199,32 @@ describe('shotFeats', () => {
     expect(shotFeats(rec({ potted: ['1'] }), [ball(0.2, 'cue', '1'), pocket(0.6, '1')], ctx).names).toEqual(
       [],
     );
+  });
+});
+
+describe('defaultTarget', () => {
+  const R = 0.026;
+  it('points at the nearest red it can hit full ball', () => {
+    const b = [
+      { id: 'cue', x: 0, y: 0 },
+      { id: 'red1', x: 1, y: 0 },
+      { id: 'red2', x: 0.3, y: 0.3 },
+      { id: 'red3', x: 0.2, y: 0 },
+      // Right in front of red3.
+      { id: 'yellow', x: 0.1, y: 0 },
+    ];
+    expect(defaultTarget(b, 'cue', ['red1', 'red2', 'red3'], R)).toBe('red2');
+  });
+
+  it('on a colour, the most valuable one in a straight line', () => {
+    const v: Record<string, number> = { yellow: 2, pink: 6, black: 7 };
+    const b = [
+      { id: 'cue', x: 0, y: 0 },
+      { id: 'yellow', x: 0.2, y: -0.1 },
+      { id: 'pink', x: 0.8, y: 0.4 },
+      { id: 'black', x: 1, y: 0 },
+      { id: 'red1', x: 0.5, y: 0 },
+    ];
+    expect(defaultTarget(b, 'cue', ['yellow', 'pink', 'black'], R, (id) => v[id] ?? 0)).toBe('pink');
   });
 });
