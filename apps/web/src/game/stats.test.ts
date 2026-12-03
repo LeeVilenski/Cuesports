@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MATCH } from './match';
 import type { MatchRecord, ShotRecord } from './record';
-import { clearances, knownPlayers, percent, playerStats, visitTotals } from './stats';
+import { clearances, knownPlayers, percent, playerStats, visitTotals, whitewashes } from './stats';
 
 const shot = (player: number, o: Partial<ShotRecord> = {}): ShotRecord => ({
   player,
@@ -194,5 +194,29 @@ describe('clearances', () => {
         0,
       ).clearances,
     ).toBe(0);
+  });
+});
+
+describe('whitewashes', () => {
+  it('counts a pool rack where the opponent never potted, and a frame they ended on nothing', () => {
+    const pool = match({
+      racks: [
+        { breaker: 1, winner: 0, reason: '', shots: [shot(1, { isBreak: true }), pot(0), pot(0)] },
+        { breaker: 1, winner: 0, reason: '', shots: [pot(1, { isBreak: true }), shot(1), pot(0)] },
+        // A foul pot isn't a pot.
+        { breaker: 1, winner: 0, reason: '', shots: [shot(1, { potted: ['1'], fouls: ['x'] }), pot(0)] },
+      ],
+    });
+    expect(whitewashes(pool, 0)).toBe(2);
+    const frames = match({
+      config: { ...DEFAULT_MATCH, game: 'snooker', players: ['Ann', 'Bo'] },
+      racks: [
+        { breaker: 0, winner: 0, reason: '', shots: [], points: [72, 0] },
+        { breaker: 1, winner: 0, reason: '', shots: [], points: [60, 4] },
+        { breaker: 0, winner: 1, reason: '', shots: [], points: [0, 80] },
+      ],
+    });
+    expect(whitewashes(frames, 0)).toBe(1);
+    expect(whitewashes(frames, 1)).toBe(1);
   });
 });

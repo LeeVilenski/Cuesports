@@ -452,6 +452,8 @@ export class Match {
     if (rack) {
       rack.winner = frame.winner;
       rack.reason = frame.reason;
+      const fp = this.framePoints;
+      if (fp) rack.points = [fp.points[0], fp.points[1]];
     }
     this.record.score = [...this.score];
     if ((this.score[frame.winner] ?? 0) >= this.config.raceTo) this.winner = frame.winner;

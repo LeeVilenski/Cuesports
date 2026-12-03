@@ -212,3 +212,20 @@ export function clearances(m: MatchRecord, seat: number): { clearances: number; 
   }
   return { clearances, total };
 }
+
+/**
+ * Racks a player won without the opponent scoring: in pool, the opponent never potted a ball
+ * (legally); in snooker and the other points games, the opponent ended the frame on 0 or less.
+ */
+export function whitewashes(m: MatchRecord, seat: number): number {
+  let n = 0;
+  for (const rack of m.racks) {
+    if (rack.winner !== seat) continue;
+    const them = 1 - seat;
+    const theirs = rack.points
+      ? rack.points[them]
+      : rack.shots.filter((s) => s.player === them).reduce((t, s) => t + s.scored, 0);
+    if ((theirs ?? 0) <= 0) n++;
+  }
+  return n;
+}

@@ -40,6 +40,8 @@ export interface RackRecord {
   /** Null while the rack is in progress (or was abandoned). */
   winner: number | null;
   reason: string;
+  /** Points games: each player's points when the rack or frame ended (older records lack it). */
+  points?: [number, number];
 }
 
 export interface MatchRecord {

@@ -9,6 +9,7 @@ const m = (o: Partial<MatchFeats>): MatchFeats => ({
   breaks: [],
   clearances: 0,
   totals: 0,
+  whitewashes: 0,
   careerWins: 1,
   ...o,
 });
@@ -52,11 +53,14 @@ describe('career feats', () => {
 
   it('notices whitewashes and winning runs', () => {
     let f = newFeats();
-    const ww = recordFeats(f, m({ score: [3, 0] }));
+    const ww = recordFeats(f, m({ whitewashes: 1 }));
     expect(ww.feats.whitewashes).toBe(1);
     expect(ww.news.map((n) => n.id)).toContain('whitewash-1');
-    // A single-game match isn't a whitewash.
-    expect(recordFeats(f, m({ score: [1, 0] })).feats.whitewashes).toBe(0);
+    expect(ww.lines.join(' ')).toMatch(/whitewash frame: they never scored a point/);
+    const pool = recordFeats(ww.feats, m({ game: 'nine-ball', whitewashes: 4 }));
+    expect(pool.feats.whitewashes).toBe(5);
+    expect(pool.news.map((n) => n.id)).toContain('whitewash-5');
+    expect(pool.lines.join(' ')).toMatch(/4 racks where they never potted a ball/);
     for (let i = 1; i <= 9; i++) f = recordFeats(f, m({ careerWins: i })).feats;
     const tenth = recordFeats(f, m({ careerWins: 10 }));
     expect(tenth.feats.streak).toBe(10);

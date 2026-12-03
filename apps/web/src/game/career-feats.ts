@@ -18,7 +18,7 @@ export interface CareerFeats {
   clearances: Partial<Record<MatchGame, number>>;
   /** Clearances from the very first ball (a total clearance, or a break-and-run from the break). */
   totals: Partial<Record<MatchGame, number>>;
-  /** Matches won without dropping a rack (best of three or longer). */
+  /** Racks or frames won with the opponent scoring nothing. */
   whitewashes: number;
   /** Matches won in a row, now. */
   streak: number;
@@ -66,6 +66,19 @@ export const HUNDRED_GAMES = new Set<MatchGame>([
   'balkline-71-2',
 ]);
 
+/** Points games other than snooker, played as one game to a target. */
+const POINTS_UNIT = new Set<MatchGame>([
+  'billiards',
+  'three-cushion',
+  'balkline-47-2',
+  'balkline-71-2',
+  'pyramid',
+  'straight-pool',
+  'one-pocket',
+  'cowboy',
+  'slosh',
+]);
+
 /** Milestones for counts: clearances, centuries, whitewashes. */
 const COUNTS = [5, 10, 25, 50, 100, 250];
 /** Match wins in a row worth a letter. */
@@ -86,8 +99,8 @@ export interface MatchFeats {
   clearances: number;
   /** Clearances from the very first ball. */
   totals: number;
-  /** Racks or frames: yours, theirs. */
-  score?: [number, number];
+  /** Racks or frames won this match with the opponent scoring nothing. */
+  whitewashes: number;
   /** Career matches won, including this one. */
   careerWins: number;
 }
@@ -215,21 +228,29 @@ export function recordFeats(
     lines.push(m.clearances > 1 ? `${m.clearances} ${w.many} in one match!` : `And you ${w.did}. Lovely.`);
   }
 
-  // Whitewashes.
-  if (m.won && m.score && m.score[1] === 0 && m.score[0] >= 2) {
-    f.whitewashes++;
-    lines.push(`${m.score[0]}-0. A whitewash. They didn't get a sniff.`);
-    if (f.whitewashes === 1)
+  // Whitewashes: a rack or frame where the opponent never scored.
+  if (m.whitewashes) {
+    const was = f.whitewashes;
+    f.whitewashes += m.whitewashes;
+    const unit = g === 'snooker' ? 'frame' : POINTS_UNIT.has(g) ? 'game' : 'rack';
+    const nothing = POINTS_UNIT.has(g) || g === 'snooker' ? 'scored a point' : 'potted a ball';
+    lines.push(
+      m.whitewashes > 1
+        ? `${m.whitewashes} ${unit}s where they never ${nothing}. Brutal.`
+        : `A whitewash ${unit}: they never ${nothing}.`,
+    );
+    if (!was)
       news.push({
         id: 'whitewash-1',
         subject: 'Your first whitewash',
-        body: `${m.score[0]}-0 at ${m.name}. Not a single ${g === 'snooker' ? 'frame' : 'rack'} dropped. Ruthless, kid. I like ruthless.`,
+        body: `A whole ${unit} of ${m.name} and your opponent never ${nothing}. Not one. Ruthless, kid. I like ruthless.`,
       });
-    else if (COUNTS.includes(f.whitewashes))
+    const c = passed(was, f.whitewashes);
+    if (c && c > 1)
       news.push({
-        id: `whitewash-${f.whitewashes}`,
-        subject: `${f.whitewashes} whitewashes`,
-        body: `That's ${f.whitewashes} matches you've won without dropping a rack. They'll start conceding in the car park.`,
+        id: `whitewash-${c}`,
+        subject: `${c} whitewashes`,
+        body: `That's ${c} racks and frames now where the other player never got on the scoreboard. They'll start conceding in the car park.`,
       });
   }
 

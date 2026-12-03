@@ -1025,8 +1025,8 @@ export interface MatchFigures {
   /** Racks cleared in one visit, and those from the very first ball. */
   clearances?: number;
   totalClearances?: number;
-  /** Racks or frames: yours, theirs. */
-  score?: [number, number];
+  /** Racks or frames won with the opponent scoring nothing. */
+  whitewashes?: number;
 }
 
 /**
@@ -1062,7 +1062,7 @@ export function playMatch(
       breaks: figures.breaks ?? (figures.best ? [figures.best] : []),
       clearances: figures.clearances ?? 0,
       totals: figures.totalClearances ?? 0,
-      ...(figures.score ? { score: figures.score } : {}),
+      whitewashes: figures.whitewashes ?? 0,
       careerWins: careerRecord(s).won,
     });
     s = { ...s, feats: fx.feats };

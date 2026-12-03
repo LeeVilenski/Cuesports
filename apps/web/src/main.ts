@@ -86,7 +86,7 @@ import {
 import { openStore } from './game/store';
 import { cuesFor, due, type SoundCue } from './audio/cues';
 import { DEFAULT_SOUND, Sound, type SoundSettings } from './audio/sound';
-import { addMatch, clearances, emptyStats, percent, visitTotals } from './game/stats';
+import { addMatch, clearances, emptyStats, percent, visitTotals, whitewashes } from './game/stats';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
 import { eligibility } from './game/season';
 import { isTourEvent } from './game/tour-events';
@@ -2060,7 +2060,7 @@ function careerResult(m: Match, winner: string, score: string): void {
       breaks: visitTotals(m.record, 0),
       clearances: clear.clearances,
       totalClearances: clear.total,
-      score: [m.score[0], m.score[1]] as [number, number],
+      whitewashes: whitewashes(m.record, 0),
     };
     career = playMatch(career, won, (Math.random() * 1e9) | 0, figures, {
       xp: careerXp,
