@@ -32,11 +32,14 @@ import {
   sponsorOffer,
 } from './economy';
 import { isTourEvent, MAJOR_FIELD } from './tour-events';
-import { tourDef } from './roster';
+import { tourDef, type TourId } from './roster';
 import { formWord } from './players';
 import {
   bankEvent,
   canSpecialise,
+  CARD_SEASONS,
+  cardSecured,
+  challengeKey,
   CHALLENGE_CARDS,
   endTourSeason,
   hasCard,
@@ -45,7 +48,11 @@ import {
   fieldFor,
   finishYourEvent,
   playTourWeek,
+  qschoolFree,
   qschoolResult,
+  QSCHOOL_CARD_ROUND,
+  QSCHOOL_PLACES,
+  QSCHOOL_WEEK,
   tourCeiling,
 } from './tours';
 import {
@@ -216,6 +223,8 @@ function record(state: CareerState, tier: number): { played: number; titles: num
  * confidence means he expects a little more.
  */
 export function targetFor(state: CareerState, e: CareerEvent): number {
+  // Q-School is about the card, and the card is the semi-finals.
+  if (isTourEvent(e) && e.kind === 'qschool') return QSCHOOL_CARD_ROUND;
   const n = rounds(e);
   if ((state.best[e.id] ?? 0) >= n) return n;
   const { played, titles } = record(state, e.tier);
@@ -291,7 +300,10 @@ export function preTalk(
         challenge: 'Challenge Tour money counts. Top two at the end of the season get a tour card.',
         ranking: 'Ranking money. Every round you win moves you up the table.',
         major: 'This is a major, kid. The best on the tour, the biggest purse. Enjoy it.',
-        qschool: 'Q-School. Get to the semi-finals and you get a tour card. Nothing else matters this week.',
+        qschool:
+          `Q-School. No prize money, and nobody cares: get to the semi-finals and you're on the ${tourDef(e.tour).name} ` +
+          `for ${CARD_SEASONS} seasons. Everyone who makes the last four gets a card, so you don't even have to win it. ` +
+          'Nothing else matters this week.',
         finals: "The Tour Finals. Only the top eight get here. You've earned this.",
       }[e.kind]
     : null;
@@ -574,6 +586,8 @@ export function booking(state: CareerState, seed: number): CareerEvent | null {
 /** Joe's pitch for a booking. */
 export function bookingPitch(state: CareerState, e: CareerEvent, seed: number): string {
   const rng = new Rng(seed + state.log.length);
+  if (isTourEvent(e) && e.kind === 'qschool')
+    return `Q-School's on: the ${e.title}. Make the semi-finals and you've got a ${tourDef(e.tour).name} card. That's the whole job.`;
   if (!state.log.length)
     return `First booking: the ${e.title}. ${gameName(e)[0]!.toUpperCase()}${gameName(e).slice(1)}. Let's see what you've got.`;
   return pick(rng, [
@@ -692,6 +706,9 @@ function endWeek(s0: CareerState, played: string | null): CareerState {
       ),
     );
   if (s.week % CHECKIN_WEEKS === 0 && s.week < WEEKS) s = send(s, checkIn(s));
+  if (s.week === QSCHOOL_WEEK - 1)
+    for (const m of s.tours)
+      if (!hasCard(s, m.tour)) s = send(s, qschoolPreview({ ...s, week: QSCHOOL_WEEK }, m.tour));
   const { state, seasonOver } = nextWeek(s);
   let out = state;
   // A new season: the tours want their membership.
@@ -905,6 +922,25 @@ const STORIES = [
     "don't pay my commission. She didn't laugh.",
   'Nerves are just your body telling you it matters. The day you stop getting them is the day to pack it in.',
 ];
+
+/** Before Q-School week: where you stand on a tour without a card, and what Q-School is. */
+function qschoolPreview(s: CareerState, tour: TourId): CareerMessage {
+  const name = tourDef(tour).name;
+  const id = `qschool-preview-${tour}-${s.season}`;
+  const r = rankOf(s, challengeKey(tour)) ?? 999;
+  const body = cardSecured(s, tour)
+    ? `The Challenge Tour's done for the season and you finished ${ordinal(r)}. Top ${CHALLENGE_CARDS} get a card, so you're ` +
+      `on the ${name} from next season. You don't need Q-School: let the others fight over it. Rest up, or play the week ` +
+      "on another tour if you've got one."
+    : `Q-School next week. Here's how it works, because it matters. Anyone without a card can enter. It's a knockout, ` +
+      `there's no prize money, and everyone who reaches the semi-finals gets a ${name} card for ${CARD_SEASONS} seasons. ` +
+      `You don't have to win it, just make the last four. ` +
+      (qschoolFree(s, tour)
+        ? `You finished ${ordinal(r)} on the Challenge Tour, top ${QSCHOOL_PLACES}, so your place is free.`
+        : `You finished ${ordinal(r)} on the Challenge Tour. The top ${QSCHOOL_PLACES} get in free, so you'll pay the entry. Worth every penny.`) +
+      " Miss out and it's another season on the Challenge Tour.";
+  return message(id, cardSecured(s, tour) ? `${name}: card won` : `${name}: Q-School next week`, body);
+}
 
 /** Joe's regular letter: how the last few weeks went, a story, and what's next. */
 function checkIn(s: CareerState): CareerMessage {
@@ -1245,9 +1281,14 @@ export function nextGoal(s: CareerState): string {
   // On tour: a card first, then the majors.
   for (const m of s.tours) {
     const name = tourDef(m.tour).name;
+    if (cardSecured(s, m.tour)) continue;
+    if (!hasCard(s, m.tour) && s.week === QSCHOOL_WEEK)
+      return `Q-School: reach the semi-finals for a ${name} card.`;
     if (!hasCard(s, m.tour))
       return `A ${name} card: top ${CHALLENGE_CARDS} on its Challenge Tour, or the Q-School semi-finals in week 12.`;
   }
+  const secured = s.tours.find((m) => cardSecured(s, m.tour));
+  if (secured) return `Your ${tourDef(secured.tour).name} card starts next season.`;
   if (s.tours.length) {
     const m = s.tours[0]!;
     const r = rankOf(s, m.tour) ?? 999;

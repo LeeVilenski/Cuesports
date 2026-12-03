@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enterEvent, playMatch, restWeek } from './agent';
+import { enterEvent, playMatch, restWeek, targetFor } from './agent';
 import { careerEvent, newCareer, YOU, type CareerState } from './career';
 import { CROSSOVER, HOPEFULS, levelOn, PROS, TOUR_PLAYERS, TOURS, tourField } from './roster';
 import { eligibility, weekEvents, WEEKS } from './season';
@@ -7,12 +7,14 @@ import { kindsInWeek, MAJOR_WEEKS, tourEvent, tourEventById } from './tour-event
 import {
   canChooseTours,
   canSpecialise,
+  cardSecured,
   challengeKey,
   chooseTours,
   endTourSeason,
   hasCard,
   ordinal,
   playTourWeek,
+  qschoolText,
   fieldFor,
   rankOf,
   ranking,
@@ -157,6 +159,31 @@ describe('rankings and cards', () => {
     const evs = weekEvents(s);
     expect(evs.some((e) => e.id.endsWith('ranking'))).toBe(true);
     expect(evs.some((e) => e.id.endsWith('challenge'))).toBe(false);
+  });
+
+  it("won't let you into Q-School once the Challenge Tour has given you a card", () => {
+    const base = chooseTours({ ...ready(), week: WEEKS }, ['pool']);
+    const top = { ...base, tourMoney: { [challengeKey('pool')]: { '1': { [YOU]: 1e6 } } } };
+    expect(cardSecured(top, 'pool')).toBe(true);
+    const qs = weekEvents(top).find((e) => e.id.endsWith('qschool'))!;
+    expect(eligibility(top, qs)).toMatchObject({ ok: false, reason: /Card already won/ });
+    expect(qschoolText(top, 'pool')).toMatch(/don't need Q-School/);
+    // Without the money, Q-School is open and explained.
+    expect(cardSecured(base, 'pool')).toBe(false);
+    expect(eligibility(base, qs).ok).toBe(true);
+    expect(qschoolText(base, 'pool')).toMatch(/semi-finals wins a card/);
+    // Joe's target for Q-School is the card: the semi-finals.
+    expect(targetFor(base, qs)).toBe(2);
+  });
+
+  it('explains Q-School the week before, and writes when you miss out', () => {
+    let s = chooseTours({ ...ready(), week: WEEKS - 1 }, ['pool']);
+    s = restWeek(s);
+    expect(s.inbox.find((m) => m.id === 'qschool-preview-pool-1')?.body).toMatch(/semi-finals/);
+    const qs = weekEvents(s).find((e) => e.id.endsWith('qschool'))!;
+    s = play(s, qs.id, 0);
+    expect(s.inbox.some((m) => m.id === 'qschool-missed-pool-1')).toBe(true);
+    expect(hasCard(s, 'pool')).toBe(false);
   });
 
   it('keeps a card inside the cut and takes it away outside it', () => {
