@@ -280,7 +280,7 @@ export const CHALLENGES: ChallengeSpec[] = [
   },
   {
     id: 'pressure-run',
-    title: 'Run-out on',
+    title: 'Close it out',
     goal: 'The match on the last three balls: pot them all. Every shot is a pressure shot.',
     table: 'nine-ball',
     balls: [
@@ -292,7 +292,7 @@ export const CHALLENGES: ChallengeSpec[] = [
     kind: 'clear',
     limit: 4,
     shots: [3, 4],
-    pressure: { level: 0.6, kind: 'Run-out on' },
+    pressure: { level: 0.6, kind: 'Closing out the rack' },
   },
 ];
 

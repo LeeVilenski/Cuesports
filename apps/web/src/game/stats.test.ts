@@ -55,7 +55,8 @@ describe('playerStats', () => {
     });
     const ann = playerStats([m], { player: 'ann' });
     expect(ann).toMatchObject({ matches: 1, matchesWon: 1, racks: 1, racksWon: 1, shots: 4, fouls: 1 });
-    expect(ann).toMatchObject({ potAttempts: 3, pots: 2, highestBreak: 2, runOuts: 1, breakAndRuns: 0 });
+    // Ann won it from two balls after Bo had potted one: finishing the rack, not a run-out.
+    expect(ann).toMatchObject({ potAttempts: 3, pots: 2, highestBreak: 2, runOuts: 0, breakAndRuns: 0 });
     const bo = playerStats([m], { player: 'Bo' });
     expect(bo).toMatchObject({ safeties: 2, safetiesWon: 1, highestBreak: 1, matchesWon: 0 });
   });
@@ -107,6 +108,21 @@ describe('clearances', () => {
     ['cue', 0, 0],
     ...Array.from({ length: n }, (_, i) => [String(i + 1), 0.1 * i, 0.2] as [string, number, number]),
   ];
+  it('counts a run-out only from everything left after the break', () => {
+    const rack = (shots: ShotRecord[]) => ({ breaker: 1, winner: 0, reason: '', shots });
+    const m = match({
+      racks: [
+        // Bo breaks dry, Ann clears the lot: a run-out.
+        rack([shot(1, { isBreak: true }), pot(0), pot(0)]),
+        // Bo pots on the break then misses: Ann clears what's left, still a run-out.
+        rack([pot(1, { isBreak: true }), pot(0), pot(0)]),
+        // Bo pots two after the break, then Ann finishes the rack: not a run-out.
+        rack([shot(1, { isBreak: true }), pot(1), pot(1), shot(1), pot(0), pot(0)]),
+      ],
+    });
+    expect(playerStats([m], { player: 'Ann' }).runOuts).toBe(2);
+  });
+
   it('counts a break-and-run and a run-out, but not tapping in the last ball', () => {
     const m = match({
       winner: 0,
@@ -118,24 +134,32 @@ describe('clearances', () => {
           reason: '',
           shots: [pot(0, { isBreak: true, before: balls(9) }), pot(0, { before: balls(8) })],
         },
-        // A run-out from six balls after Bo missed.
+        // A run-out: Bo broke and missed, Ann cleared everything left.
         {
           breaker: 1,
           winner: 0,
           reason: '',
-          shots: [shot(1, { isBreak: true, before: balls(9) }), pot(0, { before: balls(6) })],
+          shots: [
+            shot(1, { isBreak: true, before: balls(9) }),
+            pot(0, { before: balls(6), potted: ['1', '2', '3', '4', '5', '6'], scored: 6 }),
+          ],
         },
-        // Only the last ball: not a clearance.
+        // Only the last ball, after Bo had potted the rest: not a clearance.
         {
           breaker: 1,
           winner: 0,
           reason: '',
-          shots: [shot(1, { isBreak: true, before: balls(9) }), pot(0, { before: balls(1) })],
+          shots: [
+            shot(1, { isBreak: true, before: balls(9) }),
+            pot(1, { before: balls(2) }),
+            shot(1, { before: balls(1) }),
+            pot(0, { before: balls(1) }),
+          ],
         },
       ],
     });
     expect(clearances(m, 0)).toEqual({ clearances: 2, total: 1 });
-    expect(visitTotals(m, 0)).toEqual([2, 1, 1]);
+    expect(visitTotals(m, 0)).toEqual([2, 6, 1]);
   });
 
   it('counts a snooker clearance only when it pots the last ball, from a red', () => {

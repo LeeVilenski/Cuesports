@@ -15,8 +15,10 @@ import { ballAt, type MatchRecord, type RackRecord, type ShotRecord } from './re
  *   pots). It succeeds when the opponent's next shot pots nothing or fouls.
  * - A break (a run, in American pool) is the points (snooker) or legal pots (pool) in one visit.
  *   A century is 100+.
- * - A run-out is a visit that wins the rack and started after the opponent had been at the table.
- *   A break-and-run is a rack the breaker wins without the opponent taking a shot.
+ * - A run-out is a visit that wins the rack after the opponent had been at the table, with nothing
+ *   potted since the break-off: every ball left after the break cleared in one visit. Winning
+ *   from a few balls is just finishing the rack. A break-and-run is a rack the breaker wins
+ *   without the opponent taking a shot.
  */
 export interface PlayerStats {
   matches: number;
@@ -62,6 +64,27 @@ const tableLength = (game: MatchConfig['game']): number =>
 
 const legal = (s: ShotRecord) => s.fouls.length === 0;
 const isAttempt = (s: ShotRecord) => !s.isBreak && !s.decl.pushOut && !s.decl.safety;
+
+/**
+ * Whether `seat` won the rack with a run-out: they came to the table after the opponent and
+ * cleared every ball left after the break-off, nothing having been potted since it.
+ */
+export function isRunOut(rack: RackRecord, seat: number): boolean {
+  const shots = rack.shots;
+  if (rack.winner !== seat || !shots[0]?.isBreak) return false;
+  // The winner's last visit starts after the opponent's last shot.
+  const start = shots.map((s) => s.player).lastIndexOf(1 - seat) + 1;
+  // Never at the table (a break-and-run), or the opponent's own shot ended it.
+  if (start === 0 || start >= shots.length) return false;
+  if (shots.slice(1, start).some((s) => s.potted.length)) return false;
+  // And it cleared them: an early combo on the 9 wins the rack without running anything out. At
+  // least half the object balls (in eight-ball the other group stays on), or three if unknown.
+  const visit = shots.slice(start);
+  const pots = visit.reduce((n, s) => n + (s.fouls.length ? 0 : s.potted.length), 0);
+  const cues = new Set(shots.map((s) => s.shot?.ball ?? 'cue'));
+  const on = objectsOn(visit[0]!, cues);
+  return on ? pots * 2 >= on : pots >= 3;
+}
 
 /** Visits to the table: consecutive shots by one player. */
 function visits(rack: RackRecord): ShotRecord[][] {
@@ -120,7 +143,7 @@ export function addMatch(stats: PlayerStats, m: MatchRecord, seat: number): void
       const won = rack.winner === seat && i === vs.length - 1;
       if (!won || pointsGame) return;
       if (i === 0 && v[0]!.isBreak) stats.breakAndRuns++;
-      else if (i > 0) stats.runOuts++;
+      else if (i > 0 && isRunOut(rack, seat)) stats.runOuts++;
     });
   }
 }
@@ -176,8 +199,8 @@ export function visitTotals(m: MatchRecord, seat: number): number[] {
 }
 
 /**
- * Racks a player cleared in one visit. Pool: a visit that wins the rack (a break-and-run or a
- * run-out) starting with at least half the rack still on the table. Snooker: a visit that pots the
+ * Racks a player cleared in one visit. Pool: a break-and-run or a run-out (everything left after
+ * the break, not just the last few balls). Snooker: a visit that pots the
  * last ball to win the frame, starting with a red still on the table; a total clearance starts
  * with every ball on. Points games to a target and carom games have no clearances.
  */
@@ -205,7 +228,7 @@ export function clearances(m: MatchRecord, seat: number): { clearances: number; 
       continue;
     }
     const first = vs.length === 1 && v[0]!.isBreak;
-    if ((first || vs.length > 1) && start * 2 >= full) {
+    if (first || isRunOut(rack, seat)) {
       clearances++;
       if (start === full) total++;
     }

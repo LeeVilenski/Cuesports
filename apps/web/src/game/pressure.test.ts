@@ -15,8 +15,8 @@ describe('pressure badge', () => {
   it('only calls the ball that settles it the money ball', () => {
     // The screenshot: the 6 on, two balls before the 9, on the hill in a race to 4.
     const six = nine({ targets: ['6'], onTable: ['6', '7', '9'], score: [3, 1], raceTo: 4 });
-    expect(pressureKind(six)).toBe('Run-out for the match');
-    expect(pressureKind({ ...six, score: [1, 1] })).toBe('Run-out on');
+    expect(pressureKind(six)).toBe('Closing out the match');
+    expect(pressureKind({ ...six, score: [1, 1] })).toBe('Closing out the rack');
     expect(pressureKind(nine({ targets: ['9'], onTable: ['9'] }))).toBe('Money ball');
     expect(pressureKind(nine({ targets: ['9'], onTable: ['9'], score: [2, 0] }))).toBe('Match ball');
     expect(pressureKind(nine({ score: [2, 2] }))).toBe('Decider');

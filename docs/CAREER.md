@@ -321,7 +321,7 @@ Each phase ships on its own and leaves the game playable.
    puts you in that situation so that skill sets your guide: Cushion craft has a cut with the cue ball
    tight on the cushion and a safety from the baulk cushion back behind the baulk line (a bank is not a
    cushion drill); Rest play a cut on the rest from the middle of a snooker table; Composure a
-   three-ball run-out where every shot is a pressure shot. Old careers start with ratings for the tier they reached. (The first
+   close-out of the last three balls where every shot is a pressure shot. Old careers start with ratings for the tier they reached. (The first
    version also scattered the aim, pace and tip at low ratings. That was taken out after playtesting:
    missing a pot you aimed right felt like pot luck.)
 3. **Pressure.** _Built._ `game/pressure.ts` reads the ball and the score: the money ball in 9-ball,

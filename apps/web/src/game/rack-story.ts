@@ -1,4 +1,5 @@
 import type { RackRecord } from './record';
+import { isRunOut } from './stats';
 
 /**
  * The rack in a few words, for the sheet between racks: a golden break, a break and run, a
@@ -20,7 +21,9 @@ export function rackBadge(rack: RackRecord, winner: number, seed = 0): string {
   const lastLoser = shots.map((s) => s.player).lastIndexOf(1 - winner);
   const visit = shots.slice(lastLoser + 1);
   const pots = visit.reduce((n, s) => n + (s.fouls.length ? 0 : s.potted.length), 0);
-  if (pots >= 5) return 'Run out!';
+  // A run-out clears everything left after the break; a long finish from mid-rack isn't one.
+  if (isRunOut(rack, winner)) return 'Run out!';
+  if (pots >= 5) return 'Cleaned up!';
   const before = shots[lastLoser];
   if (before?.fouls.length && visit.length <= 2) return 'Punished!';
   let visits = 0;

@@ -31,6 +31,16 @@ describe('rackBadge', () => {
   it('spots a run out, a gift and a punished foul', () => {
     const runOut = [shot(1, [], { isBreak: true }), shot(0, ['1', '2']), shot(0, ['3']), shot(0, ['4', '9'])];
     expect(rackBadge(rack(runOut), 0)).toBe('Run out!');
+    // Five balls to finish, but the opponent had potted since the break: not a run-out.
+    const finish = [
+      shot(1, [], { isBreak: true }),
+      shot(1, ['1']),
+      shot(1, []),
+      shot(0, ['2', '3']),
+      shot(0, ['4', '5']),
+      shot(0, ['6', '9']),
+    ];
+    expect(rackBadge(rack(finish), 0)).toBe('Cleaned up!');
     expect(rackBadge(rack([shot(0, [], { isBreak: true }), shot(1, ['8'])]), 0)).toBe('A gift!');
     const foul = [shot(0, [], { isBreak: true }), shot(1, [], { fouls: ['scratch'] }), shot(0, ['9'])];
     expect(rackBadge(rack(foul), 0)).toBe('Punished!');

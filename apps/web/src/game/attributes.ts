@@ -266,7 +266,7 @@ export const FULL_ELEVATION = 60;
 export interface ShotSituation {
   /** Pressure on the ball (pressure.ts), 0–1. A pressure ball from 0.25. */
   pressure?: number;
-  /** Why it's a pressure shot, in words: "Money ball", "Run-out on", "Decider". */
+  /** Why it's a pressure shot, in words: "Money ball", "Closing out the rack", "Decider". */
   pressureKind?: string;
   /** On the rest or the spider. */
   rest?: boolean;

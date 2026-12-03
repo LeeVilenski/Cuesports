@@ -40,7 +40,7 @@ export function ballStakes(p: PressureInput): number {
   const money = MONEY[p.game];
   if (money) {
     if (p.targets.length === 1 && p.targets[0] === money) return 1;
-    // One or two balls before the money ball: the run-out is on.
+    // One or two balls before the money ball: closing out the rack.
     const left = p.onTable.filter((b) => b !== money).length;
     if (p.onTable.includes(money) && left <= 2 && (p.targets.length === 0 || !p.targets.includes(money)))
       return left <= 1 ? 0.5 : 0.3;
@@ -75,7 +75,7 @@ export function ballStakes(p: PressureInput): number {
 
 /**
  * Why the shot is a pressure shot, for the HUD badge. Only the ball that settles the rack or
- * frame is the money (or frame, or match) ball; a ball before it is the run-out, and anything
+ * frame is the money (or frame, or match) ball; a ball or two before it is closing out the rack, and anything
  * else is the score.
  */
 export function pressureKind(p: PressureInput): string {
@@ -90,7 +90,7 @@ export function pressureKind(p: PressureInput): string {
   if (big > 0) {
     if (snooker) return hill ? 'Match on the line' : 'Frame on the line';
     if (points) return hill ? 'Closing on the match' : 'Closing in';
-    return hill ? 'Run-out for the match' : 'Run-out on';
+    return hill ? 'Closing out the match' : 'Closing out the rack';
   }
   if (hill && p.score[1] >= p.raceTo - 1) return 'Decider';
   return hill ? 'On the hill' : 'Pressure';
