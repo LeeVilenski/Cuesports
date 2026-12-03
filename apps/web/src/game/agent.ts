@@ -33,6 +33,7 @@ import {
 } from './economy';
 import { isTourEvent, MAJOR_FIELD } from './tour-events';
 import { tourDef, type TourId } from './roster';
+import { featsOf, recordFeats } from './career-feats';
 import { formWord } from './players';
 import {
   bankEvent,
@@ -1019,6 +1020,13 @@ export interface MatchFigures {
   game?: MatchGame;
   /** A carom game: no pockets. */
   carom?: boolean;
+  /** Every visit's points or pots, for Joe's records (feats.ts). */
+  breaks?: number[];
+  /** Racks cleared in one visit, and those from the very first ball. */
+  clearances?: number;
+  totalClearances?: number;
+  /** Racks or frames: yours, theirs. */
+  score?: [number, number];
 }
 
 /**
@@ -1043,7 +1051,27 @@ export function playMatch(
   const champion = run.status === 'won';
   s = develop(s, e.game, won, champion, play ?? { xp: {}, deciders: 0 });
   const stat = figures ? statLine(won, figures) : '';
-  if (run.status === 'playing') return { ...s, run: { ...run, talk: betweenRounds(s, seed, stat) } };
+  // Breaks, clearances, whitewashes and winning runs: Joe keeps the book.
+  let featLines: string[] = [];
+  if (figures) {
+    const fx = recordFeats(featsOf(s.feats), {
+      game: e.game,
+      name: gameName(e),
+      ...(e.reds ? { reds: e.reds } : {}),
+      won,
+      breaks: figures.breaks ?? (figures.best ? [figures.best] : []),
+      clearances: figures.clearances ?? 0,
+      totals: figures.totalClearances ?? 0,
+      ...(figures.score ? { score: figures.score } : {}),
+      careerWins: careerRecord(s).won,
+    });
+    s = { ...s, feats: fx.feats };
+    for (const n of fx.news) s = send(s, message(n.id, n.subject, n.body));
+    featLines = fx.lines;
+  }
+  const withFeats = (talk: string[]) => [...talk.slice(0, 1), ...featLines, ...talk.slice(1)];
+  if (run.status === 'playing')
+    return { ...s, run: { ...run, talk: withFeats(betweenRounds(s, seed, stat)) } };
 
   s = { ...s, player: rust(s.player, e.game), trainingReady: true };
   const reached0 = run.status === 'won' ? rounds(e) : run.round;
@@ -1064,7 +1092,7 @@ export function playMatch(
     ],
     run: {
       ...run,
-      debrief: [
+      debrief: withFeats([
         ...debrief(before, e, reached, target, champion, seed, stat, {
           by: opp.id,
           topSeed: !!before.run && opp.id === topSeed(before.run)?.id,
@@ -1072,7 +1100,7 @@ export function playMatch(
         ...(money.gross
           ? [`£${money.gross} in prize money. My cut's £${money.cut}, so £${money.net} for you.`]
           : []),
-      ],
+      ]),
     },
   };
 

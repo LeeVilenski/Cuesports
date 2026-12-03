@@ -86,7 +86,7 @@ import {
 import { openStore } from './game/store';
 import { cuesFor, due, type SoundCue } from './audio/cues';
 import { DEFAULT_SOUND, Sound, type SoundSettings } from './audio/sound';
-import { addMatch, emptyStats, percent } from './game/stats';
+import { addMatch, clearances, emptyStats, percent, visitTotals } from './game/stats';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
 import { eligibility } from './game/season';
 import { isTourEvent } from './game/tour-events';
@@ -2046,6 +2046,7 @@ function careerResult(m: Match, winner: string, score: string): void {
     careerRecorded.add(m);
     const st = emptyStats();
     addMatch(st, m.record, 0);
+    const clear = clearances(m.record, 0);
     const figures = {
       potPct:
         st.potAttempts && !CAROM_GAMES.has(m.config.game)
@@ -2056,6 +2057,10 @@ function careerResult(m: Match, winner: string, score: string): void {
       fouls: st.fouls,
       game: m.config.game,
       carom: CAROM_GAMES.has(m.config.game),
+      breaks: visitTotals(m.record, 0),
+      clearances: clear.clearances,
+      totalClearances: clear.total,
+      score: [m.score[0], m.score[1]] as [number, number],
     };
     career = playMatch(career, won, (Math.random() * 1e9) | 0, figures, {
       xp: careerXp,

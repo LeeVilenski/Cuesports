@@ -113,6 +113,7 @@ import type { SoundSettings } from '../audio/sound';
 import { PRESETS } from '../render/figure';
 import { bestLabel, DRILLS, type DrillId } from '../game/drills';
 import { visitWord } from '../game/games';
+import { clearanceWord, featsOf, HUNDRED_GAMES } from '../game/career-feats';
 import { DEFAULT_MATCH, type MatchConfig } from '../game/match';
 import type { ResumeSlot } from '../game/resume';
 import { STRAIGHT_POOL } from '@cuesports/rules';
@@ -1846,6 +1847,46 @@ export class Menu {
     return h('div', { className: 'sub career' }, this.header('Shop & coaching'), body);
   }
 
+  /** Joe's book: high breaks, 50s and 100s, clearances, whitewashes and winning runs. */
+  private featsSection(s: CareerState): HTMLElement[] {
+    const f = featsOf(s.feats);
+    const wrap: HTMLElement[] = [];
+    const cell = (label: string, value: string) =>
+      h('div', { className: 'stat' }, h('strong', {}, value), h('small', {}, label));
+    wrap.push(
+      h('h3', {}, 'Breaks & runs'),
+      h(
+        'div',
+        { className: 'stat-grid' },
+        cell('Wins in a row', String(f.streak)),
+        cell('Best winning run', String(f.bestStreak)),
+        cell('Whitewashes', String(f.whitewashes)),
+      ),
+    );
+    const ids = [...new Set([...Object.keys(f.best), ...Object.keys(f.clearances)])] as MatchConfig['game'][];
+    const games = ids.map((id) => ({ id, label: MATCH_GAMES.find((g) => g.id === id)?.label ?? id }));
+    if (!games.length) {
+      wrap.push(
+        h('p', { className: 'fine-print' }, 'Old Joe keeps the book on your breaks. Nothing in it yet.'),
+      );
+      return wrap;
+    }
+    const list = h('ol', { className: 'timeline' });
+    for (const g of games) {
+      const bits = [
+        f.best[g.id] ? `Highest ${visitWord(g.id)} ${f.best[g.id]}` : '',
+        HUNDRED_GAMES.has(g.id) ? `50+: ${f.fifties[g.id] ?? 0}` : '',
+        HUNDRED_GAMES.has(g.id) ? `100+: ${f.centuries[g.id] ?? 0}` : '',
+        f.clearances[g.id]
+          ? `${clearanceWord(g.id).many[0]!.toUpperCase()}${clearanceWord(g.id).many.slice(1)}: ${f.clearances[g.id]}`
+          : '',
+      ].filter(Boolean);
+      list.append(h('li', {}, h('strong', {}, g.label), h('small', {}, bits.join(' · '))));
+    }
+    wrap.push(list);
+    return wrap;
+  }
+
   private careerProfile(): HTMLElement {
     const s = this.cb.career();
     const r = careerRecord(s);
@@ -1870,6 +1911,7 @@ export class Menu {
         cell('Prize money', `£${s.log.reduce((a, l) => a + (l.prize ?? 0), 0)}`),
       ),
     );
+    body.append(...this.featsSection(s));
     body.append(this.skills());
     const titles = EVENTS.filter((e) => (s.best[e.id] ?? 0) >= rounds(e));
     body.append(h('h3', {}, 'Trophies'));

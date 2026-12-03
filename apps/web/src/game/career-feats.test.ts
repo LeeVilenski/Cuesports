@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { newFeats, recordFeats, type MatchFeats } from './career-feats';
+
+const m = (o: Partial<MatchFeats>): MatchFeats => ({
+  game: 'snooker',
+  name: 'snooker',
+  reds: 15,
+  won: true,
+  breaks: [],
+  clearances: 0,
+  totals: 0,
+  careerWins: 1,
+  ...o,
+});
+
+describe('career feats', () => {
+  it('writes for every new ten in snooker, and for a new best in between', () => {
+    let f = newFeats();
+    const r1 = recordFeats(f, m({ breaks: [8, 23] }));
+    expect(r1.feats.best.snooker).toBe(23);
+    expect(r1.news.map((n) => n.id)).toContain('break-snooker-20');
+    f = r1.feats;
+    const r2 = recordFeats(f, m({ breaks: [27] }));
+    expect(r2.news.map((n) => n.id)).toContain('best-snooker-27');
+    expect(r2.lines.join(' ')).toMatch(/27 break/);
+    // Lower than the best: nothing.
+    expect(recordFeats(r2.feats, m({ breaks: [12] })).news.filter((n) => /break|best/.test(n.id))).toEqual(
+      [],
+    );
+  });
+
+  it('counts 50s and 100s, and writes on a maximum', () => {
+    const r = recordFeats(newFeats(), m({ breaks: [55, 104, 147] }));
+    expect(r.feats.fifties.snooker).toBe(3);
+    expect(r.feats.centuries.snooker).toBe(2);
+    expect(r.news.some((n) => n.subject === 'A maximum!')).toBe(true);
+  });
+
+  it('congratulates the first run-out in each game, then 5, 10 and 25', () => {
+    let f = newFeats();
+    const first = recordFeats(f, m({ game: 'nine-ball', name: 'nine-ball', clearances: 1 }));
+    expect(first.news.map((n) => n.id)).toContain('clear-nine-ball-1');
+    f = first.feats;
+    for (let i = 0; i < 3; i++) f = recordFeats(f, m({ game: 'nine-ball', clearances: 1 })).feats;
+    const fifth = recordFeats(f, m({ game: 'nine-ball', name: 'nine-ball', clearances: 1 }));
+    expect(fifth.news.map((n) => n.id)).toContain('clear-nine-ball-5');
+    // Another game starts its own count.
+    expect(recordFeats(fifth.feats, m({ game: 'ten-ball', clearances: 1 })).news.map((n) => n.id)).toContain(
+      'clear-ten-ball-1',
+    );
+  });
+
+  it('notices whitewashes and winning runs', () => {
+    let f = newFeats();
+    const ww = recordFeats(f, m({ score: [3, 0] }));
+    expect(ww.feats.whitewashes).toBe(1);
+    expect(ww.news.map((n) => n.id)).toContain('whitewash-1');
+    // A single-game match isn't a whitewash.
+    expect(recordFeats(f, m({ score: [1, 0] })).feats.whitewashes).toBe(0);
+    for (let i = 1; i <= 9; i++) f = recordFeats(f, m({ careerWins: i })).feats;
+    const tenth = recordFeats(f, m({ careerWins: 10 }));
+    expect(tenth.feats.streak).toBe(10);
+    expect(tenth.news.some((n) => n.subject === '10 wins in a row')).toBe(true);
+    expect(tenth.news.some((n) => n.id === 'wins-10')).toBe(true);
+    const lost = recordFeats(tenth.feats, m({ won: false }));
+    expect(lost.feats.streak).toBe(0);
+    expect(lost.feats.bestStreak).toBe(10);
+  });
+});

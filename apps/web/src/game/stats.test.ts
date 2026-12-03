@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MATCH } from './match';
 import type { MatchRecord, ShotRecord } from './record';
-import { knownPlayers, percent, playerStats } from './stats';
+import { clearances, knownPlayers, percent, playerStats, visitTotals } from './stats';
 
 const shot = (player: number, o: Partial<ShotRecord> = {}): ShotRecord => ({
   player,
@@ -99,5 +99,100 @@ describe('visitWord', () => {
     const { visitWord } = await import('./games');
     expect(['nine-ball', 'ten-ball', 'eight-ball'].map(visitWord)).toEqual(['run', 'run', 'run']);
     expect(['english', 'snooker'].map(visitWord)).toEqual(['break', 'break']);
+  });
+});
+
+describe('clearances', () => {
+  const balls = (n: number): ShotRecord['before'] => [
+    ['cue', 0, 0],
+    ...Array.from({ length: n }, (_, i) => [String(i + 1), 0.1 * i, 0.2] as [string, number, number]),
+  ];
+  it('counts a break-and-run and a run-out, but not tapping in the last ball', () => {
+    const m = match({
+      winner: 0,
+      racks: [
+        // Break and run: one visit, the whole rack.
+        {
+          breaker: 0,
+          winner: 0,
+          reason: '',
+          shots: [pot(0, { isBreak: true, before: balls(9) }), pot(0, { before: balls(8) })],
+        },
+        // A run-out from six balls after Bo missed.
+        {
+          breaker: 1,
+          winner: 0,
+          reason: '',
+          shots: [shot(1, { isBreak: true, before: balls(9) }), pot(0, { before: balls(6) })],
+        },
+        // Only the last ball: not a clearance.
+        {
+          breaker: 1,
+          winner: 0,
+          reason: '',
+          shots: [shot(1, { isBreak: true, before: balls(9) }), pot(0, { before: balls(1) })],
+        },
+      ],
+    });
+    expect(clearances(m, 0)).toEqual({ clearances: 2, total: 1 });
+    expect(visitTotals(m, 0)).toEqual([2, 1, 1]);
+  });
+
+  it('counts a snooker clearance only when it pots the last ball, from a red', () => {
+    const snooker = (before: ShotRecord['before'], last: ShotRecord['before']) =>
+      match({
+        config: { ...DEFAULT_MATCH, game: 'snooker', players: ['Ann', 'Bo'] },
+        racks: [
+          {
+            breaker: 1,
+            winner: 0,
+            reason: '',
+            shots: [
+              shot(1, {
+                isBreak: true,
+                before: [
+                  ['cue', 0, 0],
+                  ['red1', 0, 0],
+                  ['red2', 0, 0],
+                  ['black', 0, 0],
+                ],
+              }),
+              pot(0, { before, potted: ['red1'] }),
+              pot(0, { before: last, potted: ['black'] }),
+            ],
+          },
+        ],
+      });
+    const last: ShotRecord['before'] = [
+      ['cue', 0, 0],
+      ['black', 0, 0],
+    ];
+    expect(
+      clearances(
+        snooker(
+          [
+            ['cue', 0, 0],
+            ['red1', 0, 0],
+            ['black', 0, 0],
+          ],
+          last,
+        ),
+        0,
+      ),
+    ).toEqual({ clearances: 1, total: 0 });
+    // Colours only: no red on, no clearance.
+    expect(
+      clearances(
+        snooker(
+          [
+            ['cue', 0, 0],
+            ['pink', 0, 0],
+            ['black', 0, 0],
+          ],
+          last,
+        ),
+        0,
+      ).clearances,
+    ).toBe(0);
   });
 });

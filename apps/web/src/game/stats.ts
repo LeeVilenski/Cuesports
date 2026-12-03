@@ -161,3 +161,54 @@ export function knownPlayers(matches: readonly MatchRecord[]): string[] {
 
 /** "62%", or "–" with nothing to divide by. */
 export const percent = (n: number, of: number): string => (of ? `${Math.round((100 * n) / of)}%` : '–');
+
+/** Object balls on the table in a shot's `before` (the struck ball and the other cue balls aside). */
+function objectsOn(s: ShotRecord, cues: ReadonlySet<string>): number {
+  return s.before.filter((b) => b.length === 3 && !cues.has(b[0])).length;
+}
+
+/** Every visit's points (snooker) or legal pots (pool) for one player, in order. */
+export function visitTotals(m: MatchRecord, seat: number): number[] {
+  const out: number[] = [];
+  for (const rack of m.racks)
+    for (const v of visits(rack)) if (v[0]!.player === seat) out.push(v.reduce((n, s) => n + s.scored, 0));
+  return out;
+}
+
+/**
+ * Racks a player cleared in one visit. Pool: a visit that wins the rack (a break-and-run or a
+ * run-out) starting with at least half the rack still on the table. Snooker: a visit that pots the
+ * last ball to win the frame, starting with a red still on the table; a total clearance starts
+ * with every ball on. Points games to a target and carom games have no clearances.
+ */
+export function clearances(m: MatchRecord, seat: number): { clearances: number; total: number } {
+  const game = m.config.game;
+  const snooker = game === 'snooker';
+  if (!snooker && POINTS_GAMES.has(game)) return { clearances: 0, total: 0 };
+  let clearances = 0;
+  let total = 0;
+  for (const rack of m.racks) {
+    if (rack.winner !== seat || !rack.shots.length) continue;
+    const vs = visits(rack);
+    const v = vs.at(-1)!;
+    if (v[0]!.player !== seat) continue;
+    const cues = new Set(rack.shots.map((s) => s.shot.ball));
+    const full = objectsOn(rack.shots[0]!, cues);
+    const start = objectsOn(v[0]!, cues);
+    if (snooker) {
+      const last = v.at(-1)!;
+      const cleared = legal(last) && objectsOn(last, cues) === 1 && last.potted.length === 1;
+      const redOn = v[0]!.before.some((b) => b.length === 3 && /^red\d+$/.test(b[0]));
+      if (!cleared || !redOn) continue;
+      clearances++;
+      if (start === full) total++;
+      continue;
+    }
+    const first = vs.length === 1 && v[0]!.isBreak;
+    if ((first || vs.length > 1) && start * 2 >= full) {
+      clearances++;
+      if (start === full) total++;
+    }
+  }
+  return { clearances, total };
+}
