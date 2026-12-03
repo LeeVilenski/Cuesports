@@ -1,7 +1,8 @@
 import type { CameraMode } from '../render/cameras';
 import { h, iconButton } from './kit';
 
-const CAMERAS: CameraMode[] = ['aim', 'top', 'free'];
+/** Holding the camera button this long (ms) goes to the free view. */
+const HOLD_FOR_FREE_MS = 450;
 const CAMERA_NAMES: Record<CameraMode, string> = { aim: 'Aim view', top: 'Top view', free: 'Free view' };
 
 export interface HudCallbacks {
@@ -9,6 +10,8 @@ export interface HudCallbacks {
   /** Power while pulling the bar (0–1), or null when released without shooting. */
   onPull(p: number | null): void;
   onShoot(p: number): void;
+  /** A finger went down on the fine aim strip (before any drag). */
+  onFineStart(): void;
   onFineAim(dxPx: number): void;
   onTip(a: number, b: number): void;
   onElevation(deg: number): void;
@@ -55,6 +58,7 @@ export class Hud {
   private elevOut = h('output', {}, '0°');
   private placeBtn = iconButton('hand', 'Move cue ball', () => undefined);
   private replayBtn: HTMLButtonElement;
+  private undoBtn: HTMLButtonElement;
   private tip = { a: 0, b: 0 };
   private elevation = 0;
   /** Elevation the cue is forced up to by a cushion or ball in the way (degrees, 0 if none). */
@@ -65,15 +69,36 @@ export class Hud {
   private placing = false;
   private lastPower = 0.4;
   private powerEl!: HTMLElement;
+  private fineEl!: HTMLElement;
   /** Power bar (pull down, release) or pull-back stroke (pull down, push back up to strike). */
   strokeMode: StrokeMode = 'bar';
 
   constructor(private cb: HudCallbacks) {
-    // One camera button: tap cycles Aim → Top → Free.
+    // One camera button: a tap switches between the aim and top views; holding it goes to the
+    // free view (a tap from there goes back to aiming).
+    let held = false;
+    let holdTimer = 0;
     this.camButton = iconButton('camera', 'Camera', () => {
-      const next = CAMERAS[(CAMERAS.indexOf(this.camMode) + 1) % CAMERAS.length]!;
-      cb.onCamera(next);
+      if (held) {
+        held = false;
+        return;
+      }
+      cb.onCamera(this.camMode === 'aim' ? 'top' : 'aim');
     });
+    const endHold = () => window.clearTimeout(holdTimer);
+    this.camButton.addEventListener('pointerdown', () => {
+      held = false;
+      endHold();
+      holdTimer = window.setTimeout(() => {
+        held = true;
+        if (this.camMode !== 'free') cb.onCamera('free');
+      }, HOLD_FOR_FREE_MS);
+    });
+    this.camButton.addEventListener('pointerup', endHold);
+    this.camButton.addEventListener('pointerleave', endHold);
+    this.camButton.addEventListener('pointercancel', endHold);
+    // A long press on touch would otherwise open the context menu.
+    this.camButton.addEventListener('contextmenu', (e) => e.preventDefault());
     this.camButton.append(h('span', { className: 'cam-mode' }));
 
     const top = h(
@@ -167,12 +192,14 @@ export class Hud {
       fine.setPointerCapture(e.pointerId);
       fx = e.clientX;
       fineDown = true;
+      cb.onFineStart();
     });
     fine.addEventListener('pointermove', (e) => {
       if (!fineDown) return;
       cb.onFineAim(e.clientX - fx);
       fx = e.clientX;
     });
+    this.fineEl = fine;
     fine.addEventListener('pointerup', () => (fineDown = false));
     fine.addEventListener('pointercancel', () => (fineDown = false));
 
@@ -264,13 +291,10 @@ export class Hud {
     });
     this.replayBtn = iconButton('replay', 'Replay', () => cb.onReplay());
     this.replayBtn.classList.add('replay-btn');
-    const actions = h(
-      'div',
-      { className: 'actions' },
-      this.placeBtn,
-      iconButton('undo', 'Undo', () => cb.onUndo()),
-      this.replayBtn,
-    );
+    // Undo is only there when it can be used (practice, after a shot): see setUndoAvailable.
+    this.undoBtn = iconButton('undo', 'Undo', () => cb.onUndo());
+    this.undoBtn.hidden = true;
+    const actions = h('div', { className: 'actions' }, this.placeBtn, this.undoBtn, this.replayBtn);
 
     this.root.append(top, power, fine, this.spinMini, actions, this.spinPanel);
     this.powerMark.style.setProperty('--p', String(this.lastPower));
@@ -286,6 +310,18 @@ export class Hud {
         : 'Power: pull down and release to shoot';
   }
 
+  /**
+   * Whether a screen point is on or just around the power bar or the fine aim strip: a finger
+   * reaching for them that lands on the table instead must not turn the aim.
+   */
+  nearStrokeControls(x: number, y: number, margin = 24): boolean {
+    return [this.powerEl, this.fineEl].some((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return false;
+      return x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin;
+    });
+  }
+
   get power(): number {
     return this.lastPower;
   }
@@ -294,7 +330,8 @@ export class Hud {
     this.camMode = mode;
     this.camButton.dataset.mode = mode;
     this.camButton.ariaLabel = `Camera: ${CAMERA_NAMES[mode]}`;
-    this.camButton.title = CAMERA_NAMES[mode];
+    this.camButton.title =
+      mode === 'free' ? `${CAMERA_NAMES[mode]} (tap to aim)` : `${CAMERA_NAMES[mode]} (hold for free view)`;
     this.camButton.querySelector('.cam-mode')!.textContent = mode[0]!.toUpperCase();
   }
 
@@ -321,6 +358,12 @@ export class Hud {
   /** Enables or disables the Move cue ball button (in a match, only with ball in hand). */
   setPlacingAllowed(allowed: boolean): void {
     this.placeBtn.disabled = !allowed;
+  }
+
+  /** Shows the Undo button only when there is a shot that can be taken back. */
+  setUndoAvailable(on: boolean): void {
+    if (this.undoBtn.hidden === !on) return;
+    this.undoBtn.hidden = !on;
   }
 
   /** Lets Replay be pressed while the rest of the controls are busy (the computer's turn). */

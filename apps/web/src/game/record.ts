@@ -141,10 +141,37 @@ export interface Reel {
   players: [string, string];
   specs: MatchRecord['specs'];
   shots: ShotRecord[];
+  /** Per shot, where it falls in the match ("Rack 2"), when the reel spans several racks. */
+  labels?: string[];
+}
+
+const unitOf = (m: MatchRecord): string =>
+  m.config.game === 'snooker' ? 'Frame' : POINTS_GAMES.has(m.config.game) ? 'Game' : 'Rack';
+
+/** Every shot of a match so far, rack after rack. */
+export function reelOfMatch(m: MatchRecord): Reel {
+  const unit = unitOf(m);
+  const shots: ShotRecord[] = [];
+  const labels: string[] = [];
+  m.racks.forEach((r, i) => {
+    for (const s of r.shots) {
+      shots.push(s);
+      labels.push(`${unit} ${i + 1}`);
+    }
+  });
+  return {
+    title: `${m.config.players[0]} v ${m.config.players[1]}`,
+    table: m.config.game,
+    cloth: m.cloth,
+    players: m.config.players,
+    specs: m.specs,
+    shots,
+    labels,
+  };
 }
 
 export function reelOfRack(m: MatchRecord, rack: number): Reel {
-  const unit = m.config.game === 'snooker' ? 'Frame' : POINTS_GAMES.has(m.config.game) ? 'Game' : 'Rack';
+  const unit = unitOf(m);
   return {
     title: `${m.config.players[0]} v ${m.config.players[1]} · ${unit} ${rack + 1}`,
     table: m.config.game,

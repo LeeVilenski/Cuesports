@@ -1,5 +1,5 @@
 import { Rng } from '@cuesports/shared';
-import type { MatchGame } from './match';
+import { WINNER_BREAK_GAMES, type MatchGame } from './match';
 import { freshNames, tourPlayer, type TourId } from './roster';
 import { characterOf, formOn, levelWithForm, type Character } from './players';
 import { tourEventById, TOUR_VENUES } from './tour-events';
@@ -62,7 +62,20 @@ export interface CareerEvent {
   target?: number;
   /** Russian Pyramid: which rules (Free when unset). */
   pyramid?: 'free' | 'neva';
+  /**
+   * Who breaks after the first rack, for the whole event: the winner of the last rack, or each
+   * player in turn. Only games that allow winner breaks have a choice; unset means alternate.
+   */
+  breaks?: 'winner' | 'alternate';
 }
+
+/** The break format an event is played under. */
+export const eventBreaks = (e: CareerEvent): 'winner' | 'alternate' =>
+  e.breaks === 'winner' && WINNER_BREAK_GAMES.has(e.game) ? 'winner' : 'alternate';
+
+/** "Winner breaks" or "Alternate breaks", for events where the format is a choice; '' otherwise. */
+export const breaksText = (e: CareerEvent): string =>
+  WINNER_BREAK_GAMES.has(e.game) ? (eventBreaks(e) === 'winner' ? 'Winner breaks' : 'Alternate breaks') : '';
 
 export const VENUES: Venue[] = [
   { id: 'red-lion', name: 'The Red Lion', kind: 'Pub', tier: 0, room: 'pub' },
@@ -171,6 +184,7 @@ export const EVENTS: CareerEvent[] = [
     raceTo: [2, 3],
     levels: [1, 2],
     reward: 'wood:maple',
+    breaks: 'winner',
   },
   {
     id: 'lion-uk8',
@@ -181,6 +195,7 @@ export const EVENTS: CareerEvent[] = [
     raceTo: [2, 3],
     levels: [1, 2],
     reward: 'wrap:#141414',
+    breaks: 'winner',
   },
   // The club.
   {
@@ -192,6 +207,7 @@ export const EVENTS: CareerEvent[] = [
     raceTo: [3, 3, 4],
     levels: [2, 3.5],
     reward: 'ferrule:ivory',
+    breaks: 'alternate',
   },
   {
     id: 'club-10ball',
@@ -202,6 +218,7 @@ export const EVENTS: CareerEvent[] = [
     raceTo: [3, 3, 4],
     levels: [2, 3.5],
     reward: 'cloth.pool:#7a1f2b',
+    breaks: 'alternate',
   },
   {
     id: 'club-snooker',
@@ -235,6 +252,7 @@ export const EVENTS: CareerEvent[] = [
     raceTo: [4, 4, 5],
     levels: [3, 4.5],
     reward: 'wrap:#a3201c',
+    breaks: 'winner',
   },
   // The arena.
   {
@@ -257,6 +275,7 @@ export const EVENTS: CareerEvent[] = [
     raceTo: [5, 5, 7],
     levels: [4, 5.5],
     reward: 'ferrule:black',
+    breaks: 'alternate',
   },
 ];
 
