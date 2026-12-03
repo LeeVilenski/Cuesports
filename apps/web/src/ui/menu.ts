@@ -279,7 +279,7 @@ export class Menu {
   private inMatch = false;
   private canSave = false;
   private statsPlayer: string | null = null;
-  private careerTab: 'home' | 'events' | 'tours' | 'inbox' | 'profile' = 'home';
+  private careerTab: 'home' | 'events' | 'tours' | 'inbox' | 'stats' | 'profile' = 'home';
   /** Tours ticked on the specialise screen, before you confirm. */
   private tourPick: TourId[] | null = null;
   /** The tour chooser is open (it starts closed once you're on tours). */
@@ -1162,6 +1162,7 @@ export class Menu {
         { value: 'events', label: 'Calendar' },
         { value: 'tours', label: 'Tours' },
         { value: 'inbox', label: n ? `Inbox ${n}` : 'Inbox' },
+        { value: 'stats', label: 'Stats' },
         { value: 'profile', label: 'Profile' },
       ],
       this.careerTab,
@@ -1178,9 +1179,11 @@ export class Menu {
           ? this.careerTours()
           : this.careerTab === 'inbox'
             ? this.careerInbox()
-            : this.careerTab === 'profile'
-              ? this.careerProfile()
-              : this.careerHome();
+            : this.careerTab === 'stats'
+              ? this.careerStats()
+              : this.careerTab === 'profile'
+                ? this.careerProfile()
+                : this.careerHome();
     return h('div', { className: 'sub career' }, this.header('Career'), tabs.el, body);
   }
 
@@ -1887,19 +1890,43 @@ export class Menu {
     return wrap;
   }
 
+  /** You: who you are, your cue and investments, your level and skills. */
   private careerProfile(): HTMLElement {
+    const s = this.cb.career();
+    const body = h('div', { className: 'scroll' });
+    const owned = UPGRADES.filter((u) => s.upgrades.includes(u.id)).map((u) => u.name);
+    body.append(
+      h('h3', {}, s.nickname ? `${this.cb.profile().name} “${s.nickname}”` : this.cb.profile().name),
+      h(
+        'p',
+        { className: 'fine-print' },
+        `Cue: ${cueDef(s.cue).name}.${s.sponsor?.season === s.season ? ` Sponsored by ${s.sponsor.name} this season.` : ''}` +
+          (owned.length ? ` Investments: ${owned.join(', ')}.` : ''),
+      ),
+    );
+    body.append(this.skills());
+    body.append(
+      h(
+        'div',
+        { className: 'tiles' },
+        this.tile('purple', 'replay', `Hear ${AGENT.name} again`, 'His introduction', () => {
+          this.introPage = 0;
+          this.go('intro');
+        }),
+      ),
+    );
+    return body;
+  }
+
+  /** Your career in numbers: the record, Joe's book of breaks, trophies, events and rivals. */
+  private careerStats(): HTMLElement {
     const s = this.cb.career();
     const r = careerRecord(s);
     const body = h('div', { className: 'scroll' });
     const cell = (label: string, value: string) =>
       h('div', { className: 'stat' }, h('strong', {}, value), h('small', {}, label));
     body.append(
-      h('h3', {}, s.nickname ? `${this.cb.profile().name} “${s.nickname}”` : this.cb.profile().name),
-      h(
-        'p',
-        { className: 'fine-print' },
-        `Cue: ${cueDef(s.cue).name}.${s.sponsor?.season === s.season ? ` Sponsored by ${s.sponsor.name} this season.` : ''}`,
-      ),
+      h('h3', {}, 'Record'),
       h(
         'div',
         { className: 'stat-grid' },
@@ -1912,7 +1939,6 @@ export class Menu {
       ),
     );
     body.append(...this.featsSection(s));
-    body.append(this.skills());
     const titles = EVENTS.filter((e) => (s.best[e.id] ?? 0) >= rounds(e));
     body.append(h('h3', {}, 'Trophies'));
     body.append(
@@ -1969,16 +1995,6 @@ export class Menu {
         ),
       );
     }
-    body.append(
-      h(
-        'div',
-        { className: 'tiles' },
-        this.tile('purple', 'replay', `Hear ${AGENT.name} again`, 'His introduction', () => {
-          this.introPage = 0;
-          this.go('intro');
-        }),
-      ),
-    );
     return body;
   }
 
