@@ -34,6 +34,7 @@ import {
   MAJOR_FIELD,
   tourEvent,
   type TourEvent,
+  type TourEventKind,
 } from './tour-events';
 
 /**
@@ -150,6 +151,67 @@ function bank(s: CareerState, key: string, season: number, money: Record<string,
 /** The ranking an event's money counts towards. */
 export const rankingKey = (e: TourEvent): string =>
   e.kind === 'challenge' || e.kind === 'qschool' ? challengeKey(e.tour) : e.tour;
+
+/**
+ * Events still to come this season on the ranking this event counts for, after this week: Challenge
+ * Tour events for the Challenge Tour, ranking events and majors for the tour.
+ */
+export function eventsLeft(s: CareerState, e: TourEvent): number {
+  const kinds: TourEventKind[] =
+    e.kind === 'challenge' || e.kind === 'qschool' ? ['challenge'] : ['ranking', 'major'];
+  let n = 0;
+  for (let w = s.week + 1; w <= QSCHOOL_WEEK; w++) if (kindsInWeek(w).some((k) => kinds.includes(k))) n++;
+  return n;
+}
+
+/**
+ * Joe's opening line for a tour event: where you stand on the ranking it counts for, how many
+ * events are left, and what's at stake. A tour card gets you in; nobody had to ring round.
+ */
+export function tourStanding(s: CareerState, e: TourEvent): string {
+  const name = tourDef(e.tour).name;
+  const key = rankingKey(e);
+  const table = ranking(s, key);
+  const r = rankOf(s, key) ?? table.length + 1;
+  const mine = table.find((x) => x.id === YOU)?.money ?? 0;
+  const left = eventsLeft(s, e);
+  const more =
+    left === 0
+      ? 'the last one of the season'
+      : left === 1
+        ? 'one more after this'
+        : `${left} more after this`;
+  const gap = (place: number): string =>
+    `£${Math.max(0, (table[place - 1]?.money ?? 0) - mine).toLocaleString('en-GB')}`;
+  const short = name.replace(/ Tour$/, '');
+  if (e.kind === 'challenge') {
+    const line = `${e.title}. You're ${ordinal(r)} on the ${short} Challenge Tour, with ${more}.`;
+    return r <= CHALLENGE_CARDS
+      ? `${line} You're in the card places, £${Math.max(0, mine - (table[CHALLENGE_CARDS]?.money ?? 0)).toLocaleString('en-GB')} clear of ${ordinal(CHALLENGE_CARDS + 1)}. Stay there.`
+      : `${line} You're ${gap(CHALLENGE_CARDS)} behind ${ordinal(CHALLENGE_CARDS)}, and top ${CHALLENGE_CARDS} get a card.`;
+  }
+  if (e.kind === 'qschool') return `Q-School week on the ${name}.`;
+  if (e.kind === 'finals')
+    return `The Tour Finals. Top ${FINALS_FIELD} on the ${name} ranking only, and you're ${ordinal(r)}. No ringing round for this one: you earned the invite.`;
+  if (e.kind === 'major' && e.format === 'masters')
+    return `${e.title}. You're in on merit: ${ordinal(r)} on the ${name} ranking, and the Masters takes the top ${MAJOR_FIELD}.`;
+  // No card: a wildcard got you in.
+  if (!hasCard(s, e.tour))
+    return `${e.title}. You're in as a wildcard: no card, no ranking place on the ${name}, nothing to lose. Win a round or two and people will notice.`;
+  if (e.kind === 'major')
+    return `${e.title}. A major, and every card holder's in it. You're ${ordinal(r)} on the ${name} ranking.`;
+  // A ranking event: your card gets you in.
+  const m = membership(s, e.tour);
+  const expiring = m?.card?.until === s.season;
+  const line = `${e.title}. Your card gets you in. You're ${ordinal(r)} on the ${name} ranking, with ${left === 0 ? 'no more ranking events after this' : `${left} more ranking event${left === 1 ? '' : 's'} this season`}.`;
+  if (expiring)
+    return r <= CARD_CUT
+      ? `${line} Your card's up at the end of the season and you're inside the top ${CARD_CUT}. Keep it that way.`
+      : `${line} Your card's up at the end of the season: you need the top ${CARD_CUT}, and you're ${gap(CARD_CUT)} short.`;
+  return r <= MAJOR_FIELD
+    ? `${line} That's inside the top ${MAJOR_FIELD} for the Masters.`
+    : `${line} The top ${MAJOR_FIELD} get into the Masters: ${gap(MAJOR_FIELD)} to make up.`;
+}
 
 /**
  * Prize share for rounds won (byes included, so a seed who loses their first match at the venue

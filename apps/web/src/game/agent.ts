@@ -60,6 +60,7 @@ import {
   QSCHOOL_PLACES,
   QSCHOOL_WEEK,
   tourCeiling,
+  tourStanding,
   tourWeekEvents,
   wildcard,
 } from './tours';
@@ -280,16 +281,18 @@ export function preTalk(
   const venue = venueOf(e);
   const firstTime = !state.log.some((l) => careerEvent(l.event)?.game === e.game);
   const holder = (state.best[e.id] ?? 0) >= rounds(e);
-  const opener = holder
-    ? pick(rng, [
-        `Back to ${venue.name}. You're the champion here, so everyone wants your scalp.`,
-        `${e.title} again. You won it last time, and they haven't forgotten.`,
-      ])
-    : pick(rng, [
-        `Right, I've got you in the ${e.title}.`,
-        `Good news: ${venue.name} have a spot for you in the ${e.title}.`,
-        `Took some phoning, but you're in the ${e.title}.`,
-      ]);
+  const opener = isTourEvent(e)
+    ? tourStanding(state, e)
+    : holder
+      ? pick(rng, [
+          `Back to ${venue.name}. You're the champion here, so everyone wants your scalp.`,
+          `${e.title} again. You won it last time, and they haven't forgotten.`,
+        ])
+      : pick(rng, [
+          `Right, I've got you in the ${e.title}.`,
+          `Good news: ${venue.name} have a spot for you in the ${e.title}.`,
+          `Took some phoning, but you're in the ${e.title}.`,
+        ]);
   const top = run ? topSeed(run) : null;
   const t = top && opponent(top.id);
   const field =
@@ -315,7 +318,7 @@ export function preTalk(
           ]);
   const tour = isTourEvent(e)
     ? {
-        challenge: 'Challenge Tour money counts. Top two at the end of the season get a tour card.',
+        challenge: 'Every round you win is ranking money.',
         ranking: formatTalk(e),
         major: formatTalk(e),
         qschool:
@@ -326,13 +329,7 @@ export function preTalk(
       }[e.kind]
     : null;
   const nick = state.nickname ? [`Go on, ${state.nickname}. Show them why they call you that.`] : [];
-  const wild =
-    isTourEvent(e) && wildcard(state, e)
-      ? [
-          "You're the wildcard, remember: no card, no ranking, nothing to lose. Win a round or two and people will notice.",
-        ]
-      : [];
-  return [opener, ...gameLines(e, firstTime), field, ...(tour ? [tour] : []), ...wild, ask, ...nick];
+  return [opener, ...gameLines(e, firstTime), field, ...(tour ? [tour] : []), ask, ...nick];
 }
 
 /** What kind of event it is, in Joe's words. */
@@ -674,6 +671,16 @@ export function booking(state: CareerState, seed: number): CareerEvent | null {
 /** Joe's pitch for a booking. */
 export function bookingPitch(state: CareerState, e: CareerEvent, seed: number): string {
   const rng = new Rng(seed + state.log.length);
+  if (isTourEvent(e) && e.kind !== 'qschool') {
+    const r = rankOf(state, e.kind === 'challenge' ? challengeKey(e.tour) : e.tour);
+    const where = r
+      ? ` You're ${ordinal(r)} on the ${e.kind === 'challenge' ? 'Challenge Tour' : 'ranking'}.`
+      : '';
+    return pick(rng, [
+      `The ${e.title} is on this week.${where} Want it?`,
+      `${e.title} this week. ${gameName(e)[0]!.toUpperCase()}${gameName(e).slice(1)}.${where}`,
+    ]);
+  }
   if (isTourEvent(e) && e.kind === 'qschool')
     return `Q-School's on: the ${e.title}, ${drawSize(e)} players. Make the last ${leftAfter(e, rounds(e))} and you've got a ${tourDef(e.tour).name} card. That's the whole job.`;
   if (isTourEvent(e) && wildcard(state, e))

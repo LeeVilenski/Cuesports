@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enterEvent, playMatch, restWeek, targetFor, targetText } from './agent';
+import { enterEvent, playMatch, preTalk, restWeek, targetFor, targetText } from './agent';
 import {
   breaksText,
   careerEvent,
@@ -24,6 +24,7 @@ import {
   challengeKey,
   chooseTours,
   endTourSeason,
+  eventsLeft,
   hasCard,
   ordinal,
   playTourWeek,
@@ -32,6 +33,7 @@ import {
   rankOf,
   ranking,
   tourEligibility,
+  tourStanding,
 } from './tours';
 
 /** A career past the clubs (the halls open), with money to spend. */
@@ -210,6 +212,29 @@ describe('rankings and cards', () => {
     s = play(s, qs.id, 0);
     expect(s.inbox.some((m) => m.id === 'qschool-missed-pool-1')).toBe(true);
     expect(hasCard(s, 'pool')).toBe(false);
+  });
+
+  it('talks about your ranking and the events left at a tour event, not the phoning', () => {
+    const base = chooseTours(ready(), ['pool']);
+    const ch = tourEvent('pool', 1, 1, 'challenge');
+    const talk = preTalk(base, ch, 1, 3).join(' ');
+    expect(talk).not.toMatch(/phoning|got you in|have a spot/);
+    expect(talk).toMatch(/on the .* Challenge Tour, with \d+ more after this/);
+    expect(talk).toMatch(/top 2 get a card/);
+    expect(eventsLeft(base, ch)).toBe(10);
+    // A card holder at a ranking event.
+    const pro = {
+      ...base,
+      week: 3,
+      tours: [{ tour: 'pool' as const, joined: 1, card: { from: 1, until: 2 } }],
+    };
+    const rk = tourEvent('pool', 1, 3, 'ranking');
+    const line = tourStanding(pro, rk);
+    expect(line).toMatch(/Your card gets you in/);
+    expect(line).toMatch(/more ranking events? this season/);
+    expect(line).toMatch(/Masters/);
+    // In the season the card runs out: the cut.
+    expect(tourStanding({ ...pro, season: 2 }, tourEvent('pool', 2, 3, 'ranking'))).toMatch(/top 16/);
   });
 
   it('keeps a card inside the cut and takes it away outside it', () => {
