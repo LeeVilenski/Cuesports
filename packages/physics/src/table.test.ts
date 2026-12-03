@@ -56,7 +56,7 @@ describe('table geometry', () => {
 });
 
 describe('snooker pockets', () => {
-  it('take a slightly off-line ball at slow pace but rattle it out when hit firmly', () => {
+  it('take a slightly off-line ball at any pace but rattle out one that glances off a jaw firmly', () => {
     const t = SNOOKER_12FT;
     const p = t.pockets.find((x) => x.id === 'top-right')!;
     const perp = { x: -p.axis.y, y: p.axis.x };
@@ -73,19 +73,36 @@ describe('snooker pockets', () => {
       );
       return pocketEvents(r).length > 0;
     };
-    // Coming in straight, a ball has the whole 105 mm opening: up to about 25 mm off the pocket's
-    // line it drops at any pace. Further off it clips a jaw and drops only if not hit hard, and
-    // past about 40 mm not at all.
-    for (const speed of [0.6, 2, 6]) expect(run(speed, 0.025), `${speed} m/s`).toBe(true);
-    expect(run(4, 0.03)).toBe(true);
-    expect(run(6, 0.03)).toBe(false);
-    expect(run(2, 0.035)).toBe(true);
-    expect(run(4, 0.035)).toBe(false);
+    // Coming in straight, a ball has the whole 105 mm opening: up to about 30 mm off the pocket's
+    // line (just into the jaw) it drops at any pace. Further off it glances off a jaw's rounded
+    // nose and rattles out if hit firmly, and past about 40 mm it stays out unless barely rolling.
+    for (const speed of [0.6, 2, 6, 7.5]) expect(run(speed, 0.03), `${speed} m/s`).toBe(true);
+    expect(run(4, 0.035)).toBe(true);
+    expect(run(6, 0.035)).toBe(false);
+    expect(run(7.5, 0.035)).toBe(false);
     expect(run(0.8, 0.04)).toBe(true);
     expect(run(2, 0.04)).toBe(false);
     expect(run(0.8, 0.045)).toBe(false);
     // A hard, dead-straight pot still goes in.
     expect(run(6, 0)).toBe(true);
+  });
+
+  it('keep a full-power ball hit into the heart of any pocket: the leather back kills it', () => {
+    const t = SNOOKER_12FT;
+    for (const p of t.pockets) {
+      for (const dist of [0.3, 1.2]) {
+        const start = { x: p.position.x - p.axis.x * dist, y: p.position.y - p.axis.y * dist };
+        const r = simulate(
+          t,
+          [cueAt(t, start.x, start.y)],
+          shot({ aim: Math.atan2(p.axis.y, p.axis.x), speed: 7.5 }),
+          {
+            sampleRate: 0,
+          },
+        );
+        expect(pocketEvents(r).length, `${p.id} from ${dist} m`).toBeGreaterThan(0);
+      }
+    }
   });
 });
 
@@ -237,37 +254,53 @@ describe('snooker corners and balls that hit the cushion first', () => {
     return pocketEvents(r).length > 0;
   };
 
-  // Off the cushion a ball arrives at a low angle, with much less of the opening to drop through
-  // than coming in straight: it meets the far jaw before it is over the hole, and the jaws, closing
-  // in towards the back, throw it back across and out. Only a ball that is barely rolling drops.
+  // A ball played into the cushion just before the corner comes off it angled out, meets the far
+  // jaw on its rounded nose before it is over the hole, and is thrown back across and out. Only a
+  // ball that barely brushed the cushion, and is not hit firmly, still drops.
   it('takes a ball that catches the cushion just before the pocket only if it is barely rolling', () => {
     for (const d of [0.05, 0.1]) expect(railFirst(t, 3, d, 0.5), `${d} m`).toBe(true);
   });
 
-  it('keeps out a ball played into the cushion and on into the pocket at any normal pace', () => {
-    for (const d of [0.05, 0.1, 0.2])
-      for (const deg of [3, 5, 8, 15])
+  it('keeps out a ball played into the cushion and on into the pocket', () => {
+    for (const d of [0.05, 0.1, 0.2]) {
+      for (const deg of [8, 15])
         for (const speed of [0.8, 1.2, 2, 3.5])
           expect(railFirst(t, deg, d, speed), `${deg}° ${d} m ${speed} m/s`).toBe(false);
+      // Brushing it: out once it is hit firmly.
+      expect(railFirst(t, 3, d, 3.5), `3° ${d} m firm`).toBe(false);
+      expect(railFirst(t, 5, d, 2), `5° ${d} m`).toBe(false);
+    }
   });
 
-  /** Rolls a ball parallel to the top cushion, `gap` off it, into the corner from a metre away. */
-  const alongRail = (gap: number, speed: number) => {
+  /**
+   * Rolls a ball into the corner from 1.4 m away at `deg`° towards the top cushion, passing `gap`
+   * clear of it where its nose is cut off at the near jaw: it never touches the near cushion.
+   */
+  const downRail = (deg: number, gap: number, speed: number) => {
     const R = t.balls.cue.radius;
-    const start = { x: t.playfield.length / 2 - 1, y: t.playfield.width / 2 - R - 0.0001 - gap };
-    const r = simulate(t, [cueAt(t, start.x, start.y)], shot({ aim: 0, speed, tip: { a: 0, b: 0.3 } }), {
+    const p = t.pockets.find((x) => x.id === 'top-right')!;
+    const tipX = t.playfield.length / 2 - p.mouthWidth / Math.SQRT2;
+    const th = (deg * Math.PI) / 180;
+    const start = { x: tipX - 1.4 * Math.cos(th), y: t.playfield.width / 2 - R - gap - 1.4 * Math.sin(th) };
+    const r = simulate(t, [cueAt(t, start.x, start.y)], shot({ aim: th, speed, tip: { a: 0, b: 0.3 } }), {
       sampleRate: 0,
     });
+    const first = r.events.find((e) => e.type === 'cushion');
+    expect(
+      first?.type === 'cushion' && first.segment.startsWith('rail:top'),
+      'touched the near cushion',
+    ).toBe(false);
     return pocketEvents(r).length > 0;
   };
 
-  it('takes a ball running along the cushion only at a gentle pace', () => {
-    for (const gap of [0, 0.004]) {
-      expect(alongRail(gap, 0.6), `${gap * 1000} mm`).toBe(true);
-      for (const speed of [1, 1.3, 2.5])
-        expect(alongRail(gap, speed), `${gap * 1000} mm ${speed} m/s`).toBe(false);
-    }
-    expect(alongRail(0.01, 0.6)).toBe(false);
+  // As on a real snooker table: a ball running down the cushion without touching it is over the
+  // hole by the time it meets the far jaw, which turns it in.
+  it('takes a ball running down the cushion without touching it, at any pace', () => {
+    for (const deg of [0, 1, 2, 4])
+      for (const gap of [0.001, 0.004])
+        for (const speed of [0.8, 1.5, 2.5, 4, 5.5, 7.5])
+          expect(downRail(deg, gap, speed), `${deg}° ${gap * 1000} mm ${speed} m/s`).toBe(true);
+    for (const speed of [0.8, 2.5, 5.5]) expect(downRail(4, 0.01, speed), `4° 10 mm ${speed} m/s`).toBe(true);
   });
 });
 
