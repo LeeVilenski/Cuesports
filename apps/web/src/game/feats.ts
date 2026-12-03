@@ -63,6 +63,38 @@ export function snookered(
   return true;
 }
 
+/**
+ * The ball to point the cue at to start a shot: of the balls on, those the cue ball can hit full
+ * ball in a straight line, worth the most first (snooker: the black, then the pink...), then the
+ * nearest. With none in a straight line, the nearest of the most valuable.
+ */
+export function defaultTarget(
+  balls: readonly Spot[],
+  cueId: string,
+  targets: readonly string[],
+  R: number,
+  value: (id: string) => number = () => 0,
+): string | null {
+  const cue = balls.find((b) => b.id === cueId);
+  const on = balls.filter((b) => targets.includes(b.id));
+  if (!cue || !on.length) return null;
+  const clear = 2 * R * 0.98;
+  const dist = (b: Spot) => Math.hypot(b.x - cue.x, b.y - cue.y);
+  const full = (t: Spot): boolean => {
+    const d = dist(t);
+    if (d < 1e-9) return false;
+    const end = { x: t.x - (2 * R * (t.x - cue.x)) / d, y: t.y - (2 * R * (t.y - cue.y)) / d };
+    return !balls.some((o) => o.id !== cue.id && o.id !== t.id && nearSegment(o, cue, end, clear));
+  };
+  const best = (list: Spot[]) =>
+    list.reduce((a, b) => {
+      const dv = value(b.id) - value(a.id);
+      return dv > 0 || (dv === 0 && dist(b) < dist(a)) ? b : a;
+    });
+  const open = on.filter(full);
+  return best(open.length ? open : on).id;
+}
+
 export interface ShotContext {
   /** You were snookered before the shot. */
   snookeredBefore: boolean;

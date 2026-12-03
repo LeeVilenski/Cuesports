@@ -34,9 +34,10 @@ describe('cue strike', () => {
     const out = applyStrike(b, shot({ tip: { a: 0.5, b: 0 } }));
     expect(b.spin.z).toBeGreaterThan(0);
     expect(b.vel.y).toBeGreaterThan(0);
-    // Alciatore's measurements put half-tip squirt at about 1.5–3.5° for typical cues.
-    expect(deg(out.squirt)).toBeGreaterThan(1);
-    expect(deg(out.squirt)).toBeLessThan(4);
+    // Alciatore's measurements put half-tip squirt at about 1.5–3.5° for typical cues; the game's
+    // cue squirts about half as much as a low-deflection shaft, so a touch of side stays playable.
+    expect(deg(out.squirt)).toBeGreaterThan(0.6);
+    expect(deg(out.squirt)).toBeLessThan(1.2);
   });
 
   it('left and right side are mirror images', () => {

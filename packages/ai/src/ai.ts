@@ -1,4 +1,4 @@
-import { cloneBall, cueClearElevation, simulate, type BallState, type ShotInput } from '@cuesports/physics';
+import { applyStrike, cloneBall, cueClearElevation, simulate, type BallState, type ShotInput } from '@cuesports/physics';
 import {
   canPlaceCueBall,
   isSnookered,
@@ -293,6 +293,11 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
     const d = theD(rulesTable)!;
     for (const side of [1, -1]) {
       const place = { x: d.centre.x - 0.01, y: -side * d.radius * 0.55 };
+      const tip = { a: -side * 0.3, b: 0 };
+      // The side squirts the cue ball off the line of aim. These contacts were set when the cue
+      // squirted twice as much, which carried the ball back onto the end red: aim off by the
+      // squirt once more, so the cue ball still leaves on that line.
+      const squirt = applyStrike({ ...cloneBall(cue), pos: place }, { ball: cue.id, aim: 0, elevation: 0, tip, speed: 3 }).squirt;
       if (!canPlaceCueBall(rulesTable, input.balls, 'in-d', place)) continue;
       // The red at the end of the back row on this side, and the next one in.
       const ordered = [...reds].sort((a, b) => b.pos.x - a.pos.x || side * (b.pos.y - a.pos.y));
@@ -305,9 +310,9 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
             cands.push({
               shot: {
                 ball: cueOf(input),
-                aim: base + side * f * half,
+                aim: base + side * f * half + squirt,
                 elevation: 0,
-                tip: { a: -side * 0.3, b: 0 },
+                tip,
                 speed,
               },
               decl: {},

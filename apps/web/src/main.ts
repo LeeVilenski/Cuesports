@@ -93,7 +93,7 @@ import { isTourEvent } from './game/tour-events';
 import { kitBonus } from './game/economy';
 import { AGENT, enterEvent, gainsItems, playMatch, shotGains, train, type GainItem } from './game/agent';
 import { matchSituation, rackBadge } from './game/rack-story';
-import { shotFeats, snookered, type Spot } from './game/feats';
+import { defaultTarget, shotFeats, snookered, type Spot } from './game/feats';
 import { layoutSeed, positionRing, type PositionRing } from './game/position-ring';
 import {
   applyTuning,
@@ -726,7 +726,7 @@ function syncTurn(): void {
     rig.setMode('top');
     hud.setCamera('top');
   }
-  const target = balls.find((b) => b.id === t.targets[0]);
+  const target = balls.find((b) => b.id === startingTarget(t.targets));
   const cue = cueBall();
   if (target && cue) shot.aim = Math.atan2(target.pos.y - cue.pos.y, target.pos.x - cue.pos.x);
   const hand =
@@ -838,6 +838,20 @@ function rerack(): void {
 function placePlayers(): void {
   const cue = cueBall();
   players.forEach((p, i) => p.place(i === 0 || match ? playerWants(i, cue, 0.015) : { kind: 'sit' }));
+}
+
+const SNOOKER_VALUE: Record<string, number> = { yellow: 2, green: 3, brown: 4, blue: 5, pink: 6, black: 7 };
+
+/**
+ * The ball the cue points at when a shot comes round: one you can hit full ball, the nearest (in
+ * snooker, the most valuable colour first), not just the first ball on the list.
+ */
+function startingTarget(targets: readonly string[]): string | null {
+  const r = balls.find((b) => b.id === cueId)?.radius ?? game.table.balls.cue.radius;
+  const snooker = match?.config.game === 'snooker';
+  const value = (id: string) => (snooker ? (SNOOKER_VALUE[id] ?? 0) : 0);
+  const on = balls.filter((b) => b.state !== 'pocketed').map((b) => ({ id: b.id, x: b.pos.x, y: b.pos.y }));
+  return defaultTarget(on, cueId, targets, r, value);
 }
 
 function aimAtFirstBall(): void {

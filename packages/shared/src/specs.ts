@@ -124,9 +124,11 @@ export interface CueSpec {
 
 export const DEFAULT_CUE: CueSpec = {
   mass: 0.54,
-  // A low-deflection shaft: about 1.5° of squirt at half-ball side (a standard shaft, ~8 g, gives
-  // about 2.5°). Even a little side squirts the cue ball enough to matter over a metre.
-  endMass: 0.0045,
+  // Lighter than any real shaft (a low-deflection one is ~4.5 g, a standard one ~8 g): about 0.9° of
+  // squirt at half-ball side. The real thing made the slightest side throw a pot metres off line
+  // (the cut magnifies the cue ball's drift some 20 times at a metre), which played as noise, not
+  // skill. Side still squirts the cue ball enough to matter on a long pot.
+  endMass: 0.0022,
   tipRestitution: 0.75,
   miscueLimit: 0.55,
 };

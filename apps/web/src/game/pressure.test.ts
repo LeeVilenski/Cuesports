@@ -60,6 +60,15 @@ describe('pressure balls', () => {
     expect(ballStakes(s(50, 40, 13, ['pink']))).toBe(1);
     // Already out of reach: no pressure.
     expect(ballStakes(s(60, 20, 13, ['pink']))).toBe(0);
+    // The screenshot: 48–17 with the last red and all the colours left (35). The red is the frame
+    // ball: once it's down she needs snookers whether or not the colour goes.
+    const colours = ['yellow', 'green', 'brown', 'blue', 'pink', 'black'];
+    expect(pressureKind({ ...s(48, 17, 35, ['red15']), raceTo: 3 })).toBe('Frame ball');
+    // ...and the colour after it is nothing.
+    expect(ballStakes(s(49, 17, 34, colours))).toBe(0);
+    // A red that only gets within reach isn't the frame ball; the colour after it is.
+    expect(ballStakes(s(40, 17, 35, ['red15']))).toBeLessThan(1);
+    expect(ballStakes(s(41, 17, 34, colours))).toBe(1);
     // Early in the frame: nothing on it.
     expect(ballStakes(s(10, 8, 120, ['red1', 'red2']))).toBe(0);
   });

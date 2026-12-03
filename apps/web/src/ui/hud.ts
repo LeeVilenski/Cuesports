@@ -20,6 +20,8 @@ export interface HudCallbacks {
 
 /** The tip can go up to just inside the miscue limit (0.55 R in DEFAULT_CUE). */
 const MAX_TIP = 0.52;
+/** Tip offsets this close to a centre line (a fraction of the radius) count as on it. */
+const SPIN_SNAP = 0.06;
 const MISCUE_RING = 0.55;
 /** Pull-back stroke: forward speed (bar heights per second) for a full-power shot. */
 const PULL_FULL_SPEED = 7;
@@ -188,7 +190,10 @@ export class Hud {
         a = (a / l) * this.reach;
         b = (b / l) * this.reach;
       }
-      this.tip = { a: Math.round(a * 50) / 50, b: Math.round(b * 50) / 50 };
+      // A touch either side of the centre lines snaps onto them: a tap for screw or top shouldn't
+      // pick up side by accident (a few hundredths of side is enough to miss a long pot).
+      const snap = (v: number) => (Math.abs(v) < SPIN_SNAP ? 0 : Math.round(v * 50) / 50);
+      this.tip = { a: snap(a), b: snap(b) };
       cb.onTip(this.tip.a, this.tip.b);
       this.drawSpin();
     };
