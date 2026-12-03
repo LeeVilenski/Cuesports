@@ -5,6 +5,7 @@ import { characterOf, formOn, levelWithForm, type Character } from './players';
 import { tourEventById, TOUR_VENUES } from './tour-events';
 import type { RoomId } from './rooms';
 import { migratedPlayer, newPlayer, START, type Attr, type CareerPlayer, type Ratings } from './attributes';
+import { featsOf, newFeats, type CareerFeats } from './career-feats';
 
 /**
  * Career: a fictional circuit from the pub to the arena. Each venue holds events for one or two
@@ -432,6 +433,8 @@ export interface CareerState {
   upgrades: string[];
   /** Money spent on entries, travel, living and memberships, by season. */
   outgoings: Record<string, number>;
+  /** Breaks, clearances, whitewashes and winning runs (feats.ts). */
+  feats: CareerFeats;
 }
 
 export interface TourMembership {
@@ -475,6 +478,7 @@ export const newCareer = (): CareerState => ({
   nickname: null,
   upgrades: [],
   outgoings: {},
+  feats: newFeats(),
 });
 
 export const rounds = (e: CareerEvent): number => e.raceTo.length;
@@ -703,6 +707,7 @@ export function parseCareer(raw: string | null): CareerState {
   try {
     const saved = JSON.parse(raw) as Partial<CareerState>;
     const s = { ...newCareer(), ...saved };
+    s.feats = featsOf(saved.feats);
     // A career from before ratings: start them at the level of the tiers it reached.
     if (!saved.player) s.player = migratedPlayer(topTier(s));
     // Skills added since the save was made start where a new career's do.
