@@ -3094,6 +3094,10 @@ body {
   color: #1d1600;
   font-weight: 700;
 }
+.menu .bracket-note {
+  color: var(--muted);
+  font-size: 13px;
+}
 .menu .bracket {
   display: flex;
   gap: 10px;

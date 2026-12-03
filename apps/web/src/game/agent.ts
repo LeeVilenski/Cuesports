@@ -10,6 +10,8 @@ import {
   nextOpponent,
   opponent,
   recordMatch,
+  drawSize,
+  leftAfter,
   rounds,
   roundName,
   tierOpen,
@@ -32,7 +34,7 @@ import {
   sponsorOffer,
 } from './economy';
 import { isTourEvent, MAJOR_FIELD } from './tour-events';
-import { tourDef, type TourId } from './roster';
+import { QSCHOOL_FIELD, tourDef, type TourId } from './roster';
 import { featsOf, recordFeats } from './career-feats';
 import { formWord } from './players';
 import {
@@ -52,6 +54,7 @@ import {
   qschoolFree,
   qschoolResult,
   QSCHOOL_CARD_ROUND,
+  QSCHOOL_CARDS,
   QSCHOOL_PLACES,
   QSCHOOL_WEEK,
   tourCeiling,
@@ -196,6 +199,7 @@ function gameLines(e: CareerEvent, firstTime: boolean): string[] {
 /** What Joe expects, as a phrase: "win a match", "make the semis", "win it". */
 export function targetText(e: CareerEvent, target: number): string {
   const n = rounds(e);
+  if (e.field && target >= n) return `make the last ${leftAfter(e, n)}`;
   if (target >= n) return 'win it';
   if (target === n - 1) return 'make the final';
   if (target === n - 2 && n >= 3) return 'make the semis';
@@ -224,7 +228,7 @@ function record(state: CareerState, tier: number): { played: number; titles: num
  * confidence means he expects a little more.
  */
 export function targetFor(state: CareerState, e: CareerEvent): number {
-  // Q-School is about the card, and the card is the semi-finals.
+  // Q-School is about the card, and the card is the last 4.
   if (isTourEvent(e) && e.kind === 'qschool') return QSCHOOL_CARD_ROUND;
   const n = rounds(e);
   if ((state.best[e.id] ?? 0) >= n) return n;
@@ -280,12 +284,15 @@ export function preTalk(
       ]);
   const top = run ? topSeed(run) : null;
   const t = top && opponent(top.id);
-  const field = t
-    ? pick(rng, [
-        `${2 ** rounds(e)} players. ${t.name}'s the top seed, in the other half. ${t.style}.`,
-        `Watch out for ${t.name}. Top seed. If you're both still standing at the end, it's you and them.`,
-      ])
-    : `${2 ** rounds(e)} players.`;
+  const field =
+    t && e.field
+      ? `${drawSize(e)} players, and ${t.name}'s the top seed. ${t.style}. Different section, so you won't meet.`
+      : t
+        ? pick(rng, [
+            `${drawSize(e)} players. ${t.name}'s the top seed, in the other half. ${t.style}.`,
+            `Watch out for ${t.name}. Top seed. If you're both still standing at the end, it's you and them.`,
+          ])
+        : `${drawSize(e)} players.`;
   const want = targetText(e, target);
   const ask =
     state.confidence < 30
@@ -302,9 +309,9 @@ export function preTalk(
         ranking: 'Ranking money. Every round you win moves you up the table.',
         major: 'This is a major, kid. The best on the tour, the biggest purse. Enjoy it.',
         qschool:
-          `Q-School. No prize money, and nobody cares: get to the semi-finals and you're on the ${tourDef(e.tour).name} ` +
-          `for ${CARD_SEASONS} seasons. Everyone who makes the last four gets a card, so you don't even have to win it. ` +
-          'Nothing else matters this week.',
+          `Q-School. ${drawSize(e)} players, no prize money, and nobody cares: win four matches, make the last ` +
+          `${leftAfter(e, rounds(e))} and you're on the ${tourDef(e.tour).name} for ${CARD_SEASONS} seasons. ` +
+          "There's no final. Four wins is the whole job, and nothing else matters this week.",
         finals: "The Tour Finals. Only the top eight get here. You've earned this.",
       }[e.kind]
     : null;
@@ -321,8 +328,20 @@ export function betweenRounds(state: CareerState, seed: number, stat?: string): 
   const rng = new Rng(seed);
   const o = opponent(opp.id);
   const left = rounds(e) - run.round;
-  const won =
-    left === 1
+  const won = e.field
+    ? left === 1
+      ? pick(rng, [
+          `One more. Win this and you're in the last ${leftAfter(e, rounds(e))}.`,
+          "One match from a tour card, kid. Don't think about the card. Think about the next shot.",
+          "That's the hard part done. Now the hardest part.",
+        ])
+      : left === 2
+        ? pick(rng, [
+            `Last ${leftAfter(e, run.round)}. Two more and you're through.`,
+            'Halfway there. The room gets quieter from here.',
+          ])
+        : pick(rng, ['Nice work.', 'Job done.', 'Through. No fuss, no drama. I like that.'])
+    : left === 1
       ? pick(rng, [
           'One more. Just one more.',
           "You're in the final, kid. Breathe.",
@@ -428,7 +447,13 @@ export function debrief(
   const [w, l] = (exit && before.h2h[exit.by]) || [0, 0];
 
   let verdict: string;
-  if (champion) {
+  if (champion && e.field) {
+    verdict = pick(rng, [
+      `Last ${leftAfter(e, reached)}! Four wins out of a field of ${drawSize(e)}. You did it, kid.`,
+      "That's the card. All that grinding on the Challenge Tour, and it comes down to a week like this. Well played.",
+      `Through! ${drawSize(e)} went in and you're one of ${leftAfter(e, reached)} who came out with something. Ring your mother.`,
+    ]);
+  } else if (champion) {
     verdict =
       streak >= 2
         ? pick(rng, [
@@ -588,7 +613,7 @@ export function booking(state: CareerState, seed: number): CareerEvent | null {
 export function bookingPitch(state: CareerState, e: CareerEvent, seed: number): string {
   const rng = new Rng(seed + state.log.length);
   if (isTourEvent(e) && e.kind === 'qschool')
-    return `Q-School's on: the ${e.title}. Make the semi-finals and you've got a ${tourDef(e.tour).name} card. That's the whole job.`;
+    return `Q-School's on: the ${e.title}, ${drawSize(e)} players. Make the last ${leftAfter(e, rounds(e))} and you've got a ${tourDef(e.tour).name} card. That's the whole job.`;
   if (!state.log.length)
     return `First booking: the ${e.title}. ${gameName(e)[0]!.toUpperCase()}${gameName(e).slice(1)}. Let's see what you've got.`;
   return pick(rng, [
@@ -933,9 +958,9 @@ function qschoolPreview(s: CareerState, tour: TourId): CareerMessage {
     ? `The Challenge Tour's done for the season and you finished ${ordinal(r)}. Top ${CHALLENGE_CARDS} get a card, so you're ` +
       `on the ${name} from next season. You don't need Q-School: let the others fight over it. Rest up, or play the week ` +
       "on another tour if you've got one."
-    : `Q-School next week. Here's how it works, because it matters. Anyone without a card can enter. It's a knockout, ` +
-      `there's no prize money, and everyone who reaches the semi-finals gets a ${name} card for ${CARD_SEASONS} seasons. ` +
-      `You don't have to win it, just make the last four. ` +
+    : `Q-School next week. Here's how it works, because it matters. Anyone without a card can enter, and they all do: ` +
+      `it's a ${QSCHOOL_FIELD}-player knockout with no prize money, and everyone who reaches the last ${QSCHOOL_CARDS} gets a ` +
+      `${name} card for ${CARD_SEASONS} seasons. There's no final. Win four matches and you're through. ` +
       (qschoolFree(s, tour)
         ? `You finished ${ordinal(r)} on the Challenge Tour, top ${QSCHOOL_PLACES}, so your place is free.`
         : `You finished ${ordinal(r)} on the Challenge Tour. The top ${QSCHOOL_PLACES} get in free, so you'll pay the entry. Worth every penny.`) +
@@ -1088,7 +1113,16 @@ export function playMatch(
     money: s.money + money.net,
     log: [
       ...s.log,
-      { event: e.id, reached, target, champion, season: s.season, week: s.week, prize: money.net },
+      // Getting through a draw with no final (Q-School) isn't a title.
+      {
+        event: e.id,
+        reached,
+        target,
+        champion: champion && !e.field,
+        season: s.season,
+        week: s.week,
+        prize: money.net,
+      },
     ],
     run: {
       ...run,
@@ -1114,7 +1148,7 @@ export function playMatch(
           `${ceilingFor(topTier(s))}: every skill can go that high now.`,
       ),
     );
-  if (champion && !before.log.some((l) => l.champion))
+  if (champion && !e.field && !before.log.some((l) => l.champion))
     s = send(
       s,
       message(
@@ -1189,7 +1223,7 @@ export function playMatch(
     s = q.state;
     if (q.news) s = send(s, message(q.news.id, q.news.subject, q.news.body));
     const winner = Object.entries(all).find(([, r]) => r >= rounds(e))?.[0];
-    if (winner && !champion) {
+    if (winner && !champion && !e.field) {
       const w = opponent(winner).name;
       s = { ...s, run: { ...s.run!, debrief: [...(s.run!.debrief ?? []), `${w} won it in the end.`] } };
     }
@@ -1311,9 +1345,9 @@ export function nextGoal(s: CareerState): string {
     const name = tourDef(m.tour).name;
     if (cardSecured(s, m.tour)) continue;
     if (!hasCard(s, m.tour) && s.week === QSCHOOL_WEEK)
-      return `Q-School: reach the semi-finals for a ${name} card.`;
+      return `Q-School: reach the last ${QSCHOOL_CARDS} of ${QSCHOOL_FIELD} for a ${name} card.`;
     if (!hasCard(s, m.tour))
-      return `A ${name} card: top ${CHALLENGE_CARDS} on its Challenge Tour, or the Q-School semi-finals in week 12.`;
+      return `A ${name} card: top ${CHALLENGE_CARDS} on its Challenge Tour, or the last ${QSCHOOL_CARDS} at Q-School in week 12.`;
   }
   const secured = s.tours.find((m) => cardSecured(s, m.tour));
   if (secured) return `Your ${tourDef(secured.tour).name} card starts next season.`;

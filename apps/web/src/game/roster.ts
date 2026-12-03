@@ -246,7 +246,121 @@ export function freshNames(n: number, seed: number): string[] {
   return out;
 }
 
-export const tourPlayer = (id: string): TourPlayer | undefined => TOUR_PLAYERS.find((p) => p.id === id);
+/** Names only Q-School's amateurs have: none is in FIRST or LAST, so they never clash with anyone else. */
+const QS_FIRST = [
+  'Abel',
+  'Birgit',
+  'Cormac',
+  'Dilys',
+  'Emeka',
+  'Fenna',
+  'Gareth',
+  'Hedda',
+  'Idris',
+  'Jorun',
+  'Kemal',
+  'Lotte',
+  'Marek',
+  'Niamh',
+  'Oskar',
+  'Petra',
+  'Rhys',
+  'Saoirse',
+  'Tobias',
+  'Ulla',
+  'Viktor',
+  'Wren',
+  'Yusuf',
+  'Zofia',
+  'Alvar',
+  'Bronwen',
+  'Cyrus',
+  'Dagny',
+  'Ewan',
+  'Freya',
+];
+const QS_LAST = [
+  'Abernethy',
+  'Blackwood',
+  'Corrigan',
+  'Dalgleish',
+  'Eriksen',
+  'Fairbairn',
+  'Gethin',
+  'Hartigan',
+  'Ilves',
+  'Jarrold',
+  'Kowalczyk',
+  'Lockhart',
+  'Mulvaney',
+  'Nyberg',
+  'Oduya',
+  'Penhale',
+  'Quigley',
+  'Rasmussen',
+  'Strachan',
+  'Thorne',
+  'Ulrich',
+  'Vance',
+  'Whitlock',
+  'Yardley',
+  'Zielinski',
+  'Ambrose',
+  'Bellamy',
+  'Crowther',
+  'Dewhurst',
+  'Ellingham',
+];
+
+/** Q-School's field is 64: the tour's own hopefuls and fallers, and the amateurs who only play it. */
+export const QSCHOOL_FIELD = 64;
+/** Amateurs per tour at Q-School: everyone else in the draw. */
+export const QSCHOOL_AMATEURS = 47;
+
+/**
+ * The amateurs: players who turn up once a year for Q-School and nowhere else, from 4.0 down to
+ * 2.6, so the early rounds are winnable and the late ones aren't. They have no ranking and play
+ * no other event.
+ */
+function makeQSchool(): TourPlayer[] {
+  const rng = new Rng(20261203);
+  const used = new Set<string>();
+  const out: TourPlayer[] = [];
+  const firsts = [...QS_FIRST, ...FIRST];
+  const lasts = [...QS_LAST, ...LAST];
+  for (const t of TOURS) {
+    for (let i = 0; i < QSCHOOL_AMATEURS; i++) {
+      // At least half of every name is new, so no amateur shares a name with a pro or a local.
+      const pickName = () => {
+        const f = firsts[Math.floor(rng.next() * firsts.length)]!;
+        const l = lasts[Math.floor(rng.next() * lasts.length)]!;
+        return QS_FIRST.includes(f) || QS_LAST.includes(l) ? `${f} ${l}` : '';
+      };
+      let name = pickName();
+      while (!name || used.has(name)) name = pickName();
+      used.add(name);
+      const id = `${t.id}-q${i}`;
+      const style = STYLES[Math.floor(rng.next() * STYLES.length)]!;
+      out.push({
+        id,
+        name,
+        look: Math.floor(rng.next() * 8),
+        attack: Math.round((rng.next() * 2 - 1) * 10) / 10,
+        style,
+        home: t.id,
+        level: Math.round((4 - (1.4 * i) / (QSCHOOL_AMATEURS - 1)) * 10) / 10,
+        sides: [],
+        ...characterOf(id, style),
+      });
+    }
+  }
+  return out;
+}
+
+export const QSCHOOL_PLAYERS: TourPlayer[] = makeQSchool();
+
+export const tourPlayer = (id: string): TourPlayer | undefined =>
+  TOUR_PLAYERS.find((p) => p.id === id) ?? QSCHOOL_PLAYERS.find((p) => p.id === id);
 
 /** A player's level on a tour (their home level less the crossover), or null if they don't play it. */
 export function levelOn(p: TourPlayer, tour: TourId): number | null {

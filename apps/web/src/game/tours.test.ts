@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { enterEvent, playMatch, restWeek, targetFor } from './agent';
-import { breaksText, careerEvent, eventBreaks, EVENTS, newCareer, YOU, type CareerState } from './career';
+import { enterEvent, playMatch, restWeek, targetFor, targetText } from './agent';
+import {
+  breaksText,
+  careerEvent,
+  drawSize,
+  enterField,
+  eventBreaks,
+  EVENTS,
+  newCareer,
+  opponent,
+  ROSTER,
+  roundName,
+  YOU,
+  type CareerState,
+} from './career';
 import { CROSSOVER, HOPEFULS, levelOn, PROS, TOUR_PLAYERS, TOURS, tourField } from './roster';
 import { eligibility, weekEvents, WEEKS } from './season';
 import { kindsInWeek, MAJOR_WEEKS, tourEvent, tourEventById } from './tour-events';
@@ -148,10 +161,21 @@ describe('rankings and cards', () => {
     expect(rankOf(s, challengeKey('pool'))).toBe(1);
   });
 
-  it('gives a card for the Q-School semi-finals, from next season', () => {
+  it('gives a card for the last 4 of Q-School, from next season', () => {
     let s = chooseTours({ ...ready(), week: WEEKS }, ['pyramid']);
     const qs = weekEvents(s).find((e) => e.id.endsWith('qschool'))!;
-    s = play(s, qs.id, 2);
+    // 64 players, played down to the last 4: four wins and it's over, no semi-final or final.
+    expect(drawSize(qs)).toBe(64);
+    expect(roundName(qs, 0)).toBe('Last 64');
+    expect(roundName(qs, 4)).toBe('Last 4');
+    const run = enterField(qs, fieldFor(s, tourEventById(qs.id)!, 1, true), 2);
+    expect(run.entrants).toHaveLength(64);
+    expect(new Set(run.entrants.map((x) => x.id)).size).toBe(64);
+    expect(run.entrants.every((x) => x.id === YOU || opponent(x.id).name !== ROSTER[0]!.name)).toBe(true);
+    // Three wins is the last 8: not enough.
+    const short = play(s, qs.id, 3);
+    expect(hasCard(short, 'pyramid', 2)).toBe(false);
+    s = play(s, qs.id, 4);
     expect(s.season).toBe(2);
     expect(hasCard(s, 'pyramid')).toBe(true);
     expect(s.inbox.some((m) => m.id.startsWith('card-won-qs-pyramid'))).toBe(true);
@@ -171,15 +195,16 @@ describe('rankings and cards', () => {
     // Without the money, Q-School is open and explained.
     expect(cardSecured(base, 'pool')).toBe(false);
     expect(eligibility(base, qs).ok).toBe(true);
-    expect(qschoolText(base, 'pool')).toMatch(/semi-finals wins a card/);
-    // Joe's target for Q-School is the card: the semi-finals.
-    expect(targetFor(base, qs)).toBe(2);
+    expect(qschoolText(base, 'pool')).toMatch(/64-player knockout.*last 4 wins a card/);
+    // Joe's target for Q-School is the card: four wins, the last 4.
+    expect(targetFor(base, qs)).toBe(4);
+    expect(targetText(qs, 4)).toBe('make the last 4');
   });
 
   it('explains Q-School the week before, and writes when you miss out', () => {
     let s = chooseTours({ ...ready(), week: WEEKS - 1 }, ['pool']);
     s = restWeek(s);
-    expect(s.inbox.find((m) => m.id === 'qschool-preview-pool-1')?.body).toMatch(/semi-finals/);
+    expect(s.inbox.find((m) => m.id === 'qschool-preview-pool-1')?.body).toMatch(/last 4/);
     const qs = weekEvents(s).find((e) => e.id.endsWith('qschool'))!;
     s = play(s, qs.id, 0);
     expect(s.inbox.some((m) => m.id === 'qschool-missed-pool-1')).toBe(true);

@@ -1,6 +1,7 @@
 import { Rng } from '@cuesports/shared';
 import {
   draw,
+  drawSize,
   playOut,
   reachedAll,
   rounds,
@@ -12,7 +13,17 @@ import {
   type Entrant,
   type TourMembership,
 } from './career';
-import { HOPEFULS, PROS, TOUR_PLAYERS, tourDef, tourField, TOURS, type TourId } from './roster';
+import {
+  HOPEFULS,
+  PROS,
+  QSCHOOL_FIELD,
+  QSCHOOL_PLAYERS,
+  TOUR_PLAYERS,
+  tourDef,
+  tourField,
+  TOURS,
+  type TourId,
+} from './roster';
 import {
   FINALS_FIELD,
   isTourEvent,
@@ -36,8 +47,12 @@ export const CARD_CUT = 16;
 export const CHALLENGE_CARDS = 2;
 /** Top of the Challenge Tour: a free Q-School place. */
 export const QSCHOOL_PLACES = 4;
-/** Q-School: reach the semi-finals for a card. */
-export const QSCHOOL_CARD_ROUND = 2;
+/**
+ * Q-School: 64 players, and everyone in the last 4 gets a card. There's no semi-final or final:
+ * the event stops once four rounds are won.
+ */
+export const QSCHOOL_CARD_ROUND = 4;
+export const QSCHOOL_CARDS = QSCHOOL_FIELD / 2 ** QSCHOOL_CARD_ROUND;
 export const CARD_SEASONS = 2;
 /** The last week of the season: Q-School, after the Challenge Tour's last event. */
 export const QSCHOOL_WEEK = 12;
@@ -202,8 +217,8 @@ export function qschoolText(s: CareerState, tour: TourId): string {
   if (cardSecured(s, tour))
     return `You don't need Q-School: top ${CHALLENGE_CARDS} on the Challenge Tour, so your ${name} card starts next season.`;
   return (
-    `Q-School (week ${QSCHOOL_WEEK}) is the last way onto the ${name} this season: a knockout with no prize money, ` +
-    `where everyone who reaches the semi-finals wins a card for ${CARD_SEASONS} seasons. ` +
+    `Q-School (week ${QSCHOOL_WEEK}) is the last way onto the ${name} this season: a ${QSCHOOL_FIELD}-player knockout ` +
+    `with no prize money, where everyone who reaches the last ${QSCHOOL_CARDS} wins a card for ${CARD_SEASONS} seasons. ` +
     (qschoolFree(s, tour)
       ? `You're in the top ${QSCHOOL_PLACES} of the Challenge Tour, so your place is free.`
       : `The top ${QSCHOOL_PLACES} on the Challenge Tour get in free; everyone else pays the entry.`)
@@ -227,9 +242,10 @@ export function ordinal(n: number): string {
  * the way down) for the Challenge Tour and Q-School.
  */
 export function fieldFor(s: CareerState, e: TourEvent, seed: number, withYou: boolean): Entrant[] {
-  const size = 2 ** rounds(e) - (withYou ? 1 : 0);
+  const size = drawSize(e) - (withYou ? 1 : 0);
   const players = tourField(e.tour);
-  const level = (id: string) => players.find((p) => p.id === id)?.level ?? 3;
+  const level = (id: string) =>
+    players.find((p) => p.id === id)?.level ?? QSCHOOL_PLAYERS.find((p) => p.id === id)?.level ?? 3;
   const rng = new Rng(seed);
   const shuffle = <T>(xs: T[]) => {
     for (let i = xs.length - 1; i > 0; i--) {
@@ -254,10 +270,12 @@ export function fieldFor(s: CareerState, e: TourEvent, seed: number, withYou: bo
     const home = TOUR_PLAYERS.filter((p) => p.home === e.tour);
     const hopefuls = shuffle(home.slice(PROS, PROS + HOPEFULS).map((p) => p.id));
     const fallers = shuffle(home.slice(PROS - 8, PROS).map((p) => p.id));
-    // Pros on the way down take a quarter of the places (two of seven at a Challenge event; half
-    // of Q-School), the hopefuls the rest.
-    const pros = e.kind === 'qschool' ? Math.ceil(size / 2) : Math.max(1, Math.round(size / 4));
-    ids = [...fallers.slice(0, pros), ...hopefuls, ...fallers.slice(pros)].slice(0, size);
+    // Pros on the way down take a quarter of the places at a Challenge event (two of seven), the
+    // hopefuls the rest. Q-School takes all of them, and fills up with the amateurs.
+    const pros = e.kind === 'qschool' ? fallers.length : Math.max(1, Math.round(size / 4));
+    const amateurs =
+      e.kind === 'qschool' ? QSCHOOL_PLAYERS.filter((p) => p.home === e.tour).map((p) => p.id) : [];
+    ids = [...fallers.slice(0, pros), ...hopefuls, ...amateurs, ...fallers.slice(pros)].slice(0, size);
   }
   // Short of players: fill from the rest of the tour.
   for (const p of players) if (ids.length < size && !ids.includes(p.id)) ids.push(p.id);
@@ -363,7 +381,7 @@ export function endTourSeason(s: CareerState, season: number): { state: CareerSt
   return { state: { ...s, tours }, news };
 }
 
-/** A Q-School result: reach the semi-finals for a card from next season. */
+/** A Q-School result: reach the last 4 for a card from next season. */
 export function qschoolResult(
   s: CareerState,
   e: TourEvent,
@@ -378,7 +396,7 @@ export function qschoolResult(
         id: `qschool-missed-${e.tour}-${e.season}`,
         subject: `No card this year: ${name}`,
         body:
-          `Q-School didn't go our way. It needed the semi-finals and you won ${reached === 0 ? 'nothing' : reached === 1 ? 'one match' : `${reached} matches`}. ` +
+          `Q-School didn't go our way. It needed four wins to make the last ${QSCHOOL_CARDS} and you won ${reached === 0 ? 'nothing' : reached === 1 ? 'one match' : `${reached} matches`}. ` +
           `So it's another season on the Challenge Tour. Top ${CHALLENGE_CARDS} gets a card outright, top ${QSCHOOL_PLACES} ` +
           'gets you back here for free. Plenty of good players needed two goes at this. Some needed five.',
       },
@@ -392,7 +410,7 @@ export function qschoolResult(
       id: `card-won-qs-${e.tour}-${e.season}`,
       subject: `Tour card: ${name}`,
       body:
-        `Through Q-School! You're on the ${name} for ${CARD_SEASONS} seasons from next season. ` +
+        `Through Q-School: last ${QSCHOOL_CARDS} out of ${QSCHOOL_FIELD}! You're on the ${name} for ${CARD_SEASONS} seasons from next season. ` +
         `That means ranking events most weeks, and the majors if you climb into the top ${MAJOR_FIELD}. ` +
         `Finish inside the top ${CARD_CUT} when the card runs out and you keep it. This is the big time.`,
     },

@@ -81,6 +81,8 @@ import {
   REWARDS,
   regularTier,
   ROSTER,
+  drawSize,
+  leftAfter,
   roundName,
   rounds,
   topSeed,
@@ -1241,7 +1243,7 @@ export class Menu {
             ? `Entry £${c.fee}. I'll cover the travel.`
             : "It's on me.";
         const stakes = qs
-          ? `No prize money. The semi-finalists get tour cards for ${CARD_SEASONS} seasons.`
+          ? `${drawSize(e)} players and no prize money. Everyone who reaches the last ${leftAfter(e, rounds(e))} gets a tour card for ${CARD_SEASONS} seasons.`
           : `Winner gets £${prize(e, rounds(e))}.`;
         body.append(
           this.joeCard(
@@ -1393,11 +1395,11 @@ export class Menu {
       const ok = eligibility(s, e);
       const now = run?.event === e.id;
       const sub = [
-        `${game} · ${venue.name} · ${2 ** rounds(e)} players`,
+        `${game} · ${venue.name} · ${drawSize(e)} players`,
         breaksText(e),
         c.total ? `Entry £${c.fee} + travel £${c.travel}` : 'Free entry',
         isTourEvent(e) && e.kind === 'qschool'
-          ? `No prize money: semi-finalists win a tour card`
+          ? `No prize money: the last ${leftAfter(e, rounds(e))} win tour cards`
           : `Winner £${prize(e, rounds(e))}`,
         isTourEvent(e) ? '' : bestText(e, s.best[e.id]),
         now ? 'In progress' : ok.ok ? '' : ok.reason,
@@ -1538,7 +1540,7 @@ export class Menu {
       this.joeCard([
         s.tours.length
           ? 'Keep your tours, or change them. Drop one and you lose your card on it. Join a new one and you start on its Challenge Tour.'
-          : "Pick your path, kid. One tour, or two if you think you can handle both. You start on each tour's Challenge Tour: top two at the end of the season get a tour card. Miss that and there's Q-School in week 12, a knockout where everyone who reaches the semi-finals gets a card.",
+          : "Pick your path, kid. One tour, or two if you think you can handle both. You start on each tour's Challenge Tour: top two at the end of the season get a tour card. Miss that and there's Q-School in week 12, 64 players, and everyone who makes the last four gets a card.",
       ]),
     );
     const tiles = h('div', { className: 'tiles' });
@@ -2150,8 +2152,13 @@ export class Menu {
     if (!run || !e) return this.careerScreen();
     const name = (id: string) => (id === YOU ? this.cb.profile().name : opponent(id).name);
     const bracket = h('div', { className: 'bracket' });
+    // A draw bigger than its rounds (Q-School's 64) splits into sections, each ending in one of
+    // the last few: you see yours.
+    const sections = drawSize(e) / 2 ** rounds(e);
     for (let r = 0; r < rounds(e); r++) {
-      const ids = inRound(run, r);
+      const all = inRound(run, r);
+      const per = all.length / sections;
+      const ids = all.slice(0, per);
       const won = run.winners[r] ?? [];
       const col = h(
         'div',
@@ -2159,7 +2166,7 @@ export class Menu {
         h('h4', {}, roundName(e, r)),
         h('small', {}, e.game === 'snooker' ? `Best of ${e.raceTo[r]! * 2 - 1}` : `Race to ${e.raceTo[r]}`),
       );
-      for (let i = 0; i < 2 ** (rounds(e) - r); i += 2) {
+      for (let i = 0; i < ids.length; i += 2) {
         const row = (id: string | undefined) =>
           h(
             'div',
@@ -2217,7 +2224,11 @@ export class Menu {
         ? h(
             'p',
             { className: 'event-status won' },
-            REWARDS[e.reward] ? `Champion! Unlocked: ${REWARDS[e.reward]}.` : 'Champion!',
+            e.field
+              ? `Through to the last ${leftAfter(e, rounds(e))}!${isTourEvent(e) && e.kind === 'qschool' ? " That's a tour card." : ''}`
+              : REWARDS[e.reward]
+                ? `Champion! Unlocked: ${REWARDS[e.reward]}.`
+                : 'Champion!',
           )
         : run.status === 'out'
           ? h(
@@ -2236,6 +2247,13 @@ export class Menu {
         joe,
         status,
         opp && run.status === 'playing' ? this.walkOn(e, opp) : '',
+        sections > 1
+          ? h(
+              'small',
+              { className: 'bracket-note' },
+              `${drawSize(e)} players in ${sections} sections. Your section is below: win it to make the last ${sections}.`,
+            )
+          : '',
         bracket,
       ),
       action,
@@ -2252,9 +2270,13 @@ export class Menu {
     const o = opponent(opp.id);
     const [w, l] = s.h2h[o.id] ?? [0, 0];
     const last = run.round === rounds(e) - 1;
-    const stake = last
-      ? 'Win for the title'
-      : `Win to reach the ${roundName(e, run.round + 1).toLowerCase()}`;
+    const qs = isTourEvent(e) && e.kind === 'qschool';
+    const stake =
+      last && qs
+        ? `Win for the last ${leftAfter(e, rounds(e))} and a tour card`
+        : last && !e.field
+          ? 'Win for the title'
+          : `Win to reach the ${roundName(e, run.round + 1).toLowerCase()}`;
     const level = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.round(opp.level) - 1))]!;
     const top = opp.id === topSeed(run)?.id;
     const rival = isRival(s, opp.id);

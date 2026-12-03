@@ -2162,11 +2162,16 @@ function careerResult(m: Match, winner: string, score: string): void {
   // Joe's first word on it, in the result sheet.
   const joe = (career.run?.status === 'playing' ? career.run.talk : career.run?.debrief)?.[0];
   const champion = won && career.run?.status === 'won';
+  // A draw with no final (Q-School) ends at the last few: getting there is the finish.
   const title = champion
-    ? `Champion of the ${e.title}!`
+    ? e.field
+      ? `Through to the ${roundName(e, c.round + 1).toLowerCase()}${isTourEvent(e) && e.kind === 'qschool' ? ': tour card won!' : '!'}`
+      : `Champion of the ${e.title}!`
     : won
       ? `Through to the ${roundName(e, c.round + 1).toLowerCase()}`
-      : `${winner} wins the ${roundName(e, c.round).toLowerCase()}`;
+      : e.field
+        ? `${winner} goes through to the ${roundName(e, c.round + 1).toLowerCase()}`
+        : `${winner} wins the ${roundName(e, c.round).toLowerCase()}`;
   const notes = champion && REWARDS[e.reward] ? [`Unlocked: ${REWARDS[e.reward]}`] : [];
   matchHud.showResult(
     title,

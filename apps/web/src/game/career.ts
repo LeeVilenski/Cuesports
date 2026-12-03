@@ -50,7 +50,7 @@ export interface CareerEvent {
   venue: string;
   tier: number;
   game: MatchGame;
-  /** Racks (or frames) to win, per round, first round first. The bracket has 2^rounds players. */
+  /** Racks (or frames) to win, per round, first round first. The bracket has 2^rounds players, unless `field` says more. */
   raceTo: number[];
   /** Opponents' levels, weakest to strongest, in this event. */
   levels: [number, number];
@@ -67,7 +67,18 @@ export interface CareerEvent {
    * player in turn. Only games that allow winner breaks have a choice; unset means alternate.
    */
   breaks?: 'winner' | 'alternate';
+  /**
+   * Players in the draw, when it's bigger than the rounds played (Q-School: 64 players, played down
+   * to the last 4). Such an event has no final: getting through every round is the finish.
+   */
+  field?: number;
 }
+
+/** Players in an event's draw. */
+export const drawSize = (e: CareerEvent): number => e.field ?? 2 ** e.raceTo.length;
+
+/** The players left once r rounds are played. */
+export const leftAfter = (e: CareerEvent, r: number): number => drawSize(e) / 2 ** r;
 
 /** The break format an event is played under. */
 export const eventBreaks = (e: CareerEvent): 'winner' | 'alternate' =>
@@ -535,7 +546,7 @@ export function eligible(e: CareerEvent): CircuitPlayer[] {
  */
 export function enter(e: CareerEvent, seed: number): CareerRun {
   const rng = new Rng(seed);
-  const size = 2 ** rounds(e);
+  const size = drawSize(e);
   // A shuffle that favours the named regulars: they're the faces you keep seeing.
   const pool = eligible(e)
     .map((o) => ({ o, k: rng.next() * (o.regular ? 0.45 : 1) }))
@@ -690,8 +701,12 @@ export function recordMatch(state: CareerState, won: boolean, seed: number): Car
   return { ...state, best, unlocked, h2h, run: next };
 }
 
-/** "Final", "Semi-final", "Quarter-final", "Round 1" for round r of an event. */
+/**
+ * "Final", "Semi-final", "Quarter-final", "Round 1" for round r of an event; "Last 64" … "Last 8"
+ * in a draw with no final (and "Last 4" for getting through it).
+ */
 export function roundName(e: CareerEvent, r: number): string {
+  if (e.field) return `Last ${leftAfter(e, r)}`;
   const left = rounds(e) - r;
   return left === 1 ? 'Final' : left === 2 ? 'Semi-final' : left === 3 ? 'Quarter-final' : `Round ${r + 1}`;
 }
@@ -699,7 +714,8 @@ export function roundName(e: CareerEvent, r: number): string {
 /** The best result in an event, in words. */
 export function bestText(e: CareerEvent, reached: number | undefined): string {
   if (reached === undefined) return 'Not entered';
-  if (reached >= rounds(e)) return 'Champion';
+  if (reached >= rounds(e))
+    return e.field ? `Reached the ${roundName(e, reached).toLowerCase()}` : 'Champion';
   return reached === 0
     ? `Out in ${roundName(e, 0).toLowerCase()}`
     : `Reached the ${roundName(e, reached).toLowerCase()}`;

@@ -1,6 +1,6 @@
 import type { CareerEvent, Venue } from './career';
 import { WINNER_BREAK_GAMES, type MatchGame } from './match';
-import { tourDef, TOURS, type TourId } from './roster';
+import { QSCHOOL_FIELD, tourDef, TOURS, type TourId } from './roster';
 
 /**
  * Tour events, as data: what each tour plays each week of a season. They are made up from the tour,
@@ -9,7 +9,8 @@ import { tourDef, TOURS, type TourId } from './roster';
  * - Challenge events (weeks 1–11): for players without a tour card. Small fields, short races.
  * - Ranking events (every other week): for card holders. Their prize money is the ranking.
  * - Majors (weeks 4, 8 and 11): the top of the ranking only, the biggest purses.
- * - Week 12: Q-School (for a tour card) and the Tour Finals (the top 8).
+ * - Week 12: Q-School (64 players, played down to the last 4, who get tour cards) and the Tour
+ *   Finals (the top 8).
  */
 
 export type TourEventKind = 'challenge' | 'ranking' | 'major' | 'qschool' | 'finals';
@@ -175,6 +176,7 @@ export function tourEvent(tour: TourId, season: number, week: number, kind: Tour
     purse: PURSE[kind],
   };
   if (reds) e.reds = reds;
+  if (kind === 'qschool') e.field = QSCHOOL_FIELD;
   if (target) e.target = target;
   if (game === 'pyramid') e.pyramid = week % 2 ? 'neva' : 'free';
   // Where the game allows it, the smaller events are winner breaks (every other ranking event

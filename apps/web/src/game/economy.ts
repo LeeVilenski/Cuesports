@@ -1,6 +1,6 @@
 import { Rng } from '@cuesports/shared';
 import { addXp, type Attr, type Ratings } from './attributes';
-import { careerEvent, REWARDS, ROSTER, rounds, topTier, type CareerState, type Sponsor } from './career';
+import { careerEvent, leftAfter, REWARDS, ROSTER, topTier, type CareerState, type Sponsor } from './career';
 import { TOUR_PLAYERS, type TourId } from './roster';
 
 /**
@@ -239,7 +239,8 @@ export function signSponsor(s: CareerState, offer: Sponsor): CareerState {
 export function semisReached(s: CareerState, season: number): number {
   return s.log.filter((l) => {
     const e = careerEvent(l.event);
-    return l.season === season && e && l.reached >= Math.max(1, rounds(e) - 2);
+    // The last 4 or better (Q-School's last 4 counts).
+    return l.season === season && e && l.reached >= 1 && leftAfter(e, l.reached) <= 4;
   }).length;
 }
 
