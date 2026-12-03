@@ -37,7 +37,7 @@ import {
   UPGRADES,
   rivals,
 } from '../game/economy';
-import { isTourEvent, MAJOR_FIELD, MAJOR_WEEKS } from '../game/tour-events';
+import { FORMATS, isTourEvent, MAJOR_FIELD, MAJOR_WEEKS, racesText } from '../game/tour-events';
 import {
   canChooseTours,
   canSpecialise,
@@ -47,8 +47,11 @@ import {
   chooseTours,
   CARD_SEASONS,
   cardSecured,
+  entryStatus,
+  formatLine,
   hasCard,
   qschoolText,
+  tourCalendar,
   MAX_TOURS,
   membership,
   ordinal,
@@ -70,10 +73,10 @@ import {
 import { ATTRS, levelCost, pointCost, TRAINING } from '../game/attributes';
 import {
   bestText,
+  BYE,
   breaksText,
   careerEvent,
   EVENTS,
-  inRound,
   isLocked,
   matchLevel,
   nextOpponent,
@@ -81,6 +84,8 @@ import {
   REWARDS,
   regularTier,
   ROSTER,
+  drawSize,
+  leftAfter,
   roundName,
   rounds,
   topSeed,
@@ -1241,7 +1246,7 @@ export class Menu {
             ? `Entry £${c.fee}. I'll cover the travel.`
             : "It's on me.";
         const stakes = qs
-          ? `No prize money. The semi-finalists get tour cards for ${CARD_SEASONS} seasons.`
+          ? `${drawSize(e)} players and no prize money. Everyone who reaches the last ${leftAfter(e, rounds(e))} gets a tour card for ${CARD_SEASONS} seasons.`
           : `Winner gets £${prize(e, rounds(e))}.`;
         body.append(
           this.joeCard(
@@ -1393,11 +1398,14 @@ export class Menu {
       const ok = eligibility(s, e);
       const now = run?.event === e.id;
       const sub = [
-        `${game} · ${venue.name} · ${2 ** rounds(e)} players`,
+        isTourEvent(e)
+          ? `${FORMATS[e.format].name} · ${game} · ${venue.name} · ${FORMATS[e.format].entries} players`
+          : `${game} · ${venue.name} · ${drawSize(e)} players`,
+        isTourEvent(e) && e.kind !== 'challenge' && e.kind !== 'qschool' ? entryStatus(s, e) : '',
         breaksText(e),
         c.total ? `Entry £${c.fee} + travel £${c.travel}` : 'Free entry',
         isTourEvent(e) && e.kind === 'qschool'
-          ? `No prize money: semi-finalists win a tour card`
+          ? `No prize money: the last ${leftAfter(e, rounds(e))} win tour cards`
           : `Winner £${prize(e, rounds(e))}`,
         isTourEvent(e) ? '' : bestText(e, s.best[e.id]),
         now ? 'In progress' : ok.ok ? '' : ok.reason,
@@ -1538,7 +1546,7 @@ export class Menu {
       this.joeCard([
         s.tours.length
           ? 'Keep your tours, or change them. Drop one and you lose your card on it. Join a new one and you start on its Challenge Tour.'
-          : "Pick your path, kid. One tour, or two if you think you can handle both. You start on each tour's Challenge Tour: top two at the end of the season get a tour card. Miss that and there's Q-School in week 12, a knockout where everyone who reaches the semi-finals gets a card.",
+          : "Pick your path, kid. One tour, or two if you think you can handle both. You start on each tour's Challenge Tour: top two at the end of the season get a tour card. Miss that and there's Q-School in week 12, 64 players, and everyone who makes the last four gets a card.",
       ]),
     );
     const tiles = h('div', { className: 'tiles' });
@@ -1605,7 +1613,7 @@ export class Menu {
     const me = rankOf(s, key) ?? 0;
     const wrap = h('div', { className: `tour-card ${t.colour}` });
     const status = card
-      ? `Tour card until the end of season ${m.card!.until}. Keep it by finishing in the top ${CARD_CUT}. Majors (weeks ${MAJOR_WEEKS.join(', ')}): top ${MAJOR_FIELD}.`
+      ? `Tour card until the end of season ${m.card!.until}. Keep it by finishing in the top ${CARD_CUT}. Majors in weeks ${MAJOR_WEEKS.join(', ')}: the Masters is for the top ${MAJOR_FIELD}; the others take everyone.`
       : cardSecured(s, tour)
         ? `Challenge Tour done: you finished top ${CHALLENGE_CARDS}, so your tour card starts next season.`
         : `Challenge Tour. Top ${CHALLENGE_CARDS} at the end of the season earn a tour card. ${qschoolText(s, tour)}`;
@@ -1648,8 +1656,70 @@ export class Menu {
         { className: 'fine-print' },
         `Prize money over this season and last. The line marks the ${card ? `top ${CARD_CUT} (keep your card)` : `top ${CHALLENGE_CARDS} (a tour card)`}. Players from other tours are marked.`,
       ),
+      this.tourSeason(tour),
     );
     return wrap;
+  }
+
+  /** A tour's season, week by week: every main event, its format, who gets in, and where you stand. */
+  private tourSeason(tour: TourId): HTMLElement {
+    const s = this.cb.career();
+    const list = h('ol', { className: 'tour-season' });
+    const card = hasCard(s, tour);
+    if (!card)
+      list.append(
+        h(
+          'li',
+          { className: 'ch' },
+          h('span', { className: 'wk' }, `1–11`),
+          h(
+            'div',
+            {},
+            h('strong', {}, 'Challenge Tour events'),
+            h(
+              'small',
+              {},
+              `8 players, short races. Top ${CHALLENGE_CARDS} at the end of the season get a card.`,
+            ),
+          ),
+        ),
+      );
+    const played = new Map(s.log.filter((l) => l.season === s.season).map((l) => [l.event, l]));
+    for (const e of tourCalendar(tour, s.season)) {
+      const game = MATCH_GAMES.find((g) => g.id === e.game)?.label ?? e.game;
+      const done = played.get(e.id);
+      const past = e.week < s.week || (e.week === s.week && !!done);
+      const you = done ? bestText(e, done.reached) : past ? 'Not played' : entryStatus(s, e);
+      list.append(
+        h(
+          'li',
+          { className: `k-${e.kind}${e.week === s.week ? ' now' : ''}${past ? ' past' : ''}` },
+          h('span', { className: 'wk' }, String(e.week)),
+          h(
+            'div',
+            {},
+            h('strong', {}, e.title),
+            h(
+              'small',
+              {},
+              `${game} · ${venueOf(e).name} · ${racesText(e)} · winner £${e.purse.toLocaleString('en-GB')}`,
+            ),
+            h('small', {}, formatLine(e)),
+            h('em', {}, you),
+          ),
+        ),
+      );
+    }
+    if (!card)
+      list.append(
+        h(
+          'li',
+          { className: 'qschool' },
+          h('span', { className: 'wk' }, '12'),
+          h('div', {}, h('strong', {}, 'Q-School'), h('small', {}, qschoolText(s, tour))),
+        ),
+      );
+    return h('div', { className: 'tour-season-wrap' }, h('h4', {}, 'The season'), list);
   }
 
   private careerInbox(): HTMLElement {
@@ -2150,23 +2220,66 @@ export class Menu {
     if (!run || !e) return this.careerScreen();
     const name = (id: string) => (id === YOU ? this.cb.profile().name : opponent(id).name);
     const bracket = h('div', { className: 'bracket' });
-    for (let r = 0; r < rounds(e); r++) {
-      const ids = inRound(run, r);
-      const won = run.winners[r] ?? [];
-      const col = h(
-        'div',
-        { className: 'round' },
-        h('h4', {}, roundName(e, r)),
-        h('small', {}, e.game === 'snooker' ? `Best of ${e.raceTo[r]! * 2 - 1}` : `Race to ${e.raceTo[r]}`),
+    const race = (r: number) =>
+      e.game === 'snooker' ? `Best of ${e.raceTo[r]! * 2 - 1}` : `Race to ${e.raceTo[r]}`;
+    // Who's in a slot of a round: decided, or already known (whoever has a bye into it).
+    const occupant = (r: number, i: number): string | undefined => {
+      if (r === 0) return run.entrants[i]?.id;
+      const won = run.winners[r - 1];
+      if (won) return won[i];
+      const a = occupant(r - 1, 2 * i);
+      const b = occupant(r - 1, 2 * i + 1);
+      return a === BYE ? b : b === BYE ? a : undefined;
+    };
+    // Big draws: the early rounds are your path through them; the bracket starts at the last 16.
+    const total = rounds(e);
+    let full = 0;
+    while (drawSize(e) / 2 ** full > 16) full++;
+    const start = run.start ?? 0;
+    const path = h('ol', { className: 'draw-path' });
+    if (start > 0)
+      path.append(
+        h(
+          'li',
+          { className: 'won' },
+          h('strong', {}, 'Seeded'),
+          h('span', {}, `Straight into the ${roundName(e, start).toLowerCase()}`),
+        ),
       );
-      for (let i = 0; i < 2 ** (rounds(e) - r); i += 2) {
+    for (let r = start; r < Math.min(full, total); r++) {
+      const them = occupant(r, 1);
+      const won = run.winners[r]?.includes(YOU);
+      const lost = run.status === 'out' && run.round === r;
+      const later = r > run.round;
+      path.append(
+        h(
+          'li',
+          { className: won ? 'won' : lost ? 'lost' : '' },
+          h('strong', {}, roundName(e, r)),
+          h(
+            'span',
+            {},
+            later
+              ? `${race(r)} · if you get there`
+              : `vs ${them ? name(them) : '—'} · ${race(r)}${won ? ' · won' : lost ? ' · lost' : ''}`,
+          ),
+        ),
+      );
+    }
+    for (let r = full; r < total; r++) {
+      const slots = drawSize(e) / 2 ** r;
+      const ids = Array.from({ length: slots }, (_, i) => occupant(r, i));
+      const won = run.winners[r] ?? [];
+      const col = h('div', { className: 'round' }, h('h4', {}, roundName(e, r)), h('small', {}, race(r)));
+      const empty = r <= (e.qualifying ?? 0) ? 'Qualifier' : '—';
+      for (let i = 0; i < ids.length; i += 2) {
         const row = (id: string | undefined) =>
           h(
             'div',
             {
               className: `slot${id === YOU ? ' you' : ''}${id && won.includes(id) ? ' won' : ''}${id && won.length && !won.includes(id) ? ' lost' : ''}`,
             },
-            id ? name(id) : '—',
+            id === BYE ? 'Bye' : id ? name(id) : empty,
           );
         col.append(h('div', { className: 'pair' }, row(ids[i]), row(ids[i + 1])));
       }
@@ -2217,7 +2330,11 @@ export class Menu {
         ? h(
             'p',
             { className: 'event-status won' },
-            REWARDS[e.reward] ? `Champion! Unlocked: ${REWARDS[e.reward]}.` : 'Champion!',
+            e.field
+              ? `Through to the last ${leftAfter(e, rounds(e))}!${isTourEvent(e) && e.kind === 'qschool' ? " That's a tour card." : ''}`
+              : REWARDS[e.reward]
+                ? `Champion! Unlocked: ${REWARDS[e.reward]}.`
+                : 'Champion!',
           )
         : run.status === 'out'
           ? h(
@@ -2236,6 +2353,8 @@ export class Menu {
         joe,
         status,
         opp && run.status === 'playing' ? this.walkOn(e, opp) : '',
+        isTourEvent(e) ? h('small', { className: 'bracket-note' }, formatLine(e)) : '',
+        path.childElementCount ? path : '',
         bracket,
       ),
       action,
@@ -2252,9 +2371,15 @@ export class Menu {
     const o = opponent(opp.id);
     const [w, l] = s.h2h[o.id] ?? [0, 0];
     const last = run.round === rounds(e) - 1;
-    const stake = last
-      ? 'Win for the title'
-      : `Win to reach the ${roundName(e, run.round + 1).toLowerCase()}`;
+    const qs = isTourEvent(e) && e.kind === 'qschool';
+    const stake =
+      last && qs
+        ? `Win for the last ${leftAfter(e, rounds(e))} and a tour card`
+        : last && !e.field
+          ? 'Win for the title'
+          : e.qualifying && run.round === e.qualifying - 1
+            ? `Win to qualify for the venue: the ${roundName(e, run.round + 1).toLowerCase()}`
+            : `Win to reach the ${roundName(e, run.round + 1).toLowerCase()}`;
     const level = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.round(opp.level) - 1))]!;
     const top = opp.id === topSeed(run)?.id;
     const rival = isRival(s, opp.id);

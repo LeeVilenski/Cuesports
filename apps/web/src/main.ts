@@ -113,6 +113,7 @@ import {
 import {
   careerEvent,
   eventBreaks,
+  venueAt,
   venueOf,
   loadCareer,
   matchLevel,
@@ -243,9 +244,9 @@ function freePlayRoom(id: RoomId | undefined): RoomWant {
   return roomFor(id && isFreePlayRoom(id) ? id : 'club');
 }
 
-/** A career event's room: the same every time you go back. */
-function venueRoom(e: CareerEvent): RoomWant {
-  const v = venueOf(e);
+/** A career event's room (the tour hall for qualifying): the same every time you go back. */
+function venueRoom(e: CareerEvent, round = 0): RoomWant {
+  const v = venueAt(e, round);
   const seed = [...v.id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
   return { id: v.room, seed, name: v.name, event: e.title };
 }
@@ -640,7 +641,11 @@ function openMatch(m: Match): void {
   // match in the room chosen for it.
   const ce = config.career && careerEvent(config.career.event);
   const opened = ce ? unlockRoom(venueOf(ce).room) : false;
-  roomWant = ce ? venueRoom(ce) : config.drill ? practiceRoom() : freePlayRoom(config.room);
+  roomWant = ce
+    ? venueRoom(ce, config.career?.round ?? 0)
+    : config.drill
+      ? practiceRoom()
+      : freePlayRoom(config.room);
   resetTurnState();
   endChallenge();
   setTable(GAMES.find((g) => g.id === config.game) ?? GAMES[0]!);
@@ -2162,11 +2167,16 @@ function careerResult(m: Match, winner: string, score: string): void {
   // Joe's first word on it, in the result sheet.
   const joe = (career.run?.status === 'playing' ? career.run.talk : career.run?.debrief)?.[0];
   const champion = won && career.run?.status === 'won';
+  // A draw with no final (Q-School) ends at the last few: getting there is the finish.
   const title = champion
-    ? `Champion of the ${e.title}!`
+    ? e.field
+      ? `Through to the ${roundName(e, c.round + 1).toLowerCase()}${isTourEvent(e) && e.kind === 'qschool' ? ': tour card won!' : '!'}`
+      : `Champion of the ${e.title}!`
     : won
       ? `Through to the ${roundName(e, c.round + 1).toLowerCase()}`
-      : `${winner} wins the ${roundName(e, c.round).toLowerCase()}`;
+      : e.field
+        ? `${winner} goes through to the ${roundName(e, c.round + 1).toLowerCase()}`
+        : `${winner} wins the ${roundName(e, c.round).toLowerCase()}`;
   const notes = champion && REWARDS[e.reward] ? [`Unlocked: ${REWARDS[e.reward]}`] : [];
   matchHud.showResult(
     title,

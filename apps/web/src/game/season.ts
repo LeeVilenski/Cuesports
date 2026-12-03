@@ -10,7 +10,7 @@ import {
   type CareerState,
 } from './career';
 import { isTourEvent, type TourEventKind } from './tour-events';
-import { prizeShare, qschoolFree, tourEligibility, tourWeekEvents } from './tours';
+import { prizeShare, qschoolFree, tourEligibility, tourWeekEvents, wildcard } from './tours';
 
 /**
  * The season: twelve weeks, each with a few events on the calendar (seeded, so a season is the same
@@ -27,8 +27,13 @@ export const TRAVEL = [0, 10, 30, 60];
 /** The winner's prize by tier. */
 export const PRIZES = [100, 400, 1200, 4000];
 
+/** The entry fee: free for a wildcard, and at Q-School for the top of the Challenge Tour. */
 export const fee = (e: CareerEvent, s?: CareerState): number =>
-  isTourEvent(e) ? (e.kind === 'qschool' && s && qschoolFree(s, e.tour) ? 0 : e.fee) : (FEES[e.tier] ?? 0);
+  isTourEvent(e)
+    ? s && ((e.kind === 'qschool' && qschoolFree(s, e.tour)) || wildcard(s, e))
+      ? 0
+      : e.fee
+    : (FEES[e.tier] ?? 0);
 /** Travel and a hotel on tour, by event: the majors and the Finals are a flight away. */
 export const TOUR_TRAVEL: Record<TourEventKind, number> = {
   challenge: 150,
@@ -71,7 +76,7 @@ export function spend(s: CareerState, amount: number): CareerState {
  */
 export function prize(e: CareerEvent, reached: number): number {
   const n = rounds(e);
-  if (isTourEvent(e)) return Math.round(e.purse * prizeShare(n, reached));
+  if (isTourEvent(e)) return Math.round(e.purse * prizeShare(e, reached));
   if (reached === 0) return 0;
   const share = reached >= n ? 1 : reached === n - 1 ? 0.5 : reached === n - 2 ? 0.25 : 0;
   return Math.round((PRIZES[e.tier] ?? 0) * share);

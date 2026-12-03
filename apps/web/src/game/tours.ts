@@ -1,6 +1,8 @@
 import { Rng } from '@cuesports/shared';
 import {
+  BYE,
   draw,
+  drawSize,
   playOut,
   reachedAll,
   rounds,
@@ -12,9 +14,21 @@ import {
   type Entrant,
   type TourMembership,
 } from './career';
-import { HOPEFULS, PROS, TOUR_PLAYERS, tourDef, tourField, TOURS, type TourId } from './roster';
+import {
+  HOPEFULS,
+  PROS,
+  QSCHOOL_FIELD,
+  QSCHOOL_PLAYERS,
+  TOUR_PLAYERS,
+  tourDef,
+  tourField,
+  tourPlayer,
+  TOURS,
+  type TourId,
+} from './roster';
 import {
   FINALS_FIELD,
+  FORMATS,
   isTourEvent,
   kindsInWeek,
   MAJOR_FIELD,
@@ -37,8 +51,12 @@ export const CARD_CUT = 16;
 export const CHALLENGE_CARDS = 2;
 /** Top of the Challenge Tour: a free Q-School place. */
 export const QSCHOOL_PLACES = 4;
-/** Q-School: reach the semi-finals for a card. */
-export const QSCHOOL_CARD_ROUND = 2;
+/**
+ * Q-School: 64 players, and everyone in the last 4 gets a card. There's no semi-final or final:
+ * the event stops once four rounds are won.
+ */
+export const QSCHOOL_CARD_ROUND = 4;
+export const QSCHOOL_CARDS = QSCHOOL_FIELD / 2 ** QSCHOOL_CARD_ROUND;
 export const CARD_SEASONS = 2;
 /** The last week of the season: Q-School, after the Challenge Tour's last event. */
 export const QSCHOOL_WEEK = 12;
@@ -175,8 +193,13 @@ export function tourStanding(s: CareerState, e: TourEvent): string {
   if (e.kind === 'qschool') return `Q-School week on the ${name}.`;
   if (e.kind === 'finals')
     return `The Tour Finals. Top ${FINALS_FIELD} on the ${name} ranking only, and you're ${ordinal(r)}. No ringing round for this one: you earned the invite.`;
+  if (e.kind === 'major' && e.format === 'masters')
+    return `${e.title}. You're in on merit: ${ordinal(r)} on the ${name} ranking, and the Masters takes the top ${MAJOR_FIELD}.`;
+  // No card: a wildcard got you in.
+  if (!hasCard(s, e.tour))
+    return `${e.title}. You're in as a wildcard: no card, no ranking place on the ${name}, nothing to lose. Win a round or two and people will notice.`;
   if (e.kind === 'major')
-    return `${e.title}. You're in on merit: ${ordinal(r)} on the ${name} ranking, and the majors take the top ${MAJOR_FIELD}.`;
+    return `${e.title}. A major, and every card holder's in it. You're ${ordinal(r)} on the ${name} ranking.`;
   // A ranking event: your card gets you in.
   const m = membership(s, e.tour);
   const expiring = m?.card?.until === s.season;
@@ -186,22 +209,19 @@ export function tourStanding(s: CareerState, e: TourEvent): string {
       ? `${line} Your card's up at the end of the season and you're inside the top ${CARD_CUT}. Keep it that way.`
       : `${line} Your card's up at the end of the season: you need the top ${CARD_CUT}, and you're ${gap(CARD_CUT)} short.`;
   return r <= MAJOR_FIELD
-    ? `${line} That's inside the top ${MAJOR_FIELD} for the majors.`
-    : `${line} The top ${MAJOR_FIELD} get into the majors: ${gap(MAJOR_FIELD)} to make up.`;
+    ? `${line} That's inside the top ${MAJOR_FIELD} for the Masters.`
+    : `${line} The top ${MAJOR_FIELD} get into the Masters: ${gap(MAJOR_FIELD)} to make up.`;
 }
 
-/** Prize share for rounds won: all for the title, half for the final, a quarter for the semis. */
-export function prizeShare(total: number, reached: number): number {
-  if (reached === 0) return 0;
-  return reached >= total
-    ? 1
-    : reached === total - 1
-      ? 0.5
-      : reached === total - 2
-        ? 0.25
-        : reached === total - 3
-          ? 0.1
-          : 0;
+/**
+ * Prize share for rounds won (byes included, so a seed who loses their first match at the venue
+ * is paid for the last 16 or 32): all for the title, half for the final, a quarter for the semis,
+ * and less from there back. Qualifying, and losing your first match, pay nothing.
+ */
+export function prizeShare(e: CareerEvent, reached: number): number {
+  if (reached === 0 || reached < (e.qualifying ?? 0)) return 0;
+  const shares = [1, 0.5, 0.25, 0.1, 0.05, 0.025];
+  return shares[rounds(e) - reached] ?? 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -229,6 +249,7 @@ export function tourEligibility(s: CareerState, e: TourEvent): TourEligibility {
   const name = tourDef(e.tour).name;
   if (!membership(s, e.tour)) return { ok: false, reason: `Join the ${name} first` };
   const card = hasCard(s, e.tour);
+  if (!card && wildcard(s, e)) return { ok: true };
   if (e.kind === 'ranking' && !card) return { ok: false, reason: 'Tour card holders only' };
   if (e.kind === 'qschool' && (card || hasCard(s, e.tour, s.season + 1)))
     return { ok: false, reason: 'You already have a card' };
@@ -236,9 +257,12 @@ export function tourEligibility(s: CareerState, e: TourEvent): TourEligibility {
     return { ok: false, reason: `Card already won: top ${CHALLENGE_CARDS} on the Challenge Tour` };
   if (e.kind === 'major' || e.kind === 'finals') {
     if (!card) return { ok: false, reason: 'Tour card holders only' };
-    const need = e.kind === 'major' ? MAJOR_FIELD : FINALS_FIELD;
-    const r = rankOf(s, e.tour) ?? 999;
-    if (r > need) return { ok: false, reason: `Top ${need} in the ranking (you're ${ordinal(r)})` };
+    // The Masters and the finals are for the top of the ranking; the other majors take everyone.
+    if (e.format === 'masters' || e.format === 'finals') {
+      const need = e.format === 'masters' ? MAJOR_FIELD : FINALS_FIELD;
+      const r = rankOf(s, e.tour) ?? 999;
+      if (r > need) return { ok: false, reason: `Top ${need} in the ranking (you're ${ordinal(r)})` };
+    }
   }
   return { ok: true };
 }
@@ -259,12 +283,63 @@ export function qschoolText(s: CareerState, tour: TourId): string {
   if (cardSecured(s, tour))
     return `You don't need Q-School: top ${CHALLENGE_CARDS} on the Challenge Tour, so your ${name} card starts next season.`;
   return (
-    `Q-School (week ${QSCHOOL_WEEK}) is the last way onto the ${name} this season: a knockout with no prize money, ` +
-    `where everyone who reaches the semi-finals wins a card for ${CARD_SEASONS} seasons. ` +
+    `Q-School (week ${QSCHOOL_WEEK}) is the last way onto the ${name} this season: a ${QSCHOOL_FIELD}-player knockout ` +
+    `with no prize money, where everyone who reaches the last ${QSCHOOL_CARDS} wins a card for ${CARD_SEASONS} seasons. ` +
     (qschoolFree(s, tour)
       ? `You're in the top ${QSCHOOL_PLACES} of the Challenge Tour, so your place is free.`
       : `The top ${QSCHOOL_PLACES} on the Challenge Tour get in free; everyone else pays the entry.`)
   );
+}
+
+/**
+ * A wildcard: someone has pulled out of a main-tour event and Joe has got you their place, though
+ * you've no card yet. Ranking events and the big-open major only (not the Masters, the
+ * Championship or the finals), on a tour you're on without a card. Some weeks there's one, more
+ * often when you're near the top of the Challenge Tour. The same every time you look.
+ */
+export function wildcard(s: CareerState, e: TourEvent): boolean {
+  if (!membership(s, e.tour) || hasCard(s, e.tour, e.season)) return false;
+  if (!(e.kind === 'ranking' || (e.kind === 'major' && e.format === 'open64'))) return false;
+  const r = rankOf(s, challengeKey(e.tour)) ?? 999;
+  const chance = r <= QSCHOOL_PLACES ? 0.45 : r <= 8 ? 0.3 : 0.2;
+  let h = (s.seed ^ Math.imul(e.season, 0x9e3779b1) ^ Math.imul(e.week, 0x85ebca6b)) >>> 0;
+  for (const c of e.tour) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32 < chance;
+}
+
+/** A tour's main events for a season, week by week: ranking events, the majors, the finals. */
+export function tourCalendar(tour: TourId, season: number): TourEvent[] {
+  const out: TourEvent[] = [];
+  for (let w = 1; w <= QSCHOOL_WEEK; w++)
+    for (const k of kindsInWeek(w))
+      if (k !== 'challenge' && k !== 'qschool') out.push(tourEvent(tour, season, w, k));
+  return out;
+}
+
+/** An event's format in a line: what it is and who gets in. */
+export function formatLine(e: TourEvent): string {
+  const f = FORMATS[e.format];
+  return `${f.name}, ${f.entries} players. ${f.entry}.`;
+}
+
+/** Where you'd come into a main-tour event as things stand: seeded, qualifying, a wildcard, or not at all. */
+export function entryStatus(s: CareerState, e: TourEvent): string {
+  const f = FORMATS[e.format];
+  if (!hasCard(s, e.tour, e.season)) {
+    if (wildcard(s, e)) return "Wildcard: you're in";
+    return e.kind === 'ranking' || e.format === 'open64'
+      ? 'Card holders, and the odd wildcard'
+      : 'Card holders only';
+  }
+  const r = rankOf(s, e.tour) ?? 999;
+  if (e.format === 'masters' || e.format === 'finals')
+    return r <= f.entries
+      ? `You're in, seeded ${ordinal(r)}`
+      : `Top ${f.entries} only (you're ${ordinal(r)})`;
+  if (f.qualifying)
+    return r <= f.seeds ? `Seeded ${ordinal(r)}: straight to the venue` : 'You start in qualifying';
+  return r <= f.seeds ? `Seeded ${ordinal(r)}` : "You're in the draw";
 }
 
 /** Q-School is free for the top of the Challenge Tour. */
@@ -284,9 +359,10 @@ export function ordinal(n: number): string {
  * the way down) for the Challenge Tour and Q-School.
  */
 export function fieldFor(s: CareerState, e: TourEvent, seed: number, withYou: boolean): Entrant[] {
-  const size = 2 ** rounds(e) - (withYou ? 1 : 0);
+  const size = drawSize(e) - (withYou ? 1 : 0);
   const players = tourField(e.tour);
-  const level = (id: string) => players.find((p) => p.id === id)?.level ?? 3;
+  const level = (id: string) =>
+    players.find((p) => p.id === id)?.level ?? QSCHOOL_PLAYERS.find((p) => p.id === id)?.level ?? 3;
   const rng = new Rng(seed);
   const shuffle = <T>(xs: T[]) => {
     for (let i = xs.length - 1; i > 0; i--) {
@@ -311,21 +387,124 @@ export function fieldFor(s: CareerState, e: TourEvent, seed: number, withYou: bo
     const home = TOUR_PLAYERS.filter((p) => p.home === e.tour);
     const hopefuls = shuffle(home.slice(PROS, PROS + HOPEFULS).map((p) => p.id));
     const fallers = shuffle(home.slice(PROS - 8, PROS).map((p) => p.id));
-    // Pros on the way down take a quarter of the places (two of seven at a Challenge event; half
-    // of Q-School), the hopefuls the rest.
-    const pros = e.kind === 'qschool' ? Math.ceil(size / 2) : Math.max(1, Math.round(size / 4));
-    ids = [...fallers.slice(0, pros), ...hopefuls, ...fallers.slice(pros)].slice(0, size);
+    // Pros on the way down take a quarter of the places at a Challenge event (two of seven), the
+    // hopefuls the rest. Q-School takes all of them, and fills up with the amateurs.
+    const pros = e.kind === 'qschool' ? fallers.length : Math.max(1, Math.round(size / 4));
+    const amateurs =
+      e.kind === 'qschool' ? QSCHOOL_PLAYERS.filter((p) => p.home === e.tour).map((p) => p.id) : [];
+    ids = [...fallers.slice(0, pros), ...hopefuls, ...amateurs, ...fallers.slice(pros)].slice(0, size);
   }
   // Short of players: fill from the rest of the tour.
   for (const p of players) if (ids.length < size && !ids.includes(p.id)) ids.push(p.id);
   return ids.slice(0, size).map((id) => ({ id, level: level(id) }));
 }
 
+/**
+ * Seed positions in a bracket of n groups: seed 1 at the top, seed 2 at the bottom, and so on, so
+ * the top two can only meet in the final, the top four in the semis.
+ */
+export function seedOrder(n: number): number[] {
+  let order = [1];
+  while (order.length < n) {
+    const m = order.length * 2;
+    order = order.flatMap((x) => [x, m + 1 - x]);
+  }
+  return order;
+}
+
+/**
+ * The draw for a main-tour event, slot by slot (byes included). Entries go by the ranking: the
+ * card holders in order (you at your place, or last as a wildcard), topped up from the Challenge
+ * Tour and the amateurs when the tour is short. Then, by format:
+ * - open32/open64: the seeds spread through the draw, one per group, the rest drawn at random.
+ * - masters/finals: seeded 1 v 16, 8 v 9 and so on.
+ * - qualifiers: each top-8 seed has three byes (straight to the venue's last 16) and waits for one
+ *   of 8 qualifiers; the 9th to 16th are seeded one per qualifying group.
+ * - championship: each top-16 seed has a bye to the last 32; the rest play one qualifying round,
+ *   the 17th to 32nd drawn against the 33rd to 48th.
+ * You're moved to the first slot (the draw is relabelled, which keeps every pairing).
+ */
+export function drawFor(s: CareerState, e: TourEvent, seed: number, withYou: boolean): Entrant[] {
+  if (e.kind === 'challenge' || e.kind === 'qschool') {
+    const field = fieldFor(s, e, seed, withYou);
+    return withYou ? draw([{ id: YOU, level: 0 }, ...field], seed + 1) : draw(field, seed + 1);
+  }
+  const f = FORMATS[e.format];
+  const players = tourField(e.tour);
+  const level = (id: string) =>
+    id === YOU ? 0 : (players.find((p) => p.id === id)?.level ?? tourPlayer(id)?.level ?? 3);
+  const rng = new Rng(seed);
+  const shuffle = <T>(xs: T[]) => {
+    for (let i = xs.length - 1; i > 0; i--) {
+      const j = Math.floor(rng.next() * (i + 1));
+      [xs[i], xs[j]] = [xs[j]!, xs[i]!];
+    }
+    return xs;
+  };
+  const card = withYou && hasCard(s, e.tour);
+  let ids = ranking(s, e.tour)
+    .map((r) => r.id)
+    .filter((id) => (id === YOU ? card : players.some((p) => p.id === id)));
+  // Anyone on the tour not yet on the ranking (a new season's empty table) comes after, by level.
+  for (const p of players) if (!ids.includes(p.id)) ids.push(p.id);
+  // You keep your place in the entries, even at the bottom of them.
+  const n = f.entries;
+  if (ids.includes(YOU) && ids.indexOf(YOU) >= n)
+    ids = [...ids.filter((id) => id !== YOU).slice(0, n - 1), YOU];
+  ids = ids.slice(0, withYou && !card ? n - 1 : n);
+  // Short: the Challenge Tour's leaders and the amateurs fill up (the strongest of a shuffle).
+  if (ids.length < n - (withYou && !card ? 1 : 0)) {
+    const fill = shuffle(QSCHOOL_PLAYERS.filter((p) => p.home === e.tour).map((p) => p.id))
+      .slice(0, n)
+      .sort((a, b) => level(b) - level(a));
+    for (const id of fill) if (ids.length < n - (withYou && !card ? 1 : 0)) ids.push(id);
+  }
+  if (withYou && !card) ids.push(YOU);
+  const at = (id: string): Entrant => ({ id, level: level(id) });
+  const bye: Entrant = { id: BYE, level: 0 };
+  const seeds = ids.slice(0, f.seeds);
+  const order = seedOrder(f.seeds);
+  let slots: Entrant[] = [];
+  if (e.format === 'masters' || e.format === 'finals') {
+    slots = order.map((k) => at(ids[k - 1]!));
+  } else if (e.format === 'qualifiers') {
+    const seconds = ids.slice(f.seeds, f.seeds * 2);
+    const rest = shuffle(ids.slice(f.seeds * 2));
+    order.forEach((k, g) => {
+      const second = seconds[f.seeds - k];
+      const q = rest.slice(g * 3, g * 3 + 3);
+      slots.push(at(seeds[k - 1]!), bye, bye, bye);
+      slots.push(...[second, ...q].map((id) => (id ? at(id) : bye)));
+    });
+  } else if (e.format === 'championship') {
+    const high = shuffle(ids.slice(f.seeds, f.seeds * 2));
+    const low = shuffle(ids.slice(f.seeds * 2));
+    order.forEach((k, g) => {
+      const a = high[g];
+      const b = low[g];
+      slots.push(at(seeds[k - 1]!), bye, a ? at(a) : bye, b ? at(b) : bye);
+    });
+  } else {
+    const rest = shuffle(ids.slice(f.seeds));
+    const per = n / f.seeds;
+    order.forEach((k, g) => {
+      slots.push(at(seeds[k - 1]!));
+      for (let i = 1; i < per; i++) {
+        const id = rest[g * (per - 1) + i - 1];
+        slots.push(id ? at(id) : bye);
+      }
+    });
+  }
+  // You first: relabelling slot i as i XOR p keeps every pair, quarter and half together.
+  const p = slots.findIndex((x) => x.id === YOU);
+  return p > 0 ? slots.map((_, i) => slots[i ^ p]!) : slots;
+}
+
 /** Plays a whole event between computer players. */
 export function simulateEvent(s: CareerState, e: TourEvent, seed: number): Record<string, number> {
   const run: CareerRun = {
     event: e.id,
-    entrants: draw(fieldFor(s, e, seed, false), seed + 1),
+    entrants: drawFor(s, e, seed, false),
     winners: [],
     round: 0,
     status: 'out',
@@ -336,7 +515,7 @@ export function simulateEvent(s: CareerState, e: TourEvent, seed: number): Recor
 /** Prize money for a finished event, to its ranking: everyone's, from rounds won. */
 export function bankEvent(s: CareerState, e: TourEvent, reached: Record<string, number>): CareerState {
   const money: Record<string, number> = {};
-  for (const [id, r] of Object.entries(reached)) money[id] = Math.round(e.purse * prizeShare(rounds(e), r));
+  for (const [id, r] of Object.entries(reached)) money[id] = Math.round(e.purse * prizeShare(e, r));
   return bank(s, rankingKey(e), e.season, money);
 }
 
@@ -420,7 +599,7 @@ export function endTourSeason(s: CareerState, season: number): { state: CareerSt
   return { state: { ...s, tours }, news };
 }
 
-/** A Q-School result: reach the semi-finals for a card from next season. */
+/** A Q-School result: reach the last 4 for a card from next season. */
 export function qschoolResult(
   s: CareerState,
   e: TourEvent,
@@ -435,7 +614,7 @@ export function qschoolResult(
         id: `qschool-missed-${e.tour}-${e.season}`,
         subject: `No card this year: ${name}`,
         body:
-          `Q-School didn't go our way. It needed the semi-finals and you won ${reached === 0 ? 'nothing' : reached === 1 ? 'one match' : `${reached} matches`}. ` +
+          `Q-School didn't go our way. It needed four wins to make the last ${QSCHOOL_CARDS} and you won ${reached === 0 ? 'nothing' : reached === 1 ? 'one match' : `${reached} matches`}. ` +
           `So it's another season on the Challenge Tour. Top ${CHALLENGE_CARDS} gets a card outright, top ${QSCHOOL_PLACES} ` +
           'gets you back here for free. Plenty of good players needed two goes at this. Some needed five.',
       },
@@ -449,8 +628,8 @@ export function qschoolResult(
       id: `card-won-qs-${e.tour}-${e.season}`,
       subject: `Tour card: ${name}`,
       body:
-        `Through Q-School! You're on the ${name} for ${CARD_SEASONS} seasons from next season. ` +
-        `That means ranking events most weeks, and the majors if you climb into the top ${MAJOR_FIELD}. ` +
+        `Through Q-School: last ${QSCHOOL_CARDS} out of ${QSCHOOL_FIELD}! You're on the ${name} for ${CARD_SEASONS} seasons from next season. ` +
+        `That means ranking events most weeks and the majors: the Masters if you climb into the top ${MAJOR_FIELD}. ` +
         `Finish inside the top ${CARD_CUT} when the card runs out and you keep it. This is the big time.`,
     },
   };

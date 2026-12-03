@@ -50,7 +50,7 @@ export interface CareerEvent {
   venue: string;
   tier: number;
   game: MatchGame;
-  /** Racks (or frames) to win, per round, first round first. The bracket has 2^rounds players. */
+  /** Racks (or frames) to win, per round, first round first. The bracket has 2^rounds players, unless `field` says more. */
   raceTo: number[];
   /** Opponents' levels, weakest to strongest, in this event. */
   levels: [number, number];
@@ -67,7 +67,21 @@ export interface CareerEvent {
    * player in turn. Only games that allow winner breaks have a choice; unset means alternate.
    */
   breaks?: 'winner' | 'alternate';
+  /**
+   * Players in the draw, when it's bigger than the rounds played (Q-School: 64 players, played down
+   * to the last 4). Such an event has no final: getting through every round is the finish.
+   */
+  field?: number;
+  /** The first rounds that are qualifying (played in `qualifyingVenue`, not the event's venue). */
+  qualifying?: number;
+  qualifyingVenue?: string;
 }
+
+/** Players in an event's draw. */
+export const drawSize = (e: CareerEvent): number => e.field ?? 2 ** e.raceTo.length;
+
+/** The players left once r rounds are played. */
+export const leftAfter = (e: CareerEvent, r: number): number => drawSize(e) / 2 ** r;
 
 /** The break format an event is played under. */
 export const eventBreaks = (e: CareerEvent): 'winner' | 'alternate' =>
@@ -320,8 +334,14 @@ export const careerEvent = (id: string): CareerEvent | undefined =>
   EVENTS.find((e) => e.id === id) ?? tourEventById(id);
 
 /** An event's venue: a circuit venue or a tour one. */
-export const venueOf = (e: CareerEvent): Venue =>
-  VENUES.find((v) => v.id === e.venue) ?? TOUR_VENUES.find((v) => v.id === e.venue) ?? VENUES[0]!;
+const venueById = (id: string): Venue =>
+  VENUES.find((v) => v.id === id) ?? TOUR_VENUES.find((v) => v.id === id) ?? VENUES[0]!;
+
+export const venueOf = (e: CareerEvent): Venue => venueById(e.venue);
+
+/** Where a round is played: qualifying in the qualifying venue, the rest at the event's venue. */
+export const venueAt = (e: CareerEvent, round: number): Venue =>
+  e.qualifyingVenue && round < (e.qualifying ?? 0) ? venueById(e.qualifyingVenue) : venueOf(e);
 
 /**
  * Customiser items won in the career, keyed `kind:value`. Anything not listed here is open from
@@ -359,6 +379,8 @@ export interface CareerRun {
   winners: string[][];
   /** Your current round (0 = first), or the round you went out in. */
   round: number;
+  /** The round you came in at: past 0 when you were seeded through byes. */
+  start?: number;
   status: 'playing' | 'won' | 'out';
   /** Old Joe's target: matches he expects you to win in this event (see agent.ts). */
   target?: number;
@@ -471,6 +493,8 @@ export interface CareerGains {
 }
 
 export const YOU = 'you';
+/** An empty slot in a seeded draw: whoever meets it goes through. */
+export const BYE = 'bye';
 
 export const newCareer = (): CareerState => ({
   best: {},
@@ -535,7 +559,7 @@ export function eligible(e: CareerEvent): CircuitPlayer[] {
  */
 export function enter(e: CareerEvent, seed: number): CareerRun {
   const rng = new Rng(seed);
-  const size = 2 ** rounds(e);
+  const size = drawSize(e);
   // A shuffle that favours the named regulars: they're the faces you keep seeing.
   const pool = eligible(e)
     .map((o) => ({ o, k: rng.next() * (o.regular ? 0.45 : 1) }))
@@ -558,7 +582,7 @@ export function enter(e: CareerEvent, seed: number): CareerRun {
 /** The top seed: the strongest player in the draw (not you). */
 export function topSeed(run: CareerRun): Entrant | null {
   return run.entrants
-    .filter((x) => x.id !== YOU)
+    .filter((x) => x.id !== YOU && x.id !== BYE)
     .reduce<Entrant | null>((a, b) => (!a || b.level > a.level ? b : a), null);
 }
 
@@ -580,13 +604,16 @@ export function matchLevel(
  * the last, the rest drawn at random.
  */
 export function enterField(e: CareerEvent, field: Entrant[], seed: number): CareerRun {
-  return {
-    event: e.id,
-    entrants: draw([{ id: YOU, level: 0 }, ...field], seed),
-    winners: [],
-    round: 0,
-    status: 'playing',
-  };
+  return enterDraw(e, draw([{ id: YOU, level: 0 }, ...field], seed), seed);
+}
+
+/**
+ * Enters an event whose draw is already made (seeded tour events): every slot, you in the first,
+ * byes where the seeds are. A seed goes straight past their byes.
+ */
+export function enterDraw(e: CareerEvent, entrants: Entrant[], seed: number): CareerRun {
+  const run = passByes({ event: e.id, entrants, winners: [], round: 0, status: 'playing' }, seed + 3);
+  return { ...run, start: run.round };
 }
 
 /** A seeded draw: the first entrant first, the strongest last, the rest shuffled. */
@@ -619,7 +646,7 @@ export function playOut(run: CareerRun, total: number, seed: number): string[][]
     for (let i = 0; i < ids.length; i += 2) {
       const a = ids[i]!;
       const b = ids[i + 1]!;
-      next.push(rng.next() < edge(level(a), level(b)) ? a : b);
+      next.push(a === BYE ? b : b === BYE ? a : rng.next() < edge(level(a), level(b)) ? a : b);
     }
     winners.push(next);
   }
@@ -631,6 +658,7 @@ export function reachedAll(run: CareerRun, winners: string[][]): Record<string, 
   const out: Record<string, number> = {};
   for (const x of run.entrants) out[x.id] = 0;
   for (const round of winners) for (const id of round) out[id] = (out[id] ?? 0) + 1;
+  delete out[BYE];
   return out;
 }
 
@@ -666,6 +694,7 @@ export function recordMatch(state: CareerState, won: boolean, seed: number): Car
     const a = ids[i]!;
     const b = ids[i + 1]!;
     if (a === YOU || b === YOU) winners.push(won ? YOU : opp.id);
+    else if (a === BYE || b === BYE) winners.push(a === BYE ? b : a);
     else {
       const p = edge(levelOf(run, a), levelOf(run, b));
       winners.push(rng.next() < p ? a : b);
@@ -687,19 +716,61 @@ export function recordMatch(state: CareerState, won: boolean, seed: number): Car
     champion && e.reward && !state.unlocked.includes(e.reward)
       ? [...state.unlocked, e.reward]
       : state.unlocked;
-  return { ...state, best, unlocked, h2h, run: next };
+  return { ...state, best, unlocked, h2h, run: passByes(next, seed + 1) };
 }
 
-/** "Final", "Semi-final", "Quarter-final", "Round 1" for round r of an event. */
+/**
+ * Plays the rounds where your opponent is a bye (a seed's way through qualifying): the round's
+ * other matches are decided and you move on, until you meet someone.
+ */
+export function passByes(run: CareerRun, seed: number): CareerRun {
+  const rng = new Rng(seed);
+  let out = run;
+  for (;;) {
+    if (out.status !== 'playing') return out;
+    const ids = inRound(out, out.round);
+    const me = ids.indexOf(YOU);
+    if (me < 0 || ids[me ^ 1] !== BYE) return out;
+    const winners: string[] = [];
+    for (let i = 0; i < ids.length; i += 2) {
+      const a = ids[i]!;
+      const b = ids[i + 1]!;
+      winners.push(
+        a === BYE ? b : b === BYE ? a : rng.next() < edge(levelOf(out, a), levelOf(out, b)) ? a : b,
+      );
+    }
+    out = { ...out, winners: [...out.winners, winners], round: out.round + 1 };
+  }
+}
+
+/**
+ * "Final", "Semi-final", "Quarter-final", "Round 1" for round r of an event; "First qualifying
+ * round" and the like in qualifying; "Last 32" and the like on tour; "Last 64" … "Last 8" in a draw with no final (and
+ * "Last 4" for getting through it).
+ */
 export function roundName(e: CareerEvent, r: number): string {
+  const q = e.qualifying ?? 0;
+  if (r < q)
+    return q === 1
+      ? 'Qualifying round'
+      : r === 0
+        ? 'First qualifying round'
+        : r === q - 1
+          ? 'Final qualifying round'
+          : `Qualifying round ${r + 1}`;
+  if (e.field) return `Last ${leftAfter(e, r)}`;
   const left = rounds(e) - r;
-  return left === 1 ? 'Final' : left === 2 ? 'Semi-final' : left === 3 ? 'Quarter-final' : `Round ${r + 1}`;
+  if (left === 1) return 'Final';
+  if (left === 2) return 'Semi-final';
+  if (left === 3) return 'Quarter-final';
+  return 'tour' in e ? `Last ${2 ** left}` : `Round ${r + 1}`;
 }
 
 /** The best result in an event, in words. */
 export function bestText(e: CareerEvent, reached: number | undefined): string {
   if (reached === undefined) return 'Not entered';
-  if (reached >= rounds(e)) return 'Champion';
+  if (reached >= rounds(e))
+    return e.field ? `Reached the ${roundName(e, reached).toLowerCase()}` : 'Champion';
   return reached === 0
     ? `Out in ${roundName(e, 0).toLowerCase()}`
     : `Reached the ${roundName(e, reached).toLowerCase()}`;
@@ -736,6 +807,9 @@ export function parseCareer(raw: string | null): CareerState {
         ratings: { ...START, ...s.player.ratings },
         xp: { ...Object.fromEntries(Object.keys(START).map((k) => [k, 0])), ...s.player.xp } as Ratings,
       };
+    // An event in progress whose draw no longer fits it (the format changed since): called off.
+    const ev = s.run && careerEvent(s.run.event);
+    if (s.run && (!ev || s.run.entrants.length !== drawSize(ev))) s.run = null;
     return s;
   } catch {
     return newCareer();
