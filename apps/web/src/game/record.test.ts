@@ -1,7 +1,7 @@
 import { simulate, type ShotInput } from '@cuesports/physics';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MATCH, Match } from './match';
-import { compactBalls, expandBalls } from './record';
+import { compactBalls, expandBalls, reelOfMatch } from './record';
 import { MAX_MATCHES, MemoryStore } from './store';
 
 const breakShot = (m: Match): ShotInput => {
@@ -70,5 +70,27 @@ describe('MemoryStore', () => {
     const all = await store.matches();
     expect(all).toHaveLength(MAX_MATCHES);
     expect(all[0]!.date).toBe(MAX_MATCHES + 4);
+  });
+});
+
+describe('match reels', () => {
+  it('holds every shot of the match so far, labelled with its rack', () => {
+    const m = new Match(DEFAULT_MATCH, 3);
+    const play = () => {
+      const before = m.balls;
+      const shot = breakShot(m);
+      m.judge({}, before, simulate(m.table, before, shot), shot);
+    };
+    play();
+    m.concede();
+    m.startRack();
+    play();
+    const reel = reelOfMatch(m.record);
+    const n = m.record.racks.reduce((k, r) => k + r.shots.length, 0);
+    expect(reel.shots).toHaveLength(n);
+    expect(reel.labels).toHaveLength(n);
+    expect(reel.labels![0]).toBe('Rack 1');
+    expect(reel.labels!.at(-1)).toBe('Rack 2');
+    expect(reel.title).toBe('Player 1 v Player 2');
   });
 });

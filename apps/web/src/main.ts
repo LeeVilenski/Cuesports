@@ -77,6 +77,7 @@ import {
   expandBalls,
   firstContact,
   recordId,
+  reelOfMatch,
   reelOfRack,
   specsOf,
   type Highlight,
@@ -111,6 +112,7 @@ import {
 } from './game/attributes';
 import {
   careerEvent,
+  eventBreaks,
   venueOf,
   loadCareer,
   matchLevel,
@@ -150,7 +152,7 @@ import {
 } from './game/tutorial';
 import { Coach } from './ui/coach';
 import { resolveTier, TIERS, type TierChoice } from './render/quality';
-import { CAROM_GAMES, DEFAULT_MATCH, Match, type MatchConfig } from './game/match';
+import { CAROM_GAMES, DEFAULT_MATCH, Match, type MatchConfig, type MatchSnapshot } from './game/match';
 import { clearSaved, loadSaved, slotOf, storeSaved, type ResumeSlot } from './game/resume';
 import {
   canPlaceCueBall,
@@ -451,6 +453,19 @@ let autoNominate: string | null = null;
 let replaying = false;
 /** Saved shots being watched (from the Replays screen or "Watch again"), or null. */
 let viewer: { reel: Reel; i: number; auto: boolean } | null = null;
+/** Replays play at this speed (1 real time, less for slow motion). */
+let replaySpeed = 1;
+/**
+ * The match left to watch its shots again (the Replay button), to go back to exactly as it was:
+ * the match itself, the camera, and the career XP earned in it so far.
+ */
+let pausedMatch: {
+  snap: MatchSnapshot;
+  camera: CameraMode;
+  xp: Partial<Ratings>;
+  rackXp: Partial<Ratings>;
+  feats: string[];
+} | null = null;
 /** Saved matches and highlights. */
 const store = openStore();
 /** Playback frozen at a fixed time (test hook). */
@@ -508,6 +523,7 @@ function setGame(def: GameDef): void {
   shot.ball = 'cue';
   endChallenge();
   viewer = null;
+  pausedMatch = null;
   replayBar.show(null);
   app.classList.remove('viewing');
   matchHud.showBoard(null);
@@ -563,7 +579,7 @@ function buildPlayers(): void {
   const names = viewer?.reel.players ?? (match ? match.config.players : [profile.name, 'Player 2']);
   const picks = presetsFor(names);
   // A career opponent has a look of their own.
-  const look = match?.config.aiLook;
+  const look = (match ?? pausedMatch?.snap)?.config.aiLook;
   if (look !== undefined && look !== picks[0]) picks[1] = look;
   // Seat 1 is whoever holds the device: their own look and cue (unless watching someone else's).
   const mine = (i: number) => i === 0 && (!viewer || names[0] === profile.name);
@@ -608,8 +624,13 @@ function playerWants(i: number, cue: BallState | undefined, gap: number): Want {
 // ---------------------------------------------------------------------------------------------
 // Match play
 
+/** Test hook: who wins the lag in matches started from now on (null: a fair lag). */
+let forcedLag: 0 | 1 | null = null;
+
+/** Starts a match. The lag (or toss) for the first break is played afresh each time. */
 function startMatch(config: MatchConfig): void {
-  openMatch(new Match(config, (Math.random() * 1e9) | 0, clothSpeed));
+  const firstBreak = config.drill ? 0 : (forcedLag ?? (Math.random() < 0.5 ? 0 : 1));
+  openMatch(new Match({ ...config, firstBreak }, (Math.random() * 1e9) | 0, clothSpeed));
 }
 
 /** Puts a match (new, or picked up again) on the table. */
@@ -624,6 +645,7 @@ function openMatch(m: Match): void {
   endChallenge();
   setTable(GAMES.find((g) => g.id === config.game) ?? GAMES[0]!);
   viewer = null;
+  pausedMatch = null;
   replayBar.show(null);
   app.classList.remove('viewing');
   match = m;
@@ -1507,6 +1529,11 @@ function replay(): void {
   // During the computer's turn (while it thinks) the player can watch their own last shot.
   const duringAi = aiBusy && aiTurn();
   if (duringAi && (aiLinedUp || replaying)) return;
+  // In a match: every shot so far, to step through, starting with the latest.
+  if (match && !challenge) {
+    watchMatch(match);
+    return;
+  }
   const src = duringAi ? lastMine : last;
   if (!src || phase !== 'aim') return;
   balls = src.before.map(cloneBall);
@@ -1529,6 +1556,49 @@ function replay(): void {
 /** Keeps Replay usable while the computer thinks, when there is a shot of the player's to watch. */
 function syncCanReplay(): void {
   hud.setReplayWhileBusy(aiBusy && !aiLinedUp && !replaying && lastMine !== null && aiTurn());
+}
+
+/** Undo is offered only where it can be used: practice, with a shot to take back. */
+function syncUndo(): void {
+  hud.setUndoAvailable(!match && !challenge && !viewer && !tutorial && last !== null);
+}
+
+/** Leaves the table to watch the match's shots, from the latest; "Back to game" returns to it. */
+function watchMatch(m: Match): void {
+  if (phase !== 'aim' || m.rackResult) return;
+  const reel = reelOfMatch(m.record);
+  if (!reel.shots.length) {
+    matchHud.say('No shots to watch yet.');
+    return;
+  }
+  saveMatch();
+  watch(reel, false, reel.shots.length - 1, {
+    snap: m.snapshot(),
+    camera: rig.mode,
+    xp: careerXp,
+    rackXp: rackXpStart,
+    feats: [...rackFeats],
+  });
+}
+
+/** Back to the match left to watch its shots, as it was. */
+function backToMatch(): void {
+  const p = pausedMatch;
+  if (!p) return;
+  const m = Match.restore(p.snap);
+  // The table is as it was: nothing new to announce.
+  m.notable = false;
+  careerXp = p.xp;
+  rackXpStart = p.rackXp;
+  rackFeats = p.feats;
+  openMatch(m);
+  cueView.group.visible = true;
+  rig.overview = false;
+  if (!placing && p.camera !== rig.mode) {
+    rig.setMode(p.camera);
+    hud.setCamera(p.camera);
+  }
+  status(`${m.config.players[m.turn.player]} to play`);
 }
 
 function undo(): void {
@@ -1561,6 +1631,7 @@ const hud = new Hud({
     dirty = true;
   },
   onPull: (p) => {
+    const starting = p !== null && !stroking;
     pull = p ?? 0;
     stroking = p !== null;
     // Whatever the table was doing (a drag, a pending tap) stops when the stroke starts.
@@ -1568,11 +1639,17 @@ const hud = new Hud({
       topGesture = null;
       for (const id of pointers.keys()) ignored.add(id);
     }
+    if (starting) undoStrayAim();
     dirty = true;
   },
   onShoot: (p) => {
     stroking = false;
     shoot(p);
+  },
+  onFineStart: () => {
+    topGesture = null;
+    for (const id of pointers.keys()) ignored.add(id);
+    undoStrayAim();
   },
   onFineAim: (dx) => {
     shot.aim -= dx * 0.00012;
@@ -1966,7 +2043,7 @@ function startCareerMatch(): void {
     game: e.game,
     players: [profile.name, o.name],
     raceTo: e.raceTo[run.round] ?? 3,
-    breaks: 'alternate',
+    breaks: eventBreaks(e),
     snooker: { ...DEFAULT_MATCH.snooker, reds: e.reds ?? 15 },
     ...(e.target ? { billiards: { target: e.target }, caromTarget: e.target, straightTarget: e.target } : {}),
     ...(e.pyramid ? { pyramid: e.pyramid } : {}),
@@ -2411,24 +2488,28 @@ function saveHighlight(): void {
     );
 }
 
-/** Leaves whatever is on the table and shows the saved shots, starting from the first. */
-function watch(reel: Reel, fromMatch = false): void {
+/**
+ * Leaves whatever is on the table and shows the saved shots, from the first (or shot `start`,
+ * which is played straight away). With a paused match, closing goes back to it.
+ */
+function watch(reel: Reel, fromMatch = false, start = 0, paused: typeof pausedMatch = null): void {
   if (!reel.shots.length) return;
   const def = GAMES.find((g) => g.id === reel.table) ?? GAMES[0]!;
   setGame(def);
+  pausedMatch = paused;
   viewer = { reel, i: 0, auto: false };
   viewerFromMatch = fromMatch;
   simTable = withClothSpeed(def.table, reel.cloth);
   buildPlayers();
   app.classList.add('viewing');
-  replayBar.show(reel.title);
-  viewShot(0, false);
+  replayBar.show(reel.title, paused !== null);
+  viewShot(Math.min(start, reel.shots.length - 1), start > 0);
 }
 /** Watching was started from a finished rack, so closing goes home rather than to Replays. */
 let viewerFromMatch = false;
 
-function describeShot(s: ShotRecord, players: [string, string]): string {
-  const who = players[s.player] ?? '';
+function describeShot(s: ShotRecord, players: [string, string], label?: string): string {
+  const who = (label ? `${label} · ` : '') + (players[s.player] ?? '');
   if (s.fouls.length) return `${who} · foul`;
   if (s.potted.length) return `${who} · potted ${ballsLabel(s.potted)}`;
   return `${who}${s.isBreak ? ' · break' : ''}`;
@@ -2447,7 +2528,12 @@ function viewShot(i: number, play: boolean): void {
   last = null;
   placePlayers();
   rig.snap();
-  replayBar.setShot(i, viewer.reel.shots.length, describeShot(s, viewer.reel.players), play);
+  replayBar.setShot(
+    i,
+    viewer.reel.shots.length,
+    describeShot(s, viewer.reel.players, viewer.reel.labels?.[i]),
+    play,
+  );
   dirty = true;
   if (!play) return;
   const v = viewer;
@@ -2469,7 +2555,7 @@ function afterViewedShot(): void {
   const s = v.reel.shots[v.i]!;
   replayShooter = s.player;
   const more = v.i < v.reel.shots.length - 1;
-  replayBar.setShot(v.i, v.reel.shots.length, describeShot(s, v.reel.players), false);
+  replayBar.setShot(v.i, v.reel.shots.length, describeShot(s, v.reel.players, v.reel.labels?.[v.i]), false);
   if (v.auto && more) window.setTimeout(() => viewer === v && viewShot(v.i + 1, true), 900);
   else if (v.auto) {
     v.auto = false;
@@ -2486,7 +2572,15 @@ const replayBar = new ReplayBar({
     // From the last shot, play all starts again at the first.
     if (on && phase === 'aim') viewShot(viewer.i >= viewer.reel.shots.length - 1 ? 0 : viewer.i, true);
   },
+  onSpeed: (speed) => {
+    replaySpeed = speed;
+  },
   onClose: () => {
+    if (pausedMatch) {
+      // A shot still rolling stops where it is: the match picks up between shots.
+      backToMatch();
+      return;
+    }
     const home = viewerFromMatch;
     quitToHome();
     menu.open(home ? 'home' : 'replays');
@@ -2666,6 +2760,28 @@ let topGesture: {
   angle: number | null;
 } | null = null;
 const TAP_SLOP_PX = 10;
+/** Where each finger went down on the table, and the fingers that have started an aim-cam drag. */
+const aimDowns = new Map<number, { x: number; y: number }>();
+const aimDrags = new Set<number>();
+/**
+ * The aim when the last touch on the table began, if it began close to the power bar or fine aim.
+ * If one of those is taken up just after (the touch was really reaching for it), the aim goes
+ * back to this. Touches elsewhere on the table are deliberate and are never undone.
+ */
+let strayAim: { aim: number; t: number } | null = null;
+const STRAY_MS = 800;
+/** How close to a stroke control a touch on the table counts as reaching for it (px). */
+const STRAY_NEAR_PX = 64;
+
+/** Puts back an aim the table took from a touch that was really reaching for a control. */
+function undoStrayAim(): void {
+  const s = strayAim;
+  strayAim = null;
+  if (!s || phase !== 'aim' || performance.now() - s.t > STRAY_MS || s.aim === shot.aim) return;
+  shot.aim = s.aim;
+  rig.followAimInstantly();
+  dirty = true;
+}
 const TAP_MAX_MS = 350;
 const raycaster = new Raycaster();
 const ndc = new Vector2();
@@ -2702,8 +2818,22 @@ canvas.addEventListener('pointerdown', (e) => {
   if (rig.mode === 'free' || aiTurn()) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+  aimDowns.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1)
+    strayAim = hud.nearStrokeControls(e.clientX, e.clientY, STRAY_NEAR_PX)
+      ? { aim: shot.aim, t: performance.now() }
+      : null;
   if (stroking) {
     // A palm or second finger on the table while pulling power must not touch the aim.
+    ignored.add(e.pointerId);
+  } else if (
+    pointers.size === 1 &&
+    phase === 'aim' &&
+    !placing &&
+    !picking &&
+    hud.nearStrokeControls(e.clientX, e.clientY)
+  ) {
+    // A finger reaching for the power bar or fine aim that lands just beside it doesn't aim.
     ignored.add(e.pointerId);
   } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -2775,7 +2905,13 @@ canvas.addEventListener('pointermove', (e) => {
     }
     g.angle = angle;
   } else {
-    // Aim cam: sideways drag turns the aim. Slow drags are much finer than fast ones.
+    // Aim cam: sideways drag turns the aim. Slow drags are much finer than fast ones. A finger
+    // has to move a little first, so a touch on the way to a control doesn't nudge the line.
+    if (!aimDrags.has(e.pointerId)) {
+      const down = aimDowns.get(e.pointerId);
+      if (down && Math.hypot(cur.x - down.x, cur.y - down.y) < TAP_SLOP_PX) return;
+      aimDrags.add(e.pointerId);
+    }
     const dx = cur.x - prev.x;
     const dt = Math.max(1, cur.t - prev.t);
     const speed = Math.abs(dx) / dt; // px per ms
@@ -2809,6 +2945,8 @@ const endPointer = (e: PointerEvent, tap: boolean): void => {
   }
   pointers.delete(e.pointerId);
   ignored.delete(e.pointerId);
+  aimDowns.delete(e.pointerId);
+  aimDrags.delete(e.pointerId);
   grabbed = null;
   if (pointers.size < 2 && pinch) {
     pinch = null;
@@ -3030,7 +3168,7 @@ function frame(now: number): void {
     }
   }
   if (phase === 'playing' && playing) {
-    if (!frozen) playT += dt;
+    if (!frozen) playT += dt * (viewer ? replaySpeed : 1);
     // The sounds of the shot as playback passes them (a fast-forward skips them).
     if (playT - heardTo < 0.25)
       for (const c of due(shotCues, heardTo, playT)) {
@@ -3050,6 +3188,7 @@ function frame(now: number): void {
   }
 
   editorBar.show(placing && !match && !viewer && phase === 'aim' && !menu.isOpen);
+  syncUndo();
   if (!placing) removing = false;
   if (menu.isOpen) dirty = true;
   if (cue) {
@@ -3313,13 +3452,21 @@ void navigator.storage?.persist?.().catch(() => false);
         }
       : null,
   }),
-  /** Starts a match with default settings (9-ball unless another game is given). */
-  startMatch: (players?: [string, string], game?: MatchConfig['game']) =>
+  /** Starts a match with default settings (9-ball unless another game is given); player 1 breaks. */
+  startMatch: (players?: [string, string], game?: MatchConfig['game']) => {
+    const lag = forcedLag;
+    forcedLag = 0;
     startMatch({
       ...DEFAULT_MATCH,
       players: players ?? DEFAULT_MATCH.players,
       game: game ?? DEFAULT_MATCH.game,
-    }),
+    });
+    forcedLag = lag;
+  },
+  /** Decides the lag for matches started from now on (0 or 1), or makes it fair again (null). */
+  lag: (p: 0 | 1 | null) => {
+    forcedLag = p;
+  },
   /** Takes a decision offered to the player at the table (e.g. 'play' or 'pass' after a push out). */
   decide: (choice: string) => {
     if (!match) return;

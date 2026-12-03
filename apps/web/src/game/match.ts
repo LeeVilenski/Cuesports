@@ -81,6 +81,11 @@ export interface MatchConfig {
   raceTo: number;
   /** Who breaks the next rack. (Snooker alternates the break-off.) */
   breaks: 'winner' | 'alternate';
+  /**
+   * Who breaks the first rack: decided by the lag (or the toss) when the match is set up. Older
+   * saves and drills lack it: player 1.
+   */
+  firstBreak?: 0 | 1 | undefined;
   rules: RotationOptions;
   snooker: SnookerOptions;
   /** English Billiards: points to win a game. Older saves lack it. */
@@ -108,6 +113,30 @@ export interface MatchConfig {
   /** Free play: the room, one opened in the career (room-unlocks.ts). Career matches use the venue's. */
   room?: RoomId | undefined;
 }
+
+/** Games where either player may break every rack, so "winner breaks" is a choice. */
+export const WINNER_BREAK_GAMES = new Set<MatchGame>([
+  'nine-ball',
+  'ten-ball',
+  'english',
+  'chinese-8ball',
+  'one-pocket',
+  'cowboy',
+]);
+
+/** Whether the winner of a rack breaks the next one in this match. Other games alternate. */
+export const winnerBreaks = (c: Pick<MatchConfig, 'game' | 'breaks'>): boolean =>
+  c.breaks === 'winner' && WINNER_BREAK_GAMES.has(c.game);
+
+/** How the first break is decided: a lag on a pool table, a toss of a coin elsewhere. */
+export const lagWord = (game: MatchGame): string =>
+  game === 'snooker' ||
+  game === 'billiards' ||
+  game === 'pyramid' ||
+  game === 'slosh' ||
+  CAROM_GAMES.has(game)
+    ? 'toss'
+    : 'lag';
 
 export const DEFAULT_MATCH: MatchConfig = {
   game: 'nine-ball',
@@ -235,6 +264,7 @@ export class Match {
       ],
     };
     [this.ruleset, this.options] = games[config.game];
+    this.breaker = config.drill ? 0 : (config.firstBreak ?? 0);
     this.startRack();
   }
 
@@ -372,7 +402,12 @@ export class Match {
           : this.config.game === 'billiards'
             ? `Game ${this.rack}: ${this.config.players[this.breaker]} to play first, from the D.`
             : `Rack ${this.rack}: ${this.config.players[this.breaker]} to break.`;
-    this.message = what;
+    // The first rack says who won the lag (or the toss) for the break.
+    const lag =
+      this.rack === 1 && !this.config.drill && this.config.firstBreak !== undefined
+        ? `${this.config.players[this.breaker]} wins the ${lagWord(this.config.game)}. `
+        : '';
+    this.message = lag + what;
     this.notable = true;
   }
 
@@ -458,7 +493,7 @@ export class Match {
     this.record.score = [...this.score];
     if ((this.score[frame.winner] ?? 0) >= this.config.raceTo) this.winner = frame.winner;
     else {
-      const alternate = this.isSnooker || this.config.breaks === 'alternate';
+      const alternate = !winnerBreaks(this.config);
       // In a drill the player always breaks.
       this.breaker = this.config.drill ? 0 : alternate ? 1 - this.breaker : frame.winner;
     }

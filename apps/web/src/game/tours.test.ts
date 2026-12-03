@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { enterEvent, playMatch, restWeek, targetFor } from './agent';
-import { careerEvent, newCareer, YOU, type CareerState } from './career';
+import { breaksText, careerEvent, eventBreaks, EVENTS, newCareer, YOU, type CareerState } from './career';
 import { CROSSOVER, HOPEFULS, levelOn, PROS, TOUR_PLAYERS, TOURS, tourField } from './roster';
 import { eligibility, weekEvents, WEEKS } from './season';
 import { kindsInWeek, MAJOR_WEEKS, tourEvent, tourEventById } from './tour-events';
@@ -232,5 +232,32 @@ describe('rankings and cards', () => {
       '22nd',
       '101st',
     ]);
+  });
+});
+
+describe('break formats', () => {
+  it('plays each event under one format: winner or alternate breaks', () => {
+    expect(eventBreaks(careerEvent('lion-9ball')!)).toBe('winner');
+    expect(eventBreaks(careerEvent('arena-9ball')!)).toBe('alternate');
+    expect(breaksText(careerEvent('lion-9ball')!)).toBe('Winner breaks');
+    // Games that always alternate say nothing about it.
+    for (const e of EVENTS.filter((x) => x.game === 'snooker')) {
+      expect(eventBreaks(e)).toBe('alternate');
+      expect(breaksText(e)).toBe('');
+    }
+  });
+
+  it('runs tour challenges as winner breaks and majors as alternate breaks', () => {
+    for (const week of [1, 2, 3, 5, 6, 7]) {
+      const e = tourEvent('pool', 1, week, 'challenge');
+      if (e.game === 'nine-ball' || e.game === 'ten-ball') expect(eventBreaks(e)).toBe('winner');
+    }
+    for (const week of MAJOR_WEEKS) {
+      const e = tourEvent('pool', 1, week, 'major');
+      expect(eventBreaks(e)).toBe('alternate');
+    }
+    expect(tourEventById(tourEvent('pool', 1, 2, 'challenge').id)).toEqual(
+      tourEvent('pool', 1, 2, 'challenge'),
+    );
   });
 });

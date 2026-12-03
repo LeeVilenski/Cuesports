@@ -70,6 +70,7 @@ import {
 import { ATTRS, levelCost, pointCost, TRAINING } from '../game/attributes';
 import {
   bestText,
+  breaksText,
   careerEvent,
   EVENTS,
   inRound,
@@ -114,7 +115,7 @@ import { PRESETS } from '../render/figure';
 import { bestLabel, DRILLS, type DrillId } from '../game/drills';
 import { visitWord } from '../game/games';
 import { clearanceWord, featsOf, HUNDRED_GAMES } from '../game/career-feats';
-import { DEFAULT_MATCH, type MatchConfig } from '../game/match';
+import { DEFAULT_MATCH, WINNER_BREAK_GAMES, winnerBreaks, type MatchConfig } from '../game/match';
 import type { ResumeSlot } from '../game/resume';
 import { STRAIGHT_POOL } from '@cuesports/rules';
 import { reelOfHighlight, reelOfRack, type Highlight, type MatchRecord, type Reel } from '../game/record';
@@ -256,7 +257,7 @@ function describe(c: MatchConfig): string {
   const game = MATCH_GAMES.find((g) => g.id === c.game)?.label ?? c.game;
   const who = c.ai ? `vs ${LEVELS[c.ai - 1]} CPU` : 'vs friend';
   const race = c.game === 'snooker' ? `best of ${c.raceTo * 2 - 1}` : `race to ${c.raceTo}`;
-  return `${game} · ${who} · ${race}`;
+  return `${game} · ${who} · ${race}${winnerBreaks(c) ? ' · winner breaks' : ''}`;
 }
 
 function ballBadge(color: string, num: string): HTMLElement {
@@ -629,10 +630,10 @@ export class Menu {
       c.breaks,
       (v) => (c.breaks = v),
     );
+    const breakField = this.field('Break', breaks.el);
     const poolRules = h(
       'div',
       {},
-      this.field('Break', breaks.el),
       toggle(
         'Three fouls lose the rack',
         c.rules.threeFoulRule,
@@ -732,6 +733,7 @@ export class Menu {
       'details',
       { className: 'rules' },
       h('summary', {}, icon('settings'), 'Rules'),
+      breakField,
       poolRules,
       snookerRules,
       englishRules,
@@ -747,6 +749,7 @@ export class Menu {
       const straight = id === 'straight-pool';
       const carom = id === 'three-cushion' || id.startsWith('balkline');
       if (carom) raceLabel.textContent = 'Games to win';
+      breakField.hidden = !WINNER_BREAK_GAMES.has(id);
       poolRules.hidden =
         snooker ||
         id === 'english' ||
@@ -1391,6 +1394,7 @@ export class Menu {
       const now = run?.event === e.id;
       const sub = [
         `${game} · ${venue.name} · ${2 ** rounds(e)} players`,
+        breaksText(e),
         c.total ? `Entry £${c.fee} + travel £${c.travel}` : 'Free entry',
         isTourEvent(e) && e.kind === 'qschool'
           ? `No prize money: semi-finalists win a tour card`
@@ -2264,7 +2268,7 @@ export class Menu {
     return h(
       'div',
       { className: `walk-on${top || rival ? ' rival-card' : ''}` },
-      h('small', {}, `${roundName(e, run.round)} · ${gameName(e)}`),
+      h('small', {}, [roundName(e, run.round), gameName(e), breaksText(e)].filter(Boolean).join(' · ')),
       h('strong', {}, `${s.nickname ? `“${s.nickname}”` : 'You'} vs ${o.name}`),
       h(
         'span',
