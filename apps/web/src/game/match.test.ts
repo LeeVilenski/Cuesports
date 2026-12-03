@@ -64,6 +64,44 @@ describe('Match', () => {
   });
 });
 
+describe('Match: runs in ten-ball', () => {
+  const stroke = { ball: 'cue', aim: 0, elevation: 0, tip: { a: 0, b: 0 }, speed: 8 };
+  /** A shot that hits the 1 first and pots the given balls. */
+  function play(m: Match, pots: string[], call?: { ball: string; pocket: string }) {
+    const before = m.balls;
+    const final = before.map((b) =>
+      pots.includes(b.id) ? { ...b, state: 'pocketed' as const, pocket: 'top-right' } : b,
+    );
+    m.judge(
+      call ? { call } : {},
+      before,
+      {
+        ids: before.map((b) => b.id),
+        events: [
+          { type: 'strike', t: 0, ball: 'cue', speed: 8, miscue: false },
+          { type: 'ball', t: 0.1, a: 'cue', b: '1', speed: 7 },
+          ...pots.map((ball) => ({ type: 'pocket' as const, t: 0.5, ball, pocket: 'top-right' })),
+        ],
+        frames: [],
+        final,
+        duration: 1,
+        truncated: false,
+      },
+      stroke,
+    );
+    return m.rackRecord!.shots.at(-1)!;
+  }
+
+  it("doesn't count the 10 potted on the break (it's spotted), or an uncalled pot", () => {
+    const m = new Match({ ...DEFAULT_MATCH, game: 'ten-ball', players: ['Ann', 'Bo'] }, 2);
+    // The 10 and the 2 on the break: the 2 stays down, the 10 comes back.
+    expect(play(m, ['10', '2']).scored).toBe(1);
+    expect(m.turn.player).toBe(0);
+    // Called the 1 in the top-left, potted the 3 instead: the turn passes, so it's no part of a run.
+    expect(play(m, ['3'], { ball: '1', pocket: 'top-left' }).scored).toBe(0);
+  });
+});
+
 describe('Match: who breaks', () => {
   it('lets the winner of the lag break the first rack, and says so', () => {
     const m = new Match({ ...DEFAULT_MATCH, players: ['Ann', 'Bo'], firstBreak: 1 });

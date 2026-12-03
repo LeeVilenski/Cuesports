@@ -72,6 +72,17 @@ export const POINTS_GAMES = new Set<MatchGame>([
 ]);
 /** Games without pockets. */
 export const CAROM_GAMES = new Set<MatchGame>(['three-cushion', 'balkline-47-2', 'balkline-71-2']);
+/**
+ * Pool: the balls a shot adds to a run. Only pots that keep you at the table count (an uncalled
+ * 10-ball pot or a push out passes the turn, even if the shot comes back), and a ball that comes
+ * straight back to the spot (the 10 on the break) isn't counted, so no run is longer than the rack.
+ */
+function runPots(player: number, j: Judgement<unknown>): number {
+  const stays = j.frame ? j.frame.winner === player : j.turn.player === player && !j.turn.decision;
+  if (!stays) return 0;
+  return j.potted.filter((id) => j.balls.find((b) => b.id === id)?.state === 'pocketed').length;
+}
+
 export type EnglishPreset = keyof typeof ENGLISH_PRESETS;
 
 export interface MatchConfig {
@@ -448,7 +459,9 @@ export class Match {
         ? Math.max(0, (this.framePoints?.points[player] ?? 0) - pointsBefore)
         : j.fouls.length
           ? 0
-          : j.potted.length;
+          : POINTS_GAMES.has(this.config.game)
+            ? j.potted.length
+            : runPots(player, j);
       rack.shots.push(shotRecord(player, before, shot, decl, result, j, scored, isBreak));
     }
     if (j.frame) this.endRack(j.frame);

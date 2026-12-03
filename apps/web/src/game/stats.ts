@@ -86,12 +86,18 @@ export function isRunOut(rack: RackRecord, seat: number): boolean {
   return on ? pots * 2 >= on : pots >= 3;
 }
 
-/** Visits to the table: consecutive shots by one player. */
-function visits(rack: RackRecord): ShotRecord[][] {
+/**
+ * Visits to the table: consecutive shots by one player. In pool a shot that pots nothing ends the
+ * visit even when the same player plays next (a push out or an uncalled pot passed back), so a
+ * pass back starts a new run rather than adding to the old one.
+ */
+function visits(rack: RackRecord, game?: MatchConfig['game']): ShotRecord[][] {
+  const pool = game !== undefined && !POINTS_GAMES.has(game);
   const out: ShotRecord[][] = [];
   for (const s of rack.shots) {
     const v = out.at(-1);
-    if (v && v[0]!.player === s.player) v.push(s);
+    const ended = pool && v !== undefined && v.at(-1)!.scored === 0 && !v.at(-1)!.isBreak;
+    if (v && v[0]!.player === s.player && !ended) v.push(s);
     else out.push([s]);
   }
   return out;
@@ -133,7 +139,7 @@ export function addMatch(stats: PlayerStats, m: MatchRecord, seat: number): void
         }
       }
     });
-    const vs = visits(rack);
+    const vs = visits(rack, m.config.game);
     vs.forEach((v, i) => {
       if (v[0]!.player !== seat) return;
       const points = v.reduce((n, s) => n + s.scored, 0);
@@ -194,7 +200,8 @@ function objectsOn(s: ShotRecord, cues: ReadonlySet<string>): number {
 export function visitTotals(m: MatchRecord, seat: number): number[] {
   const out: number[] = [];
   for (const rack of m.racks)
-    for (const v of visits(rack)) if (v[0]!.player === seat) out.push(v.reduce((n, s) => n + s.scored, 0));
+    for (const v of visits(rack, m.config.game))
+      if (v[0]!.player === seat) out.push(v.reduce((n, s) => n + s.scored, 0));
   return out;
 }
 

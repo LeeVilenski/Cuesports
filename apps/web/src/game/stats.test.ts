@@ -77,6 +77,23 @@ describe('playerStats', () => {
     expect(s.matches).toBe(0);
   });
 
+  it('starts a new run when the shot is passed back (pool)', () => {
+    // Ann runs three, pots one uncalled (no part of a run: it scores nothing), Bo passes it back,
+    // and Ann runs four more. Her best run is four, not eight.
+    const shots = [
+      pot(0, { isBreak: true }),
+      pot(0),
+      pot(0),
+      shot(0, { potted: ['5'] }),
+      ...Array.from({ length: 4 }, () => pot(0)),
+    ];
+    const m = match({
+      config: { ...DEFAULT_MATCH, game: 'ten-ball', players: ['Ann', 'Bo'] },
+      racks: [{ breaker: 0, winner: null, reason: '', shots }],
+    });
+    expect(playerStats([m], { player: 'Ann' }).highestBreak).toBe(4);
+  });
+
   it('counts snooker centuries and filters by game', () => {
     const shots = Array.from({ length: 15 }, () => pot(0, { scored: 8 }));
     const m = match({
