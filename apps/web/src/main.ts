@@ -1212,7 +1212,7 @@ function endPlayback(): void {
         const rec = match.record.racks.flatMap((r) => r.shots).at(-1);
         if (rec && rec.player === 0) {
           const xpBefore = careerXp;
-          careerXp = sumXp(careerXp, shotXp(rec, result.events));
+          careerXp = sumXp(careerXp, shotXp(rec, result.events, strikeSituation));
           // Escapes, combinations, plants, cannons and snookers left: XP on top.
           const t = match.turn;
           const after = result.final.filter((b) => b.state !== 'pocketed');
