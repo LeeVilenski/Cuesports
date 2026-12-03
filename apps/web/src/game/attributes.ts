@@ -343,12 +343,12 @@ const HEAVY_SPIN = 0.5;
 /**
  * XP earned by one of your shots in a career match. Pots earn the most; every legal shot earns a
  * little for what went into it: the break trains Cueing, spin trains Spin, a hard hit Cueing, a
- * soft one Touch, a shot that works the cushions Cushion craft, a shot on the rest Rest play.
+ * shot off the cushion or with the cue raised Cushion craft, a shot on the rest Rest play.
  * Banks, kicks and the like are feats (feats.ts), on top.
  */
 export function shotXp(
   rec: ShotRecord,
-  events: readonly PhysicsEvent[],
+  _events: readonly PhysicsEvent[],
   sit: ShotSituation = {},
 ): Partial<Ratings> {
   const g: Partial<Ratings> = {};
@@ -379,14 +379,11 @@ export function shotXp(
     if (rec.shot.elevation > 0.15) add('cushion', 2);
   } else if (rec.firstHit) {
     // A legal shot that pots nothing: a safety, a positional shot, a miss that hit the right ball.
-    add('touch', speed < 1.2 ? 2 : 1);
+    add('touch', 1);
     if (spin > SPIN) add('spin', 1);
     if (speed >= FIRM) add('cueing', 1);
-    if (sit.rest) add('rest', 2);
+    if (sit.rest) add('rest', 1);
     if (sit.cushion || rec.shot.elevation > 0.15) add('cushion', 1);
-    // A ball sent to a cushion after the contact: playing the angles.
-    const contact = events.find((e) => e.type === 'ball')?.t ?? Infinity;
-    if (events.some((e) => e.type === 'cushion' && e.kind === 'rail' && e.t > contact)) add('cushion', 1);
   }
   // Heavy spin, on any legal shot.
   if (spin > HEAVY_SPIN) add('spin', 1);

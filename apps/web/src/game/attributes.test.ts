@@ -244,7 +244,7 @@ describe('XP from play', () => {
     expect(xp.spin).toBe(3);
   });
 
-  it('gives a little for every legal shot: the break, spin, power, touch, cushions and the rest', () => {
+  it('gives a little for every legal shot: the break, spin, power, touch and the rest', () => {
     const shot = (o: Partial<ShotRecord['shot']>) => ({
       ball: 'cue',
       aim: 0,
@@ -259,17 +259,17 @@ describe('XP from play', () => {
     // Spin always counts.
     expect(shotXp(rec({ shot: shot({ tip: { a: 0.3, b: 0 } }) }), []).spin).toBe(1);
     expect(shotXp(rec({ potted: ['1'], shot: shot({ tip: { a: 0, b: -0.7 } }) }), []).spin).toBe(4);
-    // A plain safety: Touch, more for a soft one; Cueing for a hard one.
+    // A plain safety: Touch, soft or not; Cueing for a hard one.
     expect(shotXp(rec({}), [])).toEqual({ touch: 1 });
-    expect(shotXp(rec({ shot: shot({ speed: 0.8 }) }), []).touch).toBe(2);
+    expect(shotXp(rec({ shot: shot({ speed: 0.8 }) }), []).touch).toBe(1);
     expect(shotXp(rec({ shot: shot({ speed: 6 }) }), []).cueing).toBe(1);
-    // A ball sent to the cushion after the contact, and a shot on the rest.
+    // A ball sent to the cushion earns nothing extra (it nearly always happens); the rest does.
     const off = [
       { type: 'ball', t: 0.3, a: 'cue', b: '1', speed: 1 },
       { type: 'cushion', t: 0.6, ball: '1', segment: 'b', kind: 'rail', speed: 1 },
     ];
-    expect(shotXp(rec({}), off as never).cushion).toBe(1);
-    expect(shotXp(rec({}), [], { rest: true }).rest).toBe(2);
+    expect(shotXp(rec({}), off as never).cushion).toBeUndefined();
+    expect(shotXp(rec({}), [], { rest: true }).rest).toBe(1);
     // Nothing for a foul, even off the break.
     expect(shotXp(rec({ isBreak: true, fouls: ['x'] }), [])).toEqual({});
   });
