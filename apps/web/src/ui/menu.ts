@@ -66,6 +66,7 @@ import {
   joeCovers,
   livingCost,
   prize,
+  prizeLadder,
   seasonSummary,
   weekEvents,
   WEEKS,
@@ -93,6 +94,7 @@ import {
   VENUES,
   venueOf,
   YOU,
+  type CareerRun,
   type CareerState,
 } from '../game/career';
 import { formWord, traitWords } from '../game/players';
@@ -1705,6 +1707,14 @@ export class Menu {
               `${game} · ${venueOf(e).name} · ${racesText(e)} · winner £${e.purse.toLocaleString('en-GB')}`,
             ),
             h('small', {}, formatLine(e)),
+            h(
+              'small',
+              {},
+              prizeLadder(e)
+                .slice(1)
+                .map((p) => `${p.label} £${p.amount.toLocaleString('en-GB')}`)
+                .join(' · '),
+            ),
             h('em', {}, you),
           ),
         ),
@@ -2231,6 +2241,29 @@ export class Menu {
       const b = occupant(r - 1, 2 * i + 1);
       return a === BYE ? b : b === BYE ? a : undefined;
     };
+    // Prize money for getting to each round (the winner's on the final), what you've earned marked
+    // (a seed's byes earn nothing until they win a match).
+    const reached = run.status === 'won' ? rounds(e) : run.round;
+    const earned = prize(e, reached, reached - (run.start ?? 0)) > 0;
+    const gbp = (n: number) => `£${n.toLocaleString('en-GB')}`;
+    const cash = (r: number) => {
+      const here = prize(e, r);
+      const top = r === rounds(e) - 1 && !e.field ? prize(e, rounds(e)) : 0;
+      if (!here && !top) return '';
+      return h(
+        'small',
+        {
+          className: `round-cash${earned && (reached === r || (top && reached === rounds(e))) ? ' you' : ''}`,
+        },
+        [here ? gbp(here) : '', top ? `winner ${gbp(top)}` : ''].filter(Boolean).join(' · '),
+      );
+    };
+    const ladder = prizeLadder(e);
+    const prizeNote = ladder.length
+      ? `Money is for the round you reach, from your first win: lose your first match, seeded or not, and it's nothing.${
+          isTourEvent(e) ? ' On tour, prize money is your ranking.' : ''
+        }`
+      : '';
     // Big draws: the early rounds are your path through them; the bracket starts at the last 16.
     const total = rounds(e);
     let full = 0;
@@ -2263,6 +2296,7 @@ export class Menu {
               ? `${race(r)} · if you get there`
               : `vs ${them ? name(them) : '—'} · ${race(r)}${won ? ' · won' : lost ? ' · lost' : ''}`,
           ),
+          h('span', { className: 'cash' }, prize(e, r) ? gbp(prize(e, r)) : 'no prize money'),
         ),
       );
     }
@@ -2270,7 +2304,13 @@ export class Menu {
       const slots = drawSize(e) / 2 ** r;
       const ids = Array.from({ length: slots }, (_, i) => occupant(r, i));
       const won = run.winners[r] ?? [];
-      const col = h('div', { className: 'round' }, h('h4', {}, roundName(e, r)), h('small', {}, race(r)));
+      const col = h(
+        'div',
+        { className: 'round' },
+        h('h4', {}, roundName(e, r)),
+        h('small', {}, race(r)),
+        cash(r),
+      );
       const empty = r <= (e.qualifying ?? 0) ? 'Qualifier' : '—';
       for (let i = 0; i < ids.length; i += 2) {
         const row = (id: string | undefined) =>
@@ -2353,7 +2393,7 @@ export class Menu {
         joe,
         status,
         opp && run.status === 'playing' ? this.walkOn(e, opp) : '',
-        isTourEvent(e) ? h('small', { className: 'bracket-note' }, formatLine(e)) : '',
+        h('small', { className: 'bracket-note' }, `${isTourEvent(e) ? `${formatLine(e)} ` : ''}${prizeNote}`),
         path.childElementCount ? path : '',
         bracket,
       ),
@@ -2407,8 +2447,21 @@ export class Menu {
       ...(about.length ? [h('span', {}, about.join(' · '))] : []),
       h('span', {}, w + l ? `Head to head: you ${w}–${l}` : 'First meeting'),
       h('span', {}, `Your ${gameName(e)}: familiarity ${s.player.familiarity[e.game] ?? 0}`),
-      h('em', {}, stake),
+      h('em', {}, stake + this.stakeMoney(e, run)),
     );
+  }
+
+  /** What winning this match is worth: the prize you'd make sure of, against what you have now. */
+  private stakeMoney(e: NonNullable<ReturnType<typeof careerEvent>>, run: CareerRun): string {
+    // Byes aren't wins: nothing's earned until you've won a match.
+    const start = run.start ?? 0;
+    const now = prize(e, run.round, run.round - start);
+    const next = prize(e, run.round + 1, run.round + 1 - start);
+    if (next <= now) return '';
+    const gbp = (n: number) => `£${n.toLocaleString('en-GB')}`;
+    return run.round + 1 >= rounds(e) && !e.field
+      ? ` · ${gbp(next)} (runner-up ${gbp(now)})`
+      : ` · at least ${gbp(next)}${now ? ` (${gbp(now)} now)` : ''}`;
   }
 
   /** Effects and music levels, saved as they change. */

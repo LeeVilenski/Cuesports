@@ -2842,6 +2842,20 @@ body {
   font-size: 13px;
   color: var(--yellow);
 }
+.menu .bracket .round-cash {
+  display: block;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.menu .bracket .round-cash.you {
+  color: var(--yellow);
+  font-weight: 700;
+}
+.menu .draw-path .cash {
+  margin-left: auto;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
 .menu .draw-path {
   margin: 0;
   padding: 0;
