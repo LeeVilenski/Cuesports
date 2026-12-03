@@ -19,6 +19,7 @@ interface Api {
   };
   setCamera(mode: 'aim' | 'top' | 'free'): void;
   decide(choice: string): void;
+  lag(p: 0 | 1 | null): void;
 }
 declare global {
   interface Window {
@@ -39,6 +40,12 @@ async function setup(page: Page, game?: string): Promise<void> {
   await page.getByRole('button', { name: /^Play Game/ }).click();
   if (game) await page.getByRole('button', { name: game, exact: true }).click();
   await page.getByRole('button', { name: 'Friend', exact: true }).click();
+}
+
+/** Starts the match set up in the menu, with player 1 winning the lag so they break. */
+async function startMatch(page: Page): Promise<void> {
+  await page.evaluate(() => window.__cuesports.lag(0));
+  await page.getByRole('button', { name: 'Start' }).click();
 }
 
 test('loads the 3D table, plays a shot and returns to aiming', async ({ page }) => {
@@ -68,10 +75,15 @@ test('switches games and cameras from the menu', async ({ page }) => {
   await page.getByRole('button', { name: 'Snooker', exact: true }).click();
   await expect(page.locator('.status')).toContainText('Snooker');
   const cam = page.getByRole('button', { name: /^Camera/ });
-  for (const name of ['Top', 'Free', 'Aim']) {
+  // A tap switches between aim and top; holding the button goes to the free view.
+  for (const name of ['Top', 'Aim']) {
     await cam.click();
     await expect(cam).toHaveAttribute('aria-label', `Camera: ${name} view`);
   }
+  await cam.click({ delay: 700 });
+  await expect(cam).toHaveAttribute('aria-label', 'Camera: Free view');
+  await cam.click();
+  await expect(cam).toHaveAttribute('aria-label', 'Camera: Aim view');
   const ids = await page.evaluate(() => window.__cuesports.state().balls.map((b) => b.id));
   expect(ids).toContain('black');
   expect(errors).toEqual([]);
@@ -121,7 +133,7 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   await setup(page);
   await page.getByLabel('Player 1 name').fill('Ann');
   await page.getByLabel('Player 2 name').fill('Bo');
-  await page.getByRole('button', { name: 'Start' }).click();
+  await startMatch(page);
   await expect(page.locator('.scoreboard')).toContainText('Ann');
   await expect(page.locator('.scoreboard')).toContainText('Bo');
   const start = await page.evaluate(() => window.__cuesports.state().match!);
@@ -161,7 +173,7 @@ test('plays 10-ball: after the break the shot is called automatically from the a
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setup(page, '10-Ball');
-  await page.getByRole('button', { name: 'Start' }).click();
+  await startMatch(page);
   const balls = await page.evaluate(() => window.__cuesports.state().balls.filter((b) => b.id !== 'cue'));
   expect(balls).toHaveLength(10);
 
@@ -190,7 +202,7 @@ test('plays snooker: break-off from the D, then the scoreboard shows points and 
   await setup(page, 'Snooker');
   await page.locator('summary', { hasText: 'Rules' }).click();
   await page.getByRole('group', { name: 'Reds' }).getByRole('button', { name: '6' }).click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await startMatch(page);
   const balls = await page.evaluate(() =>
     window.__cuesports.state().balls.filter((b) => b.id.startsWith('red')),
   );
@@ -214,7 +226,7 @@ test('plays English pool: International rules break from baulk', async ({ page }
   await setup(page, 'UK 8-Ball');
   await page.locator('summary', { hasText: 'Rules' }).click();
   await expect(page.getByRole('group', { name: 'Rulebook' })).toBeVisible();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await startMatch(page);
   const balls = await page.evaluate(() => window.__cuesports.state().balls.map((b) => b.id));
   expect(balls).toContain('8');
   expect(balls.filter((id) => id.startsWith('r'))).toHaveLength(7);
@@ -234,7 +246,7 @@ test('plays against the computer: it thinks in a worker and takes its own shots'
   await page.getByRole('button', { name: /^Play Game/ }).click();
   await page.getByRole('button', { name: 'Computer', exact: true }).click();
   await page.getByRole('button', { name: 'Club', exact: true }).click();
-  await page.getByRole('button', { name: 'Start' }).click();
+  await startMatch(page);
   await expect(page.locator('.scoreboard')).toContainText('CPU (Club)');
   // The human breaks.
   await page.evaluate(() => window.__cuesports.shoot(0.9));
@@ -300,6 +312,59 @@ test('home screen: Quick match starts straight away and the pause menu returns h
   await expect(page.getByRole('button', { name: /^Quick match/ })).toBeVisible();
   expect(await page.evaluate(() => window.__cuesports.state().match)).toBeNull();
   expect(errors).toEqual([]);
+});
+
+test('Replay in a match steps through every shot so far, in slow motion, and goes back to the game', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await setup(page);
+  await startMatch(page);
+  await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
+  // No shot to take back in a match: no Undo button.
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden();
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => window.__cuesports.shoot(0.8));
+    await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, {
+      timeout: 30_000,
+    });
+    await page.evaluate(() => window.__cuesports.fastForward());
+    await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 30_000 });
+    await page.waitForTimeout(300);
+  }
+  const before = await page.evaluate(() => JSON.stringify(window.__cuesports.state().match));
+  await page.getByRole('button', { name: 'Replay', exact: true }).click();
+  const bar = page.locator('.replay-bar');
+  await expect(bar).toBeVisible();
+  // It opens on the latest shot and plays it.
+  await expect(bar).toContainText('Shot 2 of 2');
+  await expect(bar).toContainText('Rack 1');
+  await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, { timeout: 30_000 });
+  await page.evaluate(() => window.__cuesports.fastForward());
+  await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 30_000 });
+  await page.getByRole('button', { name: 'Previous shot' }).click();
+  await expect(bar).toContainText('Shot 1 of 2');
+  await page.getByRole('button', { name: /^Speed/ }).click();
+  await expect(page.getByRole('button', { name: /^Speed/ })).toHaveText('½×');
+  await page.getByRole('button', { name: 'Back to game' }).click();
+  await expect(bar).toBeHidden();
+  await expect(page.locator('.scoreboard')).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(window.__cuesports.state().match))).toBe(before);
+  expect(errors).toEqual([]);
+});
+
+test('Undo shows only in practice once there is a shot to take back', async ({ page }) => {
+  await practice(page);
+  await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
+  const undo = page.getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeHidden();
+  await page.evaluate(() => window.__cuesports.shoot(0.5));
+  await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, { timeout: 30_000 });
+  await page.evaluate(() => window.__cuesports.fastForward());
+  await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 30_000 });
+  await expect(undo).toBeVisible();
 });
 
 test('saves a match, shows its stats and replays its shots', async ({ page }) => {
@@ -469,7 +534,7 @@ test('Free pyramid: after the break the player taps any ball to make it the cue 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setup(page, 'Pyramid');
-  await page.getByRole('button', { name: 'Start' }).click();
+  await startMatch(page);
   expect(await page.evaluate(() => window.__cuesports.state().match!.turn.cueBall)).toBe('pcue');
   await page.evaluate(() => window.__cuesports.shoot(0.9));
   await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, { timeout: 30_000 });
@@ -510,7 +575,7 @@ test('a match left for the menu picks up again after a reload', async ({ page })
   await setup(page);
   await page.getByLabel('Player 1 name').fill('Ann');
   await page.getByLabel('Player 2 name').fill('Bo');
-  await page.getByRole('button', { name: 'Start' }).click();
+  await startMatch(page);
   await page.waitForFunction(() => window.__cuesports.state().phase === 'aim');
   await page.evaluate(() => window.__cuesports.shoot(0.8));
   await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, { timeout: 30_000 });

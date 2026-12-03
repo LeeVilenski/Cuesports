@@ -1,5 +1,5 @@
 import type { CareerEvent, Venue } from './career';
-import type { MatchGame } from './match';
+import { WINNER_BREAK_GAMES, type MatchGame } from './match';
 import { tourDef, TOURS, type TourId } from './roster';
 
 /**
@@ -177,6 +177,10 @@ export function tourEvent(tour: TourId, season: number, week: number, kind: Tour
   if (reds) e.reds = reds;
   if (target) e.target = target;
   if (game === 'pyramid') e.pyramid = week % 2 ? 'neva' : 'free';
+  // Where the game allows it, the smaller events are winner breaks (every other ranking event
+  // too); majors, the finals and Q-School alternate.
+  if (WINNER_BREAK_GAMES.has(game))
+    e.breaks = kind === 'challenge' || (kind === 'ranking' && week % 2 === 0) ? 'winner' : 'alternate';
   return e;
 }
 

@@ -235,6 +235,10 @@ input {
   max-width: 30vw;
 }
 
+.actions > [hidden] {
+  display: none;
+}
+
 /* Sheets */
 .sheet {
   position: absolute;
@@ -2022,6 +2026,26 @@ body {
 }
 .replay-bar button:disabled {
   opacity: 0.4;
+}
+.replay-bar [hidden] {
+  display: none;
+}
+.replay-bar.in-match {
+  width: min(calc(100vw - 32px), 660px);
+}
+@media (max-width: 520px) {
+  .replay-bar.in-match .replay-text {
+    flex-basis: calc(100% - 170px);
+  }
+}
+.replay-bar .chip.speed {
+  min-width: 48px;
+  font-variant-numeric: tabular-nums;
+}
+.replay-bar .chip.back-to-game {
+  --c: var(--green);
+  --c-lip: var(--green-lip);
+  white-space: nowrap;
 }
 @media (max-width: 520px) {
   .replay-bar {

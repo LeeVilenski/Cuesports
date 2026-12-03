@@ -35,7 +35,11 @@ export const STEPS: Step[] = [
     title: 'Spin',
     text: 'Tap the cue ball at the bottom right and pick a spot: low for screw-back, high for follow.',
   },
-  { id: 'camera', title: 'Camera', text: 'Tap the camera button at the top to switch views. Pinch to zoom.' },
+  {
+    id: 'camera',
+    title: 'Camera',
+    text: 'Tap the camera button at the top to switch views; hold it to look around freely. Pinch to zoom.',
+  },
   {
     id: 'done',
     title: 'You’re ready',

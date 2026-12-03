@@ -1,6 +1,6 @@
 import { simulate } from '@cuesports/physics';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MATCH, Match } from './match';
+import { DEFAULT_MATCH, Match, winnerBreaks } from './match';
 
 describe('Match', () => {
   it('fills in player names and starts with the first player breaking', () => {
@@ -61,6 +61,40 @@ describe('Match', () => {
     m.startRack();
     golden();
     expect(m.winner).toBe(0);
+  });
+});
+
+describe('Match: who breaks', () => {
+  it('lets the winner of the lag break the first rack, and says so', () => {
+    const m = new Match({ ...DEFAULT_MATCH, players: ['Ann', 'Bo'], firstBreak: 1 });
+    expect(m.message).toBe('Bo wins the lag. Rack 1: Bo to break.');
+    expect(m.turn).toMatchObject({ player: 1, isBreak: true });
+    const s = new Match({ ...DEFAULT_MATCH, game: 'snooker', players: ['Ann', 'Bo'], firstBreak: 0 }, 4);
+    expect(s.message).toBe('Ann wins the toss. Frame 1: Ann to break off.');
+  });
+
+  it('keeps the drill player breaking whatever the lag', () => {
+    const m = new Match({ ...DEFAULT_MATCH, drill: 'ghost', firstBreak: 1 });
+    expect(m.turn.player).toBe(0);
+  });
+
+  it('gives the next break to the winner of the rack under winner breaks', () => {
+    const m = new Match({ ...DEFAULT_MATCH, raceTo: 3, breaks: 'winner', firstBreak: 1 });
+    m.concede(); // Bo (breaking) concedes: Ann wins and breaks the next.
+    expect(m.breaker).toBe(0);
+    m.startRack();
+    m.concede(); // Ann concedes: Bo wins and breaks.
+    expect(m.breaker).toBe(1);
+    m.startRack();
+    m.concede();
+    expect(m.breaker).toBe(0);
+  });
+
+  it('alternates in games without winner breaks, whatever the setting', () => {
+    expect(winnerBreaks({ game: 'nine-ball', breaks: 'winner' })).toBe(true);
+    expect(winnerBreaks({ game: 'nine-ball', breaks: 'alternate' })).toBe(false);
+    expect(winnerBreaks({ game: 'snooker', breaks: 'winner' })).toBe(false);
+    expect(winnerBreaks({ game: 'straight-pool', breaks: 'winner' })).toBe(false);
   });
 });
 
