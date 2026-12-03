@@ -39,6 +39,8 @@ export const QSCHOOL_PLACES = 4;
 /** Q-School: reach the semi-finals for a card. */
 export const QSCHOOL_CARD_ROUND = 2;
 export const CARD_SEASONS = 2;
+/** The last week of the season: Q-School, after the Challenge Tour's last event. */
+export const QSCHOOL_WEEK = 12;
 
 /** Past the club tables: once the halls are open, you can specialise. */
 export const canSpecialise = (s: CareerState): boolean => topTier(s) >= 2;
@@ -171,6 +173,10 @@ export function tourEligibility(s: CareerState, e: TourEvent): TourEligibility {
   if (!membership(s, e.tour)) return { ok: false, reason: `Join the ${name} first` };
   const card = hasCard(s, e.tour);
   if (e.kind === 'ranking' && !card) return { ok: false, reason: 'Tour card holders only' };
+  if (e.kind === 'qschool' && (card || hasCard(s, e.tour, s.season + 1)))
+    return { ok: false, reason: 'You already have a card' };
+  if (e.kind === 'qschool' && cardSecured(s, e.tour))
+    return { ok: false, reason: `Card already won: top ${CHALLENGE_CARDS} on the Challenge Tour` };
   if (e.kind === 'major' || e.kind === 'finals') {
     if (!card) return { ok: false, reason: 'Tour card holders only' };
     const need = e.kind === 'major' ? MAJOR_FIELD : FINALS_FIELD;
@@ -178,6 +184,30 @@ export function tourEligibility(s: CareerState, e: TourEvent): TourEligibility {
     if (r > need) return { ok: false, reason: `Top ${need} in the ranking (you're ${ordinal(r)})` };
   }
   return { ok: true };
+}
+
+/**
+ * A card already won on the Challenge Tour: its last event has been played and you finished in the
+ * top places, so the card is yours from next season and Q-School has nothing to give you.
+ */
+export function cardSecured(s: CareerState, tour: TourId): boolean {
+  if (!membership(s, tour) || hasCard(s, tour) || hasCard(s, tour, s.season + 1)) return false;
+  return s.week >= QSCHOOL_WEEK && (rankOf(s, challengeKey(tour)) ?? 999) <= CHALLENGE_CARDS;
+}
+
+/** Q-School, in a sentence: what it's for and what it costs you. */
+export function qschoolText(s: CareerState, tour: TourId): string {
+  const name = tourDef(tour).name;
+  if (hasCard(s, tour)) return `You hold a ${name} card: Q-School is for players without one.`;
+  if (cardSecured(s, tour))
+    return `You don't need Q-School: top ${CHALLENGE_CARDS} on the Challenge Tour, so your ${name} card starts next season.`;
+  return (
+    `Q-School (week ${QSCHOOL_WEEK}) is the last way onto the ${name} this season: a knockout with no prize money, ` +
+    `where everyone who reaches the semi-finals wins a card for ${CARD_SEASONS} seasons. ` +
+    (qschoolFree(s, tour)
+      ? `You're in the top ${QSCHOOL_PLACES} of the Challenge Tour, so your place is free.`
+      : `The top ${QSCHOOL_PLACES} on the Challenge Tour get in free; everyone else pays the entry.`)
+  );
 }
 
 /** Q-School is free for the top of the Challenge Tour. */
@@ -339,8 +369,20 @@ export function qschoolResult(
   e: TourEvent,
   reached: number,
 ): { state: CareerState; news: SeasonNews | null } {
-  if (e.kind !== 'qschool' || reached < QSCHOOL_CARD_ROUND) return { state: s, news: null };
+  if (e.kind !== 'qschool') return { state: s, news: null };
   const name = tourDef(e.tour).name;
+  if (reached < QSCHOOL_CARD_ROUND)
+    return {
+      state: s,
+      news: {
+        id: `qschool-missed-${e.tour}-${e.season}`,
+        subject: `No card this year: ${name}`,
+        body:
+          `Q-School didn't go our way. It needed the semi-finals and you won ${reached === 0 ? 'nothing' : reached === 1 ? 'one match' : `${reached} matches`}. ` +
+          `So it's another season on the Challenge Tour. Top ${CHALLENGE_CARDS} gets a card outright, top ${QSCHOOL_PLACES} ` +
+          'gets you back here for free. Plenty of good players needed two goes at this. Some needed five.',
+      },
+    };
   const tours = s.tours.map((m) =>
     m.tour === e.tour ? { ...m, card: { from: e.season + 1, until: e.season + CARD_SEASONS } } : m,
   );
@@ -349,7 +391,10 @@ export function qschoolResult(
     news: {
       id: `card-won-qs-${e.tour}-${e.season}`,
       subject: `Tour card: ${name}`,
-      body: `Through Q-School! You're on the ${name} for ${CARD_SEASONS} seasons from next season. Ranking events, majors if you climb high enough. This is the big time.`,
+      body:
+        `Through Q-School! You're on the ${name} for ${CARD_SEASONS} seasons from next season. ` +
+        `That means ranking events most weeks, and the majors if you climb into the top ${MAJOR_FIELD}. ` +
+        `Finish inside the top ${CARD_CUT} when the card runs out and you keep it. This is the big time.`,
     },
   };
 }

@@ -45,7 +45,10 @@ import {
   challengeKey,
   CHALLENGE_CARDS,
   chooseTours,
+  CARD_SEASONS,
+  cardSecured,
   hasCard,
+  qschoolText,
   MAX_TOURS,
   membership,
   ordinal,
@@ -53,7 +56,17 @@ import {
   rankOf,
   ranking,
 } from '../game/tours';
-import { cost, cut, eligibility, livingCost, prize, seasonSummary, weekEvents, WEEKS } from '../game/season';
+import {
+  cost,
+  cut,
+  eligibility,
+  joeCovers,
+  livingCost,
+  prize,
+  seasonSummary,
+  weekEvents,
+  WEEKS,
+} from '../game/season';
 import { ATTRS, levelCost, pointCost, TRAINING } from '../game/attributes';
 import {
   bestText,
@@ -1214,14 +1227,18 @@ export class Menu {
         );
       if (e) {
         const c = cost(s, e, true);
+        const qs = isTourEvent(e) && e.kind === 'qschool';
+        const money = !joeCovers(e, true)
+          ? `Entry £${c.fee}${qs && c.fee === 0 ? ` (free: you're top ${QSCHOOL_PLACES} on the Challenge Tour)` : ''}, travel and hotel £${c.travel}. That's on you.`
+          : c.total
+            ? `Entry £${c.fee}. I'll cover the travel.`
+            : "It's on me.";
+        const stakes = qs
+          ? `No prize money. The semi-finalists get tour cards for ${CARD_SEASONS} seasons.`
+          : `Winner gets £${prize(e, rounds(e))}.`;
         body.append(
           this.joeCard(
-            [
-              bookingPitch(s, e, 1),
-              c.total
-                ? `Entry £${c.fee}. I'll cover the travel. Winner gets £${prize(e, rounds(e))}.`
-                : `It's on me. Winner gets £${prize(e, rounds(e))}.`,
-            ],
+            [bookingPitch(s, e, 1), `${money} ${stakes}`],
             h(
               'div',
               { className: 'joe-actions' },
@@ -1371,7 +1388,9 @@ export class Menu {
       const sub = [
         `${game} · ${venue.name} · ${2 ** rounds(e)} players`,
         c.total ? `Entry £${c.fee} + travel £${c.travel}` : 'Free entry',
-        `Winner £${prize(e, rounds(e))}`,
+        isTourEvent(e) && e.kind === 'qschool'
+          ? `No prize money: semi-finalists win a tour card`
+          : `Winner £${prize(e, rounds(e))}`,
         isTourEvent(e) ? '' : bestText(e, s.best[e.id]),
         now ? 'In progress' : ok.ok ? '' : ok.reason,
       ]
@@ -1511,7 +1530,7 @@ export class Menu {
       this.joeCard([
         s.tours.length
           ? 'Keep your tours, or change them. Drop one and you lose your card on it. Join a new one and you start on its Challenge Tour.'
-          : "Pick your path, kid. One tour, or two if you think you can handle both. You start on each tour's Challenge Tour: top two at the end of the season get a tour card, or get to the Q-School semi-finals in week 12.",
+          : "Pick your path, kid. One tour, or two if you think you can handle both. You start on each tour's Challenge Tour: top two at the end of the season get a tour card. Miss that and there's Q-School in week 12, a knockout where everyone who reaches the semi-finals gets a card.",
       ]),
     );
     const tiles = h('div', { className: 'tiles' });
@@ -1579,7 +1598,9 @@ export class Menu {
     const wrap = h('div', { className: `tour-card ${t.colour}` });
     const status = card
       ? `Tour card until the end of season ${m.card!.until}. Keep it by finishing in the top ${CARD_CUT}. Majors (weeks ${MAJOR_WEEKS.join(', ')}): top ${MAJOR_FIELD}.`
-      : `Challenge Tour. Top ${CHALLENGE_CARDS} at the end of the season earn a card; top ${QSCHOOL_PLACES} get a free Q-School place in week 12 (or pay the entry).`;
+      : cardSecured(s, tour)
+        ? `Challenge Tour done: you finished top ${CHALLENGE_CARDS}, so your tour card starts next season.`
+        : `Challenge Tour. Top ${CHALLENGE_CARDS} at the end of the season earn a tour card. ${qschoolText(s, tour)}`;
     wrap.append(
       h('h3', {}, t.name),
       h('p', { className: 'fine-print' }, status),
