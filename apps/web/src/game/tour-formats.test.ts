@@ -103,10 +103,15 @@ describe('tour formats', () => {
     expect(entryStatus(pro('pool', true), champs!)).toMatch(/Seeded 1st/);
   });
 
-  it('pays nothing for qualifying, and pays a seed who loses at the venue', () => {
+  it('pays from your first win: a little for a qualifier, nothing for losing your first match', () => {
     const e = tourEvent('snooker', 1, 1, 'ranking');
-    expect(prize(e, 1)).toBe(0);
-    expect(prize(e, 2)).toBeGreaterThan(0);
+    expect(prize(e, 0)).toBe(0);
+    // One qualifying win.
+    expect(prize(e, 1)).toBeGreaterThan(0);
+    expect(prize(e, 1)).toBeLessThan(prize(e, 2));
+    // A seed straight into the last 16 who loses there: two byes, no wins, no money.
+    expect(prize(e, 2, 0)).toBe(0);
+    expect(prize(e, 3, 1)).toBe(prize(e, 3));
     expect(prize(e, rounds(e))).toBe(e.purse);
   });
 
@@ -119,9 +124,10 @@ describe('tour formats', () => {
       'Semi-finals',
       'Quarter-finals',
       'Last 16',
+      'Final qualifying round',
     ]);
     expect(ladder[0]!.amount).toBe(e.purse);
-    expect(ladder.at(-1)!.amount).toBe(prize(e, 2));
+    expect(ladder.at(-1)!.amount).toBe(prize(e, 1));
     expect(prizeLadder(tourEvent('pool', 1, 12, 'qschool'))).toEqual([]);
   });
 
@@ -134,6 +140,8 @@ describe('tour formats', () => {
     s = playMatch(s, false, 4);
     expect(s.run!.status).toBe('out');
     expect(s.log.at(-1)!.reached).toBe(2);
+    // Seeded, lost first time out: no prize money, so nothing on the ranking from it.
+    expect(s.log.at(-1)!.prize).toBe(0);
     expect(ranking(s, 'snooker').length).toBeGreaterThan(30);
   });
 

@@ -1,6 +1,7 @@
 import { Rng } from '@cuesports/shared';
 import {
   BYE,
+  byesAll,
   draw,
   drawSize,
   playOut,
@@ -214,12 +215,12 @@ export function tourStanding(s: CareerState, e: TourEvent): string {
 }
 
 /**
- * Prize share for rounds won (byes included, so a seed who loses their first match at the venue
- * is paid for the last 16 or 32): all for the title, half for the final, a quarter for the semis,
- * and less from there back. Qualifying, and losing your first match, pay nothing.
+ * Prize share for the round reached (byes included): all for the title, half for the final, a
+ * quarter for the semis, and less from there back, down to a little for a qualifying win. You're
+ * paid from your first win: lose your first match, seeded or not, and it's nothing.
  */
-export function prizeShare(e: CareerEvent, reached: number): number {
-  if (reached === 0 || reached < (e.qualifying ?? 0)) return 0;
+export function prizeShare(e: CareerEvent, reached: number, wins = reached): number {
+  if (reached === 0 || wins <= 0) return 0;
   const shares = [1, 0.5, 0.25, 0.1, 0.05, 0.025];
   return shares[rounds(e) - reached] ?? 0;
 }
@@ -500,8 +501,14 @@ export function drawFor(s: CareerState, e: TourEvent, seed: number, withYou: boo
   return p > 0 ? slots.map((_, i) => slots[i ^ p]!) : slots;
 }
 
+/** An event's result: rounds each entrant reached (byes included), and the byes they had. */
+export interface EventResult {
+  reached: Record<string, number>;
+  byes: Record<string, number>;
+}
+
 /** Plays a whole event between computer players. */
-export function simulateEvent(s: CareerState, e: TourEvent, seed: number): Record<string, number> {
+export function simulateEvent(s: CareerState, e: TourEvent, seed: number): EventResult {
   const run: CareerRun = {
     event: e.id,
     entrants: drawFor(s, e, seed, false),
@@ -509,19 +516,22 @@ export function simulateEvent(s: CareerState, e: TourEvent, seed: number): Recor
     round: 0,
     status: 'out',
   };
-  return reachedAll(run, playOut(run, rounds(e), seed + 2));
+  const winners = playOut(run, rounds(e), seed + 2);
+  return { reached: reachedAll(run, winners), byes: byesAll(run, winners) };
 }
 
 /** Prize money for a finished event, to its ranking: everyone's, from rounds won. */
-export function bankEvent(s: CareerState, e: TourEvent, reached: Record<string, number>): CareerState {
+export function bankEvent(s: CareerState, e: TourEvent, result: EventResult): CareerState {
   const money: Record<string, number> = {};
-  for (const [id, r] of Object.entries(reached)) money[id] = Math.round(e.purse * prizeShare(e, r));
+  for (const [id, r] of Object.entries(result.reached))
+    money[id] = Math.round(e.purse * prizeShare(e, r, r - (result.byes[id] ?? 0)));
   return bank(s, rankingKey(e), e.season, money);
 }
 
 /** The rounds everyone won in your event, once you're out (or won it): the rest is played out. */
-export function finishYourEvent(run: CareerRun, e: CareerEvent, seed: number): Record<string, number> {
-  return reachedAll(run, playOut(run, rounds(e), seed));
+export function finishYourEvent(run: CareerRun, e: CareerEvent, seed: number): EventResult {
+  const winners = playOut(run, rounds(e), seed);
+  return { reached: reachedAll(run, winners), byes: byesAll(run, winners) };
 }
 
 /**

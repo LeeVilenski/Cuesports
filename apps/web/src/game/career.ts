@@ -653,6 +653,25 @@ export function playOut(run: CareerRun, total: number, seed: number): string[][]
   return winners;
 }
 
+/**
+ * Byes each entrant had, from a bracket's winners: rounds they went through without playing (a
+ * seed's way past qualifying). Rounds won less byes is matches won.
+ */
+export function byesAll(run: CareerRun, winners: string[][]): Record<string, number> {
+  const out: Record<string, number> = {};
+  let ids = run.entrants.map((x) => x.id);
+  for (const round of winners) {
+    for (let i = 0; i < ids.length; i += 2) {
+      const a = ids[i]!;
+      const b = ids[i + 1]!;
+      if (a === BYE && b !== BYE) out[b] = (out[b] ?? 0) + 1;
+      if (b === BYE && a !== BYE) out[a] = (out[a] ?? 0) + 1;
+    }
+    ids = round;
+  }
+  return out;
+}
+
 /** Rounds each entrant won, from a bracket's winners. */
 export function reachedAll(run: CareerRun, winners: string[][]): Record<string, number> {
   const out: Record<string, number> = {};

@@ -342,7 +342,7 @@ function formatTalk(e: TourEvent): string {
         ? "The big open of the year. Everyone's in it: pros, amateurs, the lot. Biggest draw of the season, and a major's money."
         : "A big open: pros and amateurs in the same draw. The early races are short, so nobody's safe, the top seeds included.";
     case 'qualifiers':
-      return 'Ranking money, but only from the venue: qualifying pays nothing. The top eight are waiting there.';
+      return 'Ranking money: a little for a qualifying win, the real money at the venue. The top eight are waiting there.';
     case 'masters':
       return 'The Masters. Invitation only, the top sixteen, no qualifying, no amateurs. The best on the tour. Enjoy it.';
     case 'championship':
@@ -1209,7 +1209,8 @@ export function playMatch(
 
   s = { ...s, player: rust(s.player, e.game), trainingReady: true };
   const reached0 = run.status === 'won' ? rounds(e) : run.round;
-  const money = winnings(s, e, reached0);
+  // Byes aren't wins: a seed who loses their first match goes home with nothing.
+  const money = winnings(s, e, reached0, reached0 - (run.start ?? 0));
   const reached = champion ? rounds(e) : run.round;
   const target = run0.target ?? targetFor(before, e);
   // A run of titles buys a bad week: he won't lose much faith over one miss.
@@ -1331,7 +1332,7 @@ export function playMatch(
     const q = qschoolResult(s, e, reached);
     s = q.state;
     if (q.news) s = send(s, message(q.news.id, q.news.subject, q.news.body));
-    const winner = Object.entries(all).find(([, r]) => r >= rounds(e))?.[0];
+    const winner = Object.entries(all.reached).find(([, r]) => r >= rounds(e))?.[0];
     if (winner && !champion && !e.field) {
       const w = opponent(winner).name;
       s = { ...s, run: { ...s.run!, debrief: [...(s.run!.debrief ?? []), `${w} won it in the end.`] } };

@@ -2241,8 +2241,10 @@ export class Menu {
       const b = occupant(r - 1, 2 * i + 1);
       return a === BYE ? b : b === BYE ? a : undefined;
     };
-    // Prize money for getting to each round (the winner's on the final), what you have marked.
+    // Prize money for getting to each round (the winner's on the final), what you've earned marked
+    // (a seed's byes earn nothing until they win a match).
     const reached = run.status === 'won' ? rounds(e) : run.round;
+    const earned = prize(e, reached, reached - (run.start ?? 0)) > 0;
     const gbp = (n: number) => `£${n.toLocaleString('en-GB')}`;
     const cash = (r: number) => {
       const here = prize(e, r);
@@ -2250,17 +2252,17 @@ export class Menu {
       if (!here && !top) return '';
       return h(
         'small',
-        { className: `round-cash${reached === r || (top && reached === rounds(e)) ? ' you' : ''}` },
+        {
+          className: `round-cash${earned && (reached === r || (top && reached === rounds(e))) ? ' you' : ''}`,
+        },
         [here ? gbp(here) : '', top ? `winner ${gbp(top)}` : ''].filter(Boolean).join(' · '),
       );
     };
     const ladder = prizeLadder(e);
     const prizeNote = ladder.length
-      ? `Money is for the round you reach${isTourEvent(e) ? ', and on tour it is your ranking' : ''}. ${
-          ladder.at(-1)!.round > 0
-            ? `Out before the ${roundName(e, ladder.at(-1)!.round).toLowerCase()}: nothing.`
-            : ''
-        }`.trim()
+      ? `Money is for the round you reach, from your first win: lose your first match, seeded or not, and it's nothing.${
+          isTourEvent(e) ? ' On tour, prize money is your ranking.' : ''
+        }`
       : '';
     // Big draws: the early rounds are your path through them; the bracket starts at the last 16.
     const total = rounds(e);
@@ -2451,8 +2453,10 @@ export class Menu {
 
   /** What winning this match is worth: the prize you'd make sure of, against what you have now. */
   private stakeMoney(e: NonNullable<ReturnType<typeof careerEvent>>, run: CareerRun): string {
-    const now = prize(e, run.round);
-    const next = prize(e, run.round + 1);
+    // Byes aren't wins: nothing's earned until you've won a match.
+    const start = run.start ?? 0;
+    const now = prize(e, run.round, run.round - start);
+    const next = prize(e, run.round + 1, run.round + 1 - start);
     if (next <= now) return '';
     const gbp = (n: number) => `£${n.toLocaleString('en-GB')}`;
     return run.round + 1 >= rounds(e) && !e.field

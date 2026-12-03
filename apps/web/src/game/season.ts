@@ -75,9 +75,9 @@ export function spend(s: CareerState, amount: number): CareerState {
  * The prize for a result: all of it for the title, half for the runner-up, a quarter for losing in
  * the semis. Losing your first match pays nothing, whatever the round is called.
  */
-export function prize(e: CareerEvent, reached: number): number {
+export function prize(e: CareerEvent, reached: number, wins = reached): number {
   const n = rounds(e);
-  if (isTourEvent(e)) return Math.round(e.purse * prizeShare(e, reached));
+  if (isTourEvent(e)) return Math.round(e.purse * prizeShare(e, reached, wins));
   if (reached === 0) return 0;
   const share = reached >= n ? 1 : reached === n - 1 ? 0.5 : reached === n - 2 ? 0.25 : 0;
   return Math.round((PRIZES[e.tier] ?? 0) * share);
@@ -187,8 +187,9 @@ export function winnings(
   s: CareerState,
   e: CareerEvent,
   reached: number,
+  wins = reached,
 ): { gross: number; cut: number; net: number } {
-  const gross = prize(e, reached);
+  const gross = prize(e, reached, wins);
   const c = Math.round(gross * cut(s));
   return { gross, cut: c, net: gross - c };
 }
