@@ -2241,6 +2241,27 @@ export class Menu {
       const b = occupant(r - 1, 2 * i + 1);
       return a === BYE ? b : b === BYE ? a : undefined;
     };
+    // Prize money for getting to each round (the winner's on the final), what you have marked.
+    const reached = run.status === 'won' ? rounds(e) : run.round;
+    const gbp = (n: number) => `£${n.toLocaleString('en-GB')}`;
+    const cash = (r: number) => {
+      const here = prize(e, r);
+      const top = r === rounds(e) - 1 && !e.field ? prize(e, rounds(e)) : 0;
+      if (!here && !top) return '';
+      return h(
+        'small',
+        { className: `round-cash${reached === r || (top && reached === rounds(e)) ? ' you' : ''}` },
+        [here ? gbp(here) : '', top ? `winner ${gbp(top)}` : ''].filter(Boolean).join(' · '),
+      );
+    };
+    const ladder = prizeLadder(e);
+    const prizeNote = ladder.length
+      ? `Money is for the round you reach${isTourEvent(e) ? ', and on tour it is your ranking' : ''}. ${
+          ladder.at(-1)!.round > 0
+            ? `Out before the ${roundName(e, ladder.at(-1)!.round).toLowerCase()}: nothing.`
+            : ''
+        }`.trim()
+      : '';
     // Big draws: the early rounds are your path through them; the bracket starts at the last 16.
     const total = rounds(e);
     let full = 0;
@@ -2273,6 +2294,7 @@ export class Menu {
               ? `${race(r)} · if you get there`
               : `vs ${them ? name(them) : '—'} · ${race(r)}${won ? ' · won' : lost ? ' · lost' : ''}`,
           ),
+          h('span', { className: 'cash' }, prize(e, r) ? gbp(prize(e, r)) : 'no prize money'),
         ),
       );
     }
@@ -2280,7 +2302,13 @@ export class Menu {
       const slots = drawSize(e) / 2 ** r;
       const ids = Array.from({ length: slots }, (_, i) => occupant(r, i));
       const won = run.winners[r] ?? [];
-      const col = h('div', { className: 'round' }, h('h4', {}, roundName(e, r)), h('small', {}, race(r)));
+      const col = h(
+        'div',
+        { className: 'round' },
+        h('h4', {}, roundName(e, r)),
+        h('small', {}, race(r)),
+        cash(r),
+      );
       const empty = r <= (e.qualifying ?? 0) ? 'Qualifier' : '—';
       for (let i = 0; i < ids.length; i += 2) {
         const row = (id: string | undefined) =>
@@ -2363,59 +2391,11 @@ export class Menu {
         joe,
         status,
         opp && run.status === 'playing' ? this.walkOn(e, opp) : '',
-        this.prizeCard(e, run),
-        isTourEvent(e) ? h('small', { className: 'bracket-note' }, formatLine(e)) : '',
+        h('small', { className: 'bracket-note' }, `${isTourEvent(e) ? `${formatLine(e)} ` : ''}${prizeNote}`),
         path.childElementCount ? path : '',
         bracket,
       ),
       action,
-    );
-  }
-
-  /**
-   * The prize money, round by round, with what you've made sure of so far and what's next. On tour
-   * the same money is your ranking.
-   */
-  private prizeCard(e: NonNullable<ReturnType<typeof careerEvent>>, run: CareerRun): HTMLElement | string {
-    const ladder = prizeLadder(e);
-    if (!ladder.length) return '';
-    const reached = run.status === 'won' ? rounds(e) : run.round;
-    const banked = prize(e, reached);
-    const list = h('ol', { className: 'prize-ladder' });
-    for (const p of ladder)
-      list.append(
-        h(
-          'li',
-          {
-            className:
-              p.round === reached && run.status !== 'playing'
-                ? 'you'
-                : p.round === reached
-                  ? 'now'
-                  : p.round === reached + 1 && run.status === 'playing'
-                    ? 'next'
-                    : '',
-          },
-          h('span', {}, p.label),
-          h('span', { className: 'cash' }, `£${p.amount.toLocaleString('en-GB')}`),
-        ),
-      );
-    const unpaid = ladder.at(-1)!.round;
-    const note =
-      run.status === 'playing'
-        ? banked
-          ? `£${banked.toLocaleString('en-GB')} is yours whatever happens now.`
-          : `Nothing yet: going out before the ${roundName(e, unpaid).toLowerCase()} pays nothing.`
-        : banked
-          ? `You made £${banked.toLocaleString('en-GB')}.`
-          : 'No prize money this time.';
-    const ranking = isTourEvent(e) ? ' On tour, prize money is your ranking.' : '';
-    return h(
-      'div',
-      { className: 'prize-card' },
-      h('h4', {}, 'Prize money'),
-      list,
-      h('small', {}, `${note}${ranking} Joe takes his cut from what you win.`),
     );
   }
 
