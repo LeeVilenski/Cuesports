@@ -55,6 +55,7 @@ import {
   QSCHOOL_PLACES,
   QSCHOOL_WEEK,
   tourCeiling,
+  tourStanding,
 } from './tours';
 import {
   cost,
@@ -268,16 +269,18 @@ export function preTalk(
   const venue = venueOf(e);
   const firstTime = !state.log.some((l) => careerEvent(l.event)?.game === e.game);
   const holder = (state.best[e.id] ?? 0) >= rounds(e);
-  const opener = holder
-    ? pick(rng, [
-        `Back to ${venue.name}. You're the champion here, so everyone wants your scalp.`,
-        `${e.title} again. You won it last time, and they haven't forgotten.`,
-      ])
-    : pick(rng, [
-        `Right, I've got you in the ${e.title}.`,
-        `Good news: ${venue.name} have a spot for you in the ${e.title}.`,
-        `Took some phoning, but you're in the ${e.title}.`,
-      ]);
+  const opener = isTourEvent(e)
+    ? tourStanding(state, e)
+    : holder
+      ? pick(rng, [
+          `Back to ${venue.name}. You're the champion here, so everyone wants your scalp.`,
+          `${e.title} again. You won it last time, and they haven't forgotten.`,
+        ])
+      : pick(rng, [
+          `Right, I've got you in the ${e.title}.`,
+          `Good news: ${venue.name} have a spot for you in the ${e.title}.`,
+          `Took some phoning, but you're in the ${e.title}.`,
+        ]);
   const top = run ? topSeed(run) : null;
   const t = top && opponent(top.id);
   const field = t
@@ -298,8 +301,8 @@ export function preTalk(
           ]);
   const tour = isTourEvent(e)
     ? {
-        challenge: 'Challenge Tour money counts. Top two at the end of the season get a tour card.',
-        ranking: 'Ranking money. Every round you win moves you up the table.',
+        challenge: 'Every round you win is ranking money.',
+        ranking: 'Every round you win moves you up the table.',
         major: 'This is a major, kid. The best on the tour, the biggest purse. Enjoy it.',
         qschool:
           `Q-School. No prize money, and nobody cares: get to the semi-finals and you're on the ${tourDef(e.tour).name} ` +
@@ -587,6 +590,16 @@ export function booking(state: CareerState, seed: number): CareerEvent | null {
 /** Joe's pitch for a booking. */
 export function bookingPitch(state: CareerState, e: CareerEvent, seed: number): string {
   const rng = new Rng(seed + state.log.length);
+  if (isTourEvent(e) && e.kind !== 'qschool') {
+    const r = rankOf(state, e.kind === 'challenge' ? challengeKey(e.tour) : e.tour);
+    const where = r
+      ? ` You're ${ordinal(r)} on the ${e.kind === 'challenge' ? 'Challenge Tour' : 'ranking'}.`
+      : '';
+    return pick(rng, [
+      `The ${e.title} is on this week.${where} Want it?`,
+      `${e.title} this week. ${gameName(e)[0]!.toUpperCase()}${gameName(e).slice(1)}.${where}`,
+    ]);
+  }
   if (isTourEvent(e) && e.kind === 'qschool')
     return `Q-School's on: the ${e.title}. Make the semi-finals and you've got a ${tourDef(e.tour).name} card. That's the whole job.`;
   if (!state.log.length)
