@@ -124,7 +124,9 @@ export const SNOOKER_12FT: TableSpec = {
       dropSag: 0.008,
       fallRadius: 0.05,
       dropFacingRestitution: null,
-      backRestitution: 0.15,
+      // Leather and net: the back soaks up nearly all the pace. Any livelier and a full-power ball
+      // into the heart of the middle comes back across the hole faster than it can fall.
+      backRestitution: 0.05,
     },
   ),
   markings: snookerMarkings,

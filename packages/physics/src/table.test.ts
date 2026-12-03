@@ -87,6 +87,24 @@ describe('snooker pockets', () => {
     // A hard, dead-straight pot still goes in.
     expect(run(6, 0)).toBe(true);
   });
+
+  it('keep a full-power ball hit into the heart of any pocket: the leather back kills it', () => {
+    const t = SNOOKER_12FT;
+    for (const p of t.pockets) {
+      for (const dist of [0.3, 1.2]) {
+        const start = { x: p.position.x - p.axis.x * dist, y: p.position.y - p.axis.y * dist };
+        const r = simulate(
+          t,
+          [cueAt(t, start.x, start.y)],
+          shot({ aim: Math.atan2(p.axis.y, p.axis.x), speed: 7.5 }),
+          {
+            sampleRate: 0,
+          },
+        );
+        expect(pocketEvents(r).length, `${p.id} from ${dist} m`).toBeGreaterThan(0);
+      }
+    }
+  });
 });
 
 describe('pocket drop outline', () => {
