@@ -333,11 +333,34 @@ export function applyTuning(s: ShotInput, t: ShotTuning): ShotInput {
 // ---------------------------------------------------------------------------------------------
 // XP from play
 
-/** XP earned by one of your shots in a career match. */
-export function shotXp(rec: ShotRecord, _events: readonly PhysicsEvent[]): Partial<Ratings> {
+/** Cue speeds (m/s): a firm shot, and a hard one (tables top out at 7.5–9). */
+const FIRM = 5;
+const HARD = 6;
+/** Tip offset (fraction of the radius) that counts as spin, and as heavy spin. */
+const SPIN = 0.2;
+const HEAVY_SPIN = 0.5;
+
+/**
+ * XP earned by one of your shots in a career match. Pots earn the most; every legal shot earns a
+ * little for what went into it: the break trains Cueing, spin trains Spin, a hard hit Cueing, a
+ * shot off the cushion or with the cue raised Cushion craft, a shot on the rest Rest play.
+ * Banks, kicks and the like are feats (feats.ts), on top.
+ */
+export function shotXp(
+  rec: ShotRecord,
+  _events: readonly PhysicsEvent[],
+  sit: ShotSituation = {},
+): Partial<Ratings> {
   const g: Partial<Ratings> = {};
   const add = (a: Attr, n: number) => (g[a] = (g[a] ?? 0) + n);
-  if (rec.fouls.length || rec.isBreak) return g;
+  if (rec.fouls.length) return g;
+  const { speed } = rec.shot;
+  const spin = Math.max(Math.abs(rec.shot.tip.a), Math.abs(rec.shot.tip.b));
+  // The break: power, and a little more for hitting it hard or potting off it.
+  if (rec.isBreak) {
+    add('cueing', 2 + (speed >= HARD ? 1 : 0) + (rec.potted.length ? 1 : 0));
+    return g;
+  }
   const pots = rec.potted.length;
   const at = (id: string) => {
     const b = rec.before.find(([x]) => x === id);
@@ -349,15 +372,21 @@ export function shotXp(rec: ShotRecord, _events: readonly PhysicsEvent[]): Parti
     const b = at(id);
     const long = cuePos && b ? Math.hypot(b.x - cuePos.x, b.y - cuePos.y) > 1.0 : false;
     add('cueing', long ? 4 : 1);
-    // Doubles and banks are feats (feats.ts), named on the HUD.
   }
   if (pots) {
-    const { a, b } = rec.shot.tip;
-    if (Math.abs(b) > 0.2 || Math.abs(a) > 0.2) add('spin', 3);
-    if (rec.shot.speed < 1.2) add('touch', 2);
+    if (spin > SPIN) add('spin', 3);
+    if (speed < 1.2) add('touch', 2);
     if (rec.shot.elevation > 0.15) add('cushion', 2);
-  } else if (rec.firstHit) add('touch', 1);
-  // Kicks (the cue ball off a cushion first) are feats too (feats.ts).
+  } else if (rec.firstHit) {
+    // A legal shot that pots nothing: a safety, a positional shot, a miss that hit the right ball.
+    add('touch', 1);
+    if (spin > SPIN) add('spin', 1);
+    if (speed >= FIRM) add('cueing', 1);
+    if (sit.rest) add('rest', 1);
+    if (sit.cushion || rec.shot.elevation > 0.15) add('cushion', 1);
+  }
+  // Heavy spin, on any legal shot.
+  if (spin > HEAVY_SPIN) add('spin', 1);
   return g;
 }
 
