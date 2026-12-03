@@ -13,6 +13,16 @@ const TOUCH_TOL = 1e-9;
 const DROP_DEPTH = 0.7;
 /** Share of a ball's speed along the back of a pocket (and of its spin) left after it hits the back. */
 const POCKET_BACK_GRIP = 0.3;
+/**
+ * A ball's first touch on a pocket's jaws, while it is still on the slate, is a glancing clip when
+ * less than this share of its speed goes into the jaw (a ball running into the far jaw meets it
+ * far more squarely than this)...
+ */
+const JAW_CLIP_RATIO = 0.6;
+/** ...and at least this fast into the jaw (m/s). A softer touch just steers the ball. */
+const JAW_CLIP_SPEED = 1.5;
+/** A ball further than this from a pocket (m) has left it: its jaw history there is forgotten. */
+const POCKET_REACH = 0.25;
 
 type Contact =
   { kind: 'ball'; t: number; i: number; j: number } | { kind: 'cushion'; t: number; i: number; seg: Segment };
@@ -111,6 +121,12 @@ export function simulate(
   const ids = state.map((b) => b.id);
   // Time at which each ball's centre moved over a pocket's drop (NaN = supported by the slate).
   const overHole = new Float64Array(state.length).fill(NaN);
+  // Per ball, the pocket whose jaws it has touched on this visit, and whether that first touch was
+  // a glancing clip. A ball that clips a jaw's rounded nose at pace is kicked up off the slate, so
+  // it meets the opposite facing at the nose, not below it where the facing deadens a falling ball:
+  // it rattles. One that runs squarely into the far jaw is turned into the pocket and dies there.
+  const jawVisit: (string | undefined)[] = state.map(() => undefined);
+  const jawClipped = new Uint8Array(state.length);
   const events: PhysicsEvent[] = [];
   const frames: Frame[] = [];
   let t = 0;
@@ -272,7 +288,8 @@ export function simulate(
         return;
       }
       const deadened = c.seg.pocket !== undefined ? fallingJaw.get(c.seg.pocket) : undefined;
-      const falling = c.seg.kind === 'jaw' && !Number.isNaN(overHole[c.i]!) && deadened !== undefined;
+      const onSlate = Number.isNaN(overHole[c.i]!);
+      const falling = c.seg.kind === 'jaw' && !onSlate && deadened !== undefined && !jawClipped[c.i];
       const incoming = Math.hypot(b.vel.x, b.vel.y);
       const speed = collideCushion(
         b,
@@ -280,6 +297,14 @@ export function simulate(
         c.seg.kind === 'pocket' && backBounce ? backBounce : falling ? deadened! : table.cushion,
         cloth.slideFriction,
       );
+      if (speed > 0 && c.seg.kind === 'rail') {
+        jawVisit[c.i] = undefined;
+        jawClipped[c.i] = 0;
+      }
+      if (speed > 0 && c.seg.kind === 'jaw' && deadened !== undefined && jawVisit[c.i] !== c.seg.pocket) {
+        jawVisit[c.i] = c.seg.pocket;
+        jawClipped[c.i] = onSlate && speed >= JAW_CLIP_SPEED && speed < JAW_CLIP_RATIO * incoming ? 1 : 0;
+      }
       if (speed > 0 && c.seg.kind === 'pocket' && backBounce) {
         // The back of the pocket is leather and net, and the ball is already falling when it gets
         // there: it doesn't slide round the back and out along a facing, it dies.
@@ -331,6 +356,14 @@ export function simulate(
         if (edge && overDrop(b.pos, p, edge)) {
           over = p.id;
           break;
+        }
+      }
+      const visit = jawVisit[i];
+      if (visit !== undefined) {
+        const vp = geo.pockets.find((p) => p.id === visit)!;
+        if (Math.hypot(b.pos.x - vp.position.x, b.pos.y - vp.position.y) > POCKET_REACH) {
+          jawVisit[i] = undefined;
+          jawClipped[i] = 0;
         }
       }
       if (over === null) {
