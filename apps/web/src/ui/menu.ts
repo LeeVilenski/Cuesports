@@ -66,6 +66,7 @@ import {
   joeCovers,
   livingCost,
   prize,
+  prizeLadder,
   seasonSummary,
   weekEvents,
   WEEKS,
@@ -93,6 +94,7 @@ import {
   VENUES,
   venueOf,
   YOU,
+  type CareerRun,
   type CareerState,
 } from '../game/career';
 import { formWord, traitWords } from '../game/players';
@@ -1705,6 +1707,14 @@ export class Menu {
               `${game} · ${venueOf(e).name} · ${racesText(e)} · winner £${e.purse.toLocaleString('en-GB')}`,
             ),
             h('small', {}, formatLine(e)),
+            h(
+              'small',
+              {},
+              prizeLadder(e)
+                .slice(1)
+                .map((p) => `${p.label} £${p.amount.toLocaleString('en-GB')}`)
+                .join(' · '),
+            ),
             h('em', {}, you),
           ),
         ),
@@ -2353,11 +2363,59 @@ export class Menu {
         joe,
         status,
         opp && run.status === 'playing' ? this.walkOn(e, opp) : '',
+        this.prizeCard(e, run),
         isTourEvent(e) ? h('small', { className: 'bracket-note' }, formatLine(e)) : '',
         path.childElementCount ? path : '',
         bracket,
       ),
       action,
+    );
+  }
+
+  /**
+   * The prize money, round by round, with what you've made sure of so far and what's next. On tour
+   * the same money is your ranking.
+   */
+  private prizeCard(e: NonNullable<ReturnType<typeof careerEvent>>, run: CareerRun): HTMLElement | string {
+    const ladder = prizeLadder(e);
+    if (!ladder.length) return '';
+    const reached = run.status === 'won' ? rounds(e) : run.round;
+    const banked = prize(e, reached);
+    const list = h('ol', { className: 'prize-ladder' });
+    for (const p of ladder)
+      list.append(
+        h(
+          'li',
+          {
+            className:
+              p.round === reached && run.status !== 'playing'
+                ? 'you'
+                : p.round === reached
+                  ? 'now'
+                  : p.round === reached + 1 && run.status === 'playing'
+                    ? 'next'
+                    : '',
+          },
+          h('span', {}, p.label),
+          h('span', { className: 'cash' }, `£${p.amount.toLocaleString('en-GB')}`),
+        ),
+      );
+    const unpaid = ladder.at(-1)!.round;
+    const note =
+      run.status === 'playing'
+        ? banked
+          ? `£${banked.toLocaleString('en-GB')} is yours whatever happens now.`
+          : `Nothing yet: going out before the ${roundName(e, unpaid).toLowerCase()} pays nothing.`
+        : banked
+          ? `You made £${banked.toLocaleString('en-GB')}.`
+          : 'No prize money this time.';
+    const ranking = isTourEvent(e) ? ' On tour, prize money is your ranking.' : '';
+    return h(
+      'div',
+      { className: 'prize-card' },
+      h('h4', {}, 'Prize money'),
+      list,
+      h('small', {}, `${note}${ranking} Joe takes his cut from what you win.`),
     );
   }
 
@@ -2407,8 +2465,19 @@ export class Menu {
       ...(about.length ? [h('span', {}, about.join(' · '))] : []),
       h('span', {}, w + l ? `Head to head: you ${w}–${l}` : 'First meeting'),
       h('span', {}, `Your ${gameName(e)}: familiarity ${s.player.familiarity[e.game] ?? 0}`),
-      h('em', {}, stake),
+      h('em', {}, stake + this.stakeMoney(e, run)),
     );
+  }
+
+  /** What winning this match is worth: the prize you'd make sure of, against what you have now. */
+  private stakeMoney(e: NonNullable<ReturnType<typeof careerEvent>>, run: CareerRun): string {
+    const now = prize(e, run.round);
+    const next = prize(e, run.round + 1);
+    if (next <= now) return '';
+    const gbp = (n: number) => `£${n.toLocaleString('en-GB')}`;
+    return run.round + 1 >= rounds(e) && !e.field
+      ? ` · ${gbp(next)} (runner-up ${gbp(now)})`
+      : ` · at least ${gbp(next)}${now ? ` (${gbp(now)} now)` : ''}`;
   }
 
   /** Effects and music levels, saved as they change. */

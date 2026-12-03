@@ -2,6 +2,7 @@ import { Rng } from '@cuesports/shared';
 import {
   careerEvent,
   EVENTS,
+  roundName,
   rounds,
   tierOpen,
   topTier,
@@ -80,6 +81,24 @@ export function prize(e: CareerEvent, reached: number): number {
   if (reached === 0) return 0;
   const share = reached >= n ? 1 : reached === n - 1 ? 0.5 : reached === n - 2 ? 0.25 : 0;
   return Math.round((PRIZES[e.tier] ?? 0) * share);
+}
+
+/**
+ * An event's prize money, round by round: the winner's, the runner-up's, and what going out in each
+ * round before that pays, down to the first round that pays nothing. On tour it's also the ranking.
+ */
+export function prizeLadder(e: CareerEvent): { round: number; label: string; amount: number }[] {
+  const n = rounds(e);
+  const out = [{ round: n, label: 'Winner', amount: prize(e, n) }];
+  if (!out[0]!.amount) return [];
+  for (let r = n - 1; r >= 0; r--) {
+    const amount = prize(e, r);
+    if (!amount) break;
+    const name = roundName(e, r);
+    const label = r === n - 1 ? 'Runner-up' : /-final$/.test(name) ? `${name}s` : name;
+    out.push({ round: r, label, amount });
+  }
+  return out;
 }
 
 /** Joe's cut of prize money: 20% at first, 15% once the halls know you, 10% at the arena. */

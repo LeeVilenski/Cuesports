@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { enterEvent, playMatch } from './agent';
 import { BYE, enterDraw, newCareer, rounds, roundName, YOU, type CareerState } from './career';
 import { TOURS, type TourId } from './roster';
-import { prize, weekEvents } from './season';
+import { prize, prizeLadder, weekEvents } from './season';
 import { FORMATS, formatOf, MAJOR_WEEKS, tourEvent, type TourEvent } from './tour-events';
 import {
   chooseTours,
@@ -108,6 +108,21 @@ describe('tour formats', () => {
     expect(prize(e, 1)).toBe(0);
     expect(prize(e, 2)).toBeGreaterThan(0);
     expect(prize(e, rounds(e))).toBe(e.purse);
+  });
+
+  it('lists the prize money round by round, down to the first round that pays nothing', () => {
+    const e = tourEvent('snooker', 1, 1, 'ranking');
+    const ladder = prizeLadder(e);
+    expect(ladder.map((p) => p.label)).toEqual([
+      'Winner',
+      'Runner-up',
+      'Semi-finals',
+      'Quarter-finals',
+      'Last 16',
+    ]);
+    expect(ladder[0]!.amount).toBe(e.purse);
+    expect(ladder.at(-1)!.amount).toBe(prize(e, 2));
+    expect(prizeLadder(tourEvent('pool', 1, 12, 'qschool'))).toEqual([]);
   });
 
   it('plays a seeded event through: byes passed, money banked for everyone', () => {

@@ -2842,6 +2842,49 @@ body {
   font-size: 13px;
   color: var(--yellow);
 }
+.menu .prize-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.menu .prize-card h4 {
+  margin: 0;
+}
+.menu .prize-card small {
+  color: var(--muted);
+}
+.menu .prize-ladder {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px;
+}
+.menu .prize-ladder li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+}
+.menu .prize-ladder .cash {
+  font-variant-numeric: tabular-nums;
+}
+.menu .prize-ladder li.now,
+.menu .prize-ladder li.you {
+  background: rgba(246, 189, 22, 0.18);
+  color: var(--yellow);
+  font-weight: 700;
+}
+.menu .prize-ladder li.next {
+  outline: 1px dashed rgba(246, 189, 22, 0.6);
+}
 .menu .draw-path {
   margin: 0;
   padding: 0;
