@@ -3,9 +3,10 @@ import {
   careerEvent,
   EVENTS,
   enter,
-  enterField,
+  enterDraw,
   matchLevel,
   topSeed,
+  YOU,
   venueOf,
   nextOpponent,
   opponent,
@@ -33,8 +34,8 @@ import {
   sponsorable,
   sponsorOffer,
 } from './economy';
-import { isTourEvent, MAJOR_FIELD } from './tour-events';
-import { QSCHOOL_FIELD, tourDef, type TourId } from './roster';
+import { FORMATS, isTourEvent, MAJOR_FIELD, type TourEvent } from './tour-events';
+import { QSCHOOL_FIELD, tourDef, tourField, type TourId } from './roster';
 import { featsOf, recordFeats } from './career-feats';
 import { formWord } from './players';
 import {
@@ -48,7 +49,8 @@ import {
   hasCard,
   ordinal,
   rankOf,
-  fieldFor,
+  ranking,
+  drawFor,
   finishYourEvent,
   playTourWeek,
   qschoolFree,
@@ -58,6 +60,8 @@ import {
   QSCHOOL_PLACES,
   QSCHOOL_WEEK,
   tourCeiling,
+  tourWeekEvents,
+  wildcard,
 } from './tours';
 import {
   cost,
@@ -204,6 +208,9 @@ export function targetText(e: CareerEvent, target: number): string {
   if (target === n - 1) return 'make the final';
   if (target === n - 2 && n >= 3) return 'make the semis';
   if (target === n - 3 && n >= 4) return 'make the quarters';
+  if (e.qualifying && target === e.qualifying) return 'come through qualifying';
+  const name = roundName(e, target);
+  if (name.startsWith('Last')) return `reach the ${name.toLowerCase()}`;
   return target <= 1 ? 'win a match' : `win ${target} matches`;
 }
 
@@ -227,14 +234,15 @@ function record(state: CareerState, tier: number): { played: number; titles: num
  * a title expected once you've won at that tier, and a defence of any title you hold. More
  * confidence means he expects a little more.
  */
-export function targetFor(state: CareerState, e: CareerEvent): number {
+export function targetFor(state: CareerState, e: CareerEvent, start = 0): number {
   // Q-School is about the card, and the card is the last 4.
   if (isTourEvent(e) && e.kind === 'qschool') return QSCHOOL_CARD_ROUND;
   const n = rounds(e);
   if ((state.best[e.id] ?? 0) >= n) return n;
   const { played, titles } = record(state, e.tier);
   const t = 1 + Math.floor(played / 2) + (titles > 0 ? 1 : 0) + (state.confidence >= 75 ? 1 : 0);
-  return Math.max(1, Math.min(n, t));
+  // A seed's byes don't count: the target is matches won from where you came in.
+  return Math.max(start + 1, Math.min(n, start + t));
 }
 
 /** How confidence moves for a result against the target. */
@@ -285,14 +293,16 @@ export function preTalk(
   const top = run ? topSeed(run) : null;
   const t = top && opponent(top.id);
   const field =
-    t && e.field
-      ? `${drawSize(e)} players, and ${t.name}'s the top seed. ${t.style}. Different section, so you won't meet.`
-      : t
-        ? pick(rng, [
-            `${drawSize(e)} players. ${t.name}'s the top seed, in the other half. ${t.style}.`,
-            `Watch out for ${t.name}. Top seed. If you're both still standing at the end, it's you and them.`,
-          ])
-        : `${drawSize(e)} players.`;
+    isTourEvent(e) && e.kind !== 'challenge' && e.kind !== 'qschool'
+      ? drawTalk(state, e, run)
+      : t && e.field
+        ? `${drawSize(e)} players, and ${t.name}'s the top seed. ${t.style}. Different section, so you won't meet.`
+        : t
+          ? pick(rng, [
+              `${drawSize(e)} players. ${t.name}'s the top seed, in the other half. ${t.style}.`,
+              `Watch out for ${t.name}. Top seed. If you're both still standing at the end, it's you and them.`,
+            ])
+          : `${drawSize(e)} players.`;
   const want = targetText(e, target);
   const ask =
     state.confidence < 30
@@ -306,8 +316,8 @@ export function preTalk(
   const tour = isTourEvent(e)
     ? {
         challenge: 'Challenge Tour money counts. Top two at the end of the season get a tour card.',
-        ranking: 'Ranking money. Every round you win moves you up the table.',
-        major: 'This is a major, kid. The best on the tour, the biggest purse. Enjoy it.',
+        ranking: formatTalk(e),
+        major: formatTalk(e),
         qschool:
           `Q-School. ${drawSize(e)} players, no prize money, and nobody cares: win four matches, make the last ` +
           `${leftAfter(e, rounds(e))} and you're on the ${tourDef(e.tour).name} for ${CARD_SEASONS} seasons. ` +
@@ -316,7 +326,51 @@ export function preTalk(
       }[e.kind]
     : null;
   const nick = state.nickname ? [`Go on, ${state.nickname}. Show them why they call you that.`] : [];
-  return [opener, ...gameLines(e, firstTime), field, ...(tour ? [tour] : []), ask, ...nick];
+  const wild =
+    isTourEvent(e) && wildcard(state, e)
+      ? [
+          "You're the wildcard, remember: no card, no ranking, nothing to lose. Win a round or two and people will notice.",
+        ]
+      : [];
+  return [opener, ...gameLines(e, firstTime), field, ...(tour ? [tour] : []), ...wild, ask, ...nick];
+}
+
+/** What kind of event it is, in Joe's words. */
+function formatTalk(e: TourEvent): string {
+  switch (e.format) {
+    case 'open32':
+      return 'Ranking money, and the whole tour is here. Every round you win moves you up the table.';
+    case 'open64':
+      return e.kind === 'major'
+        ? "The big open of the year. Everyone's in it: pros, amateurs, the lot. Biggest draw of the season, and a major's money."
+        : "A big open: pros and amateurs in the same draw. The early races are short, so nobody's safe, the top seeds included.";
+    case 'qualifiers':
+      return 'Ranking money, but only from the venue: qualifying pays nothing. The top eight are waiting there.';
+    case 'masters':
+      return 'The Masters. Invitation only, the top sixteen, no qualifying, no amateurs. The best on the tour. Enjoy it.';
+    case 'championship':
+      return 'The Championship. The big one. The top sixteen wait at the venue; everyone else has to qualify to meet them.';
+    default:
+      return "The Tour Finals. Only the top eight get here. You've earned this.";
+  }
+}
+
+/** Joe on the draw: how many are in it, where you come in, and who to watch. */
+function drawTalk(state: CareerState, e: TourEvent, run?: CareerRun): string {
+  const f = FORMATS[e.format];
+  const start = run?.start ?? 0;
+  const r = rankOf(state, e.tour) ?? 999;
+  const seeded = hasCard(state, e.tour) && r <= f.seeds;
+  const top = run ? topSeed(run) : null;
+  const t = top && opponent(top.id);
+  const watch = t ? ` ${t.name}'s the top seed. ${t.style}.` : '';
+  if (start > 0)
+    return `${f.entries} players, and you're seeded ${ordinal(r)}: no qualifying for you. Straight into the ${roundName(e, start).toLowerCase()}.${watch}`;
+  if (e.qualifying)
+    return `${f.entries} players, and you're in qualifying: ${e.qualifying === 1 ? 'one round' : `${e.qualifying} rounds`} in the tour hall before you see the venue.${watch}`;
+  if (seeded)
+    return `${f.entries} players, and you're seeded ${ordinal(r)}, so the big names are in other parts of the draw.${watch}`;
+  return `${f.entries} players.${watch}`;
 }
 
 /** Joe's line after a match you won, before the next round. */
@@ -328,41 +382,47 @@ export function betweenRounds(state: CareerState, seed: number, stat?: string): 
   const rng = new Rng(seed);
   const o = opponent(opp.id);
   const left = rounds(e) - run.round;
-  const won = e.field
-    ? left === 1
+  const won =
+    e.qualifying && run.round === e.qualifying && left > 3
       ? pick(rng, [
-          `One more. Win this and you're in the last ${leftAfter(e, rounds(e))}.`,
-          "One match from a tour card, kid. Don't think about the card. Think about the next shot.",
-          "That's the hard part done. Now the hardest part.",
+          'Through qualifying! Now the venue: proper crowd, proper tables. Enjoy it, and then win.',
+          "That's qualifying done. You're in the main draw, kid. The money starts here.",
         ])
-      : left === 2
-        ? pick(rng, [
-            `Last ${leftAfter(e, run.round)}. Two more and you're through.`,
-            'Halfway there. The room gets quieter from here.',
-          ])
-        : pick(rng, ['Nice work.', 'Job done.', 'Through. No fuss, no drama. I like that.'])
-    : left === 1
-      ? pick(rng, [
-          'One more. Just one more.',
-          "You're in the final, kid. Breathe.",
-          "Final's yours to take. Don't look at the trophy yet.",
-          "That's the hard part done. Now the hardest part.",
-        ])
-      : left === 2
-        ? pick(rng, [
-            "Semi-finals. Now we're talking.",
-            'Last four. The room gets quieter from here.',
-            'Good. Two more like that and we celebrate.',
-          ])
-        : pick(rng, [
-            'Nice work.',
-            "That's more like it.",
-            'Job done.',
-            'Good. Keep that going.',
-            'Through. No fuss, no drama. I like that.',
-            "That'll do. Don't celebrate, there's more to play.",
-            'Tidy. Get a drink of water and sit down.',
-          ]);
+      : e.field
+        ? left === 1
+          ? pick(rng, [
+              `One more. Win this and you're in the last ${leftAfter(e, rounds(e))}.`,
+              "One match from a tour card, kid. Don't think about the card. Think about the next shot.",
+              "That's the hard part done. Now the hardest part.",
+            ])
+          : left === 2
+            ? pick(rng, [
+                `Last ${leftAfter(e, run.round)}. Two more and you're through.`,
+                'Halfway there. The room gets quieter from here.',
+              ])
+            : pick(rng, ['Nice work.', 'Job done.', 'Through. No fuss, no drama. I like that.'])
+        : left === 1
+          ? pick(rng, [
+              'One more. Just one more.',
+              "You're in the final, kid. Breathe.",
+              "Final's yours to take. Don't look at the trophy yet.",
+              "That's the hard part done. Now the hardest part.",
+            ])
+          : left === 2
+            ? pick(rng, [
+                "Semi-finals. Now we're talking.",
+                'Last four. The room gets quieter from here.',
+                'Good. Two more like that and we celebrate.',
+              ])
+            : pick(rng, [
+                'Nice work.',
+                "That's more like it.",
+                'Job done.',
+                'Good. Keep that going.',
+                'Through. No fuss, no drama. I like that.',
+                "That'll do. Don't celebrate, there's more to play.",
+                'Tidy. Get a drink of water and sit down.',
+              ]);
   const next =
     opp.id === topSeed(run)?.id
       ? `${o.name} next, in the ${roundName(e, run.round).toLowerCase()}. Top seed. ${o.style}. This is the one.`
@@ -537,17 +597,19 @@ export function debrief(
   }
 
   const lost = exit && o ? roundName(e, reached).toLowerCase() : '';
+  // Byes aren't wins: count from the round you came in at.
+  const wins = reached - (before.run?.start ?? 0);
   const how = champion
     ? ''
     : !o
-      ? reached === 0
+      ? wins === 0
         ? 'Out in the first match.'
-        : `You won ${reached === 1 ? 'a match' : `${reached} matches`} before going out.`
-      : reached === 0
+        : `You won ${wins === 1 ? 'a match' : `${wins} matches`} before going out.`
+      : wins === 0
         ? pick(rng, [`${o.name} put you out in the ${lost}.`, `Out in the ${lost}, to ${o.name}.`])
         : pick(rng, [
-            `You won ${reached === 1 ? 'one match' : `${reached} matches`}, then ${o.name} had you in the ${lost}.`,
-            `${reached === 1 ? 'One win' : `${reached} wins`}, then out to ${o.name} in the ${lost}.`,
+            `You won ${wins === 1 ? 'one match' : `${wins} matches`}, then ${o.name} had you in the ${lost}.`,
+            `${wins === 1 ? 'One win' : `${wins} wins`}, then out to ${o.name} in the ${lost}.`,
           ]);
   const record =
     !champion && o && !rival && w + l >= 2
@@ -614,6 +676,8 @@ export function bookingPitch(state: CareerState, e: CareerEvent, seed: number): 
   const rng = new Rng(seed + state.log.length);
   if (isTourEvent(e) && e.kind === 'qschool')
     return `Q-School's on: the ${e.title}, ${drawSize(e)} players. Make the last ${leftAfter(e, rounds(e))} and you've got a ${tourDef(e.tour).name} card. That's the whole job.`;
+  if (isTourEvent(e) && wildcard(state, e))
+    return `A wildcard: someone's pulled out of the ${e.title}, and the place is yours. No card needed. Main tour, kid.`;
   if (!state.log.length)
     return `First booking: the ${e.title}. ${gameName(e)[0]!.toUpperCase()}${gameName(e).slice(1)}. Let's see what you've got.`;
   return pick(rng, [
@@ -667,7 +731,9 @@ export const markRead = (s: CareerState, id: string): CareerState => ({
 
 /** Enters an event with Joe's target and pre-event talk. */
 export function enterEvent(state: CareerState, e: CareerEvent, seed: number, booked = false): CareerState {
-  const target = targetFor(state, e);
+  // Tour events have their own draw: the ranking decides who plays, and the seeds skip qualifying.
+  const base = isTourEvent(e) ? enterDraw(e, drawFor(state, e, seed, true), seed) : enter(e, seed);
+  const target = targetFor(state, e, base.start ?? 0);
   const c = cost(state, e, booked);
   const covered = joeCovers(e, booked);
   const paid =
@@ -680,8 +746,6 @@ export function enterEvent(state: CareerState, e: CareerEvent, seed: number, boo
         : isTourEvent(e)
           ? `Entry £${c.fee}, travel and hotel £${c.travel}. You're a pro now: you pay your own way.`
           : `Entry and travel: £${c.total}.`;
-  // Tour events have their own field: the ranking decides who plays.
-  const base = isTourEvent(e) ? enterField(e, fieldFor(state, e, seed, true), seed) : enter(e, seed);
   const talk = [...preTalk(state, e, target, seed, base), ...(paid ? [paid] : [])];
   const run = { ...base, target, talk, booked };
   return { ...pay(state, e, booked), run };
@@ -789,7 +853,45 @@ function endWeek(s0: CareerState, played: string | null): CareerState {
       ),
     );
   }
-  return offers(out);
+  return wildcards(offers(out));
+}
+
+/**
+ * A wildcard this week: someone has pulled out of a main-tour event and Joe has got you the place.
+ * One letter per event, with who pulled out and why.
+ */
+function wildcards(s: CareerState): CareerState {
+  let out = s;
+  for (const e of tourWeekEvents(out)) {
+    if (!wildcard(out, e) || hasMessage(out, `wildcard-${e.id}`)) continue;
+    const rng = new Rng(out.seed + e.week * 131 + e.season * 977 + e.tour.length);
+    const pros = ranking(out, e.tour)
+      .filter((x) => x.id !== YOU)
+      .slice(4, 24);
+    const out1 = pros.length ? pick(rng, pros).id : tourField(e.tour)[8]?.id;
+    if (!out1) continue;
+    const who = opponent(out1).name;
+    const why = pick(rng, [
+      'with a bad back',
+      "with a wrist that won't behave",
+      'for a family wedding',
+      'with the flu',
+      'after a row with the organisers',
+      'with their cue in pieces after the airport',
+    ]);
+    out = send(
+      out,
+      message(
+        `wildcard-${e.id}`,
+        `Wildcard: the ${e.title}`,
+        `${who} has pulled out of the ${e.title} ${why}, and I've talked them into giving you the place. ` +
+          `It's ${/^[AEIOU]/.test(tourDef(e.tour).name) ? 'an' : 'a'} ${tourDef(e.tour).name} event: ranking money, proper players, and you don't need a card for it. ` +
+          "The entry's waived, you pay your travel. It's on the Calendar this week instead of the Challenge event, " +
+          'if you want it. I would.',
+      ),
+    );
+  }
+  return out;
 }
 
 /** Joe's offers, when you've earned them: a sponsor each season, and a nickname once. */
@@ -1356,7 +1458,7 @@ export function nextGoal(s: CareerState): string {
     const r = rankOf(s, m.tour) ?? 999;
     return r <= MAJOR_FIELD
       ? `Win a major on the ${tourDef(m.tour).name}. You're ${ordinal(r)} in the ranking.`
-      : `Top ${MAJOR_FIELD} on the ${tourDef(m.tour).name} ranking for the majors (you're ${ordinal(r)}).`;
+      : `Top ${MAJOR_FIELD} on the ${tourDef(m.tour).name} ranking for the Masters, and seeded at the Championship (you're ${ordinal(r)}).`;
   }
   if (canSpecialise(s)) return 'Choose your tours on the Tours tab: one, or two.';
   const shut = VENUES.find((v) => !tierOpen(s, v.tier));

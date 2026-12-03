@@ -113,6 +113,7 @@ import {
 import {
   careerEvent,
   eventBreaks,
+  venueAt,
   venueOf,
   loadCareer,
   matchLevel,
@@ -243,9 +244,9 @@ function freePlayRoom(id: RoomId | undefined): RoomWant {
   return roomFor(id && isFreePlayRoom(id) ? id : 'club');
 }
 
-/** A career event's room: the same every time you go back. */
-function venueRoom(e: CareerEvent): RoomWant {
-  const v = venueOf(e);
+/** A career event's room (the tour hall for qualifying): the same every time you go back. */
+function venueRoom(e: CareerEvent, round = 0): RoomWant {
+  const v = venueAt(e, round);
   const seed = [...v.id].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
   return { id: v.room, seed, name: v.name, event: e.title };
 }
@@ -640,7 +641,11 @@ function openMatch(m: Match): void {
   // match in the room chosen for it.
   const ce = config.career && careerEvent(config.career.event);
   const opened = ce ? unlockRoom(venueOf(ce).room) : false;
-  roomWant = ce ? venueRoom(ce) : config.drill ? practiceRoom() : freePlayRoom(config.room);
+  roomWant = ce
+    ? venueRoom(ce, config.career?.round ?? 0)
+    : config.drill
+      ? practiceRoom()
+      : freePlayRoom(config.room);
   resetTurnState();
   endChallenge();
   setTable(GAMES.find((g) => g.id === config.game) ?? GAMES[0]!);

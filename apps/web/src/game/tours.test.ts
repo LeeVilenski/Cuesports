@@ -105,7 +105,8 @@ describe('tour events', () => {
     expect(tourEventById('lion-9ball')).toBeUndefined();
     expect(kindsInWeek(MAJOR_WEEKS[0]!)).toContain('major');
     expect(kindsInWeek(WEEKS)).toEqual(['qschool', 'finals']);
-    expect(tourEvent('pool', 1, 1, 'ranking').raceTo).toHaveLength(4);
+    // Pool's ranking events are big opens: 64 players, six rounds, short races early on.
+    expect(tourEvent('pool', 1, 1, 'ranking').raceTo).toEqual([2, 2, 3, 3, 4, 4]);
     expect(tourEvent('billiards', 1, 1, 'challenge').target).toBeGreaterThan(0);
   });
 });

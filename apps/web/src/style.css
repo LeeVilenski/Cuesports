@@ -2789,6 +2789,86 @@ body {
 .menu .ranking .cash {
   font-variant-numeric: tabular-nums;
 }
+.menu .tour-season-wrap h4 {
+  margin: 14px 0 6px;
+}
+.menu .tour-season {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.menu .tour-season li {
+  display: flex;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 3px solid transparent;
+}
+.menu .tour-season li.k-major {
+  border-left-color: var(--yellow);
+}
+.menu .tour-season li.k-finals {
+  border-left-color: #c9a227;
+  background: rgba(246, 189, 22, 0.06);
+}
+.menu .tour-season li.now {
+  background: rgba(255, 255, 255, 0.1);
+}
+.menu .tour-season li.past {
+  opacity: 0.6;
+}
+.menu .tour-season .wk {
+  min-width: 2.6em;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.menu .tour-season li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.menu .tour-season small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.menu .tour-season em {
+  font-style: normal;
+  font-size: 13px;
+  color: var(--yellow);
+}
+.menu .draw-path {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.menu .draw-path li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 14px;
+}
+.menu .draw-path li strong {
+  min-width: 9em;
+}
+.menu .draw-path li.won {
+  color: #8fe3a8;
+}
+.menu .draw-path li.lost {
+  color: var(--muted);
+  text-decoration: line-through;
+}
 .menu .tile.picked {
   outline: 3px solid var(--yellow);
   outline-offset: 2px;
