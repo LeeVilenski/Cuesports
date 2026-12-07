@@ -338,7 +338,7 @@ describe("Joe's expectations", () => {
   it('expects more of a player ranked near the top', () => {
     const low = targetModel(onTour(), rk);
     const top = targetModel(onTour({ tourMoney: { pool: { '1': { [YOU]: 1e6 } } } }), rk);
-    expect(top.reasons.join(' ')).toMatch(/1st on the ranking/);
+    expect(top.reasons.join(' ')).toMatch(/At your ranking/);
     expect(top.target).toBeGreaterThan(low.target);
   });
 

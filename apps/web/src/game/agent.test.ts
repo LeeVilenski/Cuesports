@@ -59,7 +59,9 @@ describe('Old Joe', () => {
     // The rules primer is the opening screen's, not part of the talk.
     expect(lines.join(' ')).not.toMatch(/Never played it\?/);
     expect(gamePrimer(e)).toMatch(/Red, then a colour/);
-    expect(lines.join(' ')).toMatch(/make the final|win 2 matches/i);
+    // The target is on the card under the talk, so the talk doesn't repeat it.
+    expect(lines.join(' ')).not.toMatch(/make the final|win 2 matches/i);
+    expect(lines.every((l) => /^[A-Z"']/.test(l))).toBe(true);
   });
 
   it('says why the target is what it is, and lays out the format', () => {

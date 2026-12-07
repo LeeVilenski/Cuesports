@@ -320,9 +320,9 @@ export function tourCalendar(tour: TourId, season: number): TourEvent[] {
 }
 
 /** An event's format in a line: what it is and who gets in. */
-export function formatLine(e: TourEvent): string {
+export function formatLine(e: TourEvent, size = true): string {
   const f = FORMATS[e.format];
-  return `${f.name}, ${f.entries} players. ${f.entry}.`;
+  return size ? `${f.name}, ${f.entries} players. ${f.entry}.` : `${f.name}. ${f.entry}.`;
 }
 
 /** Where you'd come into a main-tour event as things stand: seeded, qualifying, a wildcard, or not at all. */

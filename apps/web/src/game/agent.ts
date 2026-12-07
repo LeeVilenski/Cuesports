@@ -196,12 +196,29 @@ function gameAbout(e: CareerEvent): [string, string] {
       "Three-cushion. No pockets at all. It's geometry with a cue.",
       'Hit both other balls, with at least three cushions before the second one. One point each time.',
     ],
+    'straight-pool': [
+      "Straight pool. Fourteen and one: no ball's worth more than another, so it's all about the next shot.",
+      'Call any ball, any pocket. One point a ball. With one left, the other fourteen go back up and you keep going.',
+    ],
+    'chinese-8ball': [
+      'Chinese eight-ball. Big table, tight pockets, and the break has to be a proper one.',
+      'Stripes or solids, then the black. Foul and they get ball in hand anywhere.',
+    ],
+    'balkline-47-2': [
+      'Balkline. Carom with lines on the cloth, so you can\'t just nurse them along one cushion.',
+      'Hit both other balls. Leave them both in one panel and you only get a couple of shots before one has to come out.',
+    ],
+    'balkline-71-2': [
+      'Balkline. Carom with lines on the cloth, so you can\'t just nurse them along one cushion.',
+      'Hit both other balls. Leave them both in one panel and you only get a couple of shots before one has to come out.',
+    ],
     pyramid: [
       "Russian pyramid. Pockets barely wider than the balls. Hit 'em firm and hit 'em straight.",
       'Any ball can be potted, by any ball. First to eight wins the frame.',
     ],
   };
-  return about[e.game] ?? [`${gameName(e)} this week.`, ''];
+  const name = gameName(e);
+  return about[e.game] ?? [`${name[0]!.toUpperCase()}${name.slice(1)} this week.`, ''];
 }
 
 /**
@@ -335,8 +352,8 @@ export function targetModel(state: CareerState, e: CareerEvent, start = 0): Targ
         expected = (expected + byRank) / 2;
         reasons.push(
           byRank > expected - 0.5
-            ? `You're ${ordinal(r)} on the ranking. A player ranked there should be reaching the ${roundName(e, byRank).toLowerCase()}.`
-            : `You're ${ordinal(r)} on the ranking, and I'm not asking for more than that's worth.`,
+            ? `At your ranking, you should be reaching the ${roundName(e, byRank).toLowerCase()}.`
+            : "At your ranking, I'm not asking for more than that.",
         );
       }
     }
@@ -407,8 +424,9 @@ export function formatFacts(e: CareerEvent, run?: CareerRun): { label: string; v
     },
     {
       label: 'Matches',
-      value:
-        first === last
+      value: e.target
+        ? `one game to ${e.target} points`
+        : first === last
           ? `${race(first)} throughout`
           : `${race(first)} at first, ${race(last)} in the ${e.field ? 'last round' : 'final'}`,
     },
@@ -488,23 +506,22 @@ export function preTalk(
     isTourEvent(e) && e.kind !== 'challenge' && e.kind !== 'qschool'
       ? drawTalk(state, e, run)
       : t && e.field
-        ? `${drawSize(e)} players, and ${t.name}'s the top seed. ${t.style}. Different section, so you won't meet.`
+        ? `${t.name}'s the top seed. ${t.style}. Different section, so you won't meet.`
         : t
           ? pick(rng, [
-              `${drawSize(e)} players. ${t.name}'s the top seed, in the other half. ${t.style}.`,
+              `${t.name}'s the top seed, in the other half. ${t.style}.`,
               `Watch out for ${t.name}. Top seed. If you're both still standing at the end, it's you and them.`,
             ])
-          : `${drawSize(e)} players.`;
+          : '';
   const want = targetText(e, target);
+  // The target itself is on the card under the talk, so Joe only sets the tone here.
+  void want;
   const ask =
     state.confidence < 30
-      ? `I need you to ${want}. I mean it, kid.`
+      ? "I need a result here. I mean it, kid."
       : state.confidence >= 75
-        ? pick(rng, [`I think you can ${want}. People are watching now.`, `Go and ${want}. You're ready.`])
-        : pick(rng, [
-            `I want you to ${want}.`,
-            `${want[0]!.toUpperCase()}${want.slice(1)}, and I'll be happy.`,
-          ]);
+        ? pick(rng, ["I think you've got this one. People are watching now.", "You're ready. Go and show them."])
+        : pick(rng, ["You know what I want from this one.", "Hit my target and I'll be happy."]);
   const tour = isTourEvent(e)
     ? {
         challenge: 'Every round you win is ranking money.',
@@ -518,24 +535,25 @@ export function preTalk(
       }[e.kind]
     : null;
   const nick = state.nickname ? [`Go on, ${state.nickname}. Show them why they call you that.`] : [];
-  return [opener, gameAbout(e)[0], field, ...(tour ? [tour] : []), ask, ...nick];
+  return [opener, gameAbout(e)[0], field, ...(tour ? [tour] : []), ask, ...nick].filter(Boolean);
 }
 
 /** What kind of event it is, in Joe's words. */
 function formatTalk(e: TourEvent): string {
+  // The format note above the talk gives the size of the draw and who's in it: Joe adds what it means.
   switch (e.format) {
     case 'open32':
-      return 'Ranking money, and the whole tour is here. Every round you win moves you up the table.';
+      return 'Ranking money. Every round you win moves you up the table.';
     case 'open64':
       return e.kind === 'major'
-        ? "The big open of the year. Everyone's in it: pros, amateurs, the lot. Biggest draw of the season, and a major's money."
-        : "A big open: pros and amateurs in the same draw. The early races are short, so nobody's safe, the top seeds included.";
+        ? "The big open of the year, and a major's money."
+        : "The early races are short, so nobody's safe, the top seeds included.";
     case 'qualifiers':
-      return 'Ranking money: a little for a qualifying win, the real money at the venue. The top eight are waiting there.';
+      return 'A little money for a qualifying win, the real money at the venue.';
     case 'masters':
-      return 'The Masters. Invitation only, the top sixteen, no qualifying, no amateurs. The best on the tour. Enjoy it.';
+      return 'The Masters. No qualifying, no amateurs. The best on the tour. Enjoy it.';
     case 'championship':
-      return 'The Championship. The big one. The top sixteen wait at the venue; everyone else has to qualify to meet them.';
+      return 'The Championship. The big one.';
     default:
       return "The Tour Finals. Only the top eight get here. You've earned this.";
   }
@@ -551,12 +569,12 @@ function drawTalk(state: CareerState, e: TourEvent, run?: CareerRun): string {
   const t = top && opponent(top.id);
   const watch = t ? ` ${t.name}'s the top seed. ${t.style}.` : '';
   if (start > 0)
-    return `${f.entries} players, and you're seeded ${ordinal(r)}: no qualifying for you. Straight into the ${roundName(e, start).toLowerCase()}.${watch}`;
+    return `You're seeded ${ordinal(r)}: no qualifying for you.${watch}`;
   if (e.qualifying)
-    return `${f.entries} players, and you're in qualifying: ${e.qualifying === 1 ? 'one round' : `${e.qualifying} rounds`} in the tour hall before you see the venue.${watch}`;
+    return `You're in qualifying: the tour hall first, then the venue.${watch}`;
   if (seeded)
-    return `${f.entries} players, and you're seeded ${ordinal(r)}, so the big names are in other parts of the draw.${watch}`;
-  return `${f.entries} players.${watch}`;
+    return `You're seeded ${ordinal(r)}, so the big names are in other parts of the draw.${watch}`;
+  return watch.trim();
 }
 
 /** Joe's line after a match you won, before the next round. */
