@@ -409,7 +409,9 @@ export class MatchHud {
   showNomination(ball: string | null, manual: boolean, visible: boolean): void {
     this.callBtn.hidden = !visible;
     if (!visible) return;
-    this.callBtn.textContent = ball ? `Nominate: ${ballWord(ball)}${manual ? '' : ' (auto)'}` : 'Nominate a ball';
+    this.callBtn.textContent = ball
+      ? `Nominate: ${ballWord(ball)}${manual ? '' : ' (auto)'}`
+      : 'Nominate a ball';
     this.callBtn.classList.toggle('on', manual);
   }
 
