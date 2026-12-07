@@ -163,8 +163,8 @@ export function gameName(e: CareerEvent): string {
   return names[e.game] ?? e.game;
 }
 
-/** A line about the game, and a reminder of how it works for the first time you play it. */
-function gameLines(e: CareerEvent, firstTime: boolean): string[] {
+/** Joe's line about the game, and how it's played (for the first time you ever play it). */
+function gameAbout(e: CareerEvent): [string, string] {
   const about: Partial<Record<MatchGame, [string, string]>> = {
     'nine-ball': [
       "Nine-ball. Rack 'em, break 'em, run 'em out, and don't you dare leave the nine hanging.",
@@ -197,8 +197,15 @@ function gameLines(e: CareerEvent, firstTime: boolean): string[] {
       'Any ball can be potted, by any ball. First to eight wins the frame.',
     ],
   };
-  const [line, rules] = about[e.game] ?? [`${gameName(e)} this week.`, ''];
-  return firstTime && rules ? [line, `Never played it? ${rules}`] : [line];
+  return about[e.game] ?? [`${gameName(e)} this week.`, ''];
+}
+
+/**
+ * How the game is played, in a couple of sentences: shown on the event's opening screen the first
+ * time you ever play it (on this device, whatever the career), or null if Joe has nothing to add.
+ */
+export function gamePrimer(e: CareerEvent): string | null {
+  return gameAbout(e)[1] || null;
 }
 
 /** What Joe expects, as a phrase: "win a match", "make the semis", "win it". */
@@ -246,6 +253,92 @@ export function targetFor(state: CareerState, e: CareerEvent, start = 0): number
   return Math.max(start + 1, Math.min(n, start + t));
 }
 
+/** Where a tier is, in Joe's words. */
+const TIER_PLACES = ['the pubs', 'the clubs', 'the halls', 'the arena'];
+
+/**
+ * Why Joe set the target he did, in his words: each part of targetFor's reckoning that applied.
+ * Kept next to targetFor so the two can't drift apart.
+ */
+export function targetReasons(state: CareerState, e: CareerEvent, target: number, start = 0): string[] {
+  const n = rounds(e);
+  if (isTourEvent(e) && e.kind === 'qschool')
+    return [
+      `It's all about the card, and the card goes to everyone who makes the last ${leftAfter(e, QSCHOOL_CARD_ROUND)}. ` +
+        "There's nothing else to play for this week.",
+    ];
+  if ((state.best[e.id] ?? 0) >= n)
+    return ["You won this the last time you played it. Champions don't hand their titles back: defend it."];
+  const { played, titles } = record(state, e.tier);
+  const where = isTourEvent(e) ? 'on the tour' : `in ${TIER_PLACES[e.tier] ?? 'events like this'}`;
+  const out: string[] = [];
+  if (played === 0) out.push(`It's your first event ${where}. Win a match and you've shown you belong.`);
+  else if (played < 2) out.push(`One event ${where} under your belt. Time to start going a round further.`);
+  else
+    out.push(
+      `You've played ${played} events ${where} now. Every couple you play, I expect another round out of you.`,
+    );
+  if (titles > 0)
+    out.push(
+      `You've won ${titles === 1 ? 'a title' : `${titles} titles`} ${where}, so you know how to go deep.`,
+    );
+  if (state.confidence >= 75) out.push("And the way you're playing, I'm raising the bar a notch.");
+  if (start > 0)
+    out.push(
+      `You're seeded into the ${roundName(e, start).toLowerCase()}: byes aren't wins, so I'm counting from there.`,
+    );
+  if (target >= n && !e.field)
+    out.push("Nothing short of the trophy will do, and you're good enough to get it.");
+  return out;
+}
+
+/** The format of an event, as label and value pairs: the game, the draw, the races and the money. */
+export function formatFacts(e: CareerEvent, run?: CareerRun): { label: string; value: string }[] {
+  const n = rounds(e);
+  const races = e.raceTo.slice(0, n);
+  const race = (r: number) => (e.game === 'snooker' ? `best of ${r * 2 - 1}` : `race to ${r}`);
+  const first = races[0] ?? 1;
+  const last = races[n - 1] ?? first;
+  const facts = [
+    { label: 'Game', value: gameName(e)[0]!.toUpperCase() + gameName(e).slice(1) },
+    { label: 'Venue', value: venueOf(e).name },
+    {
+      label: 'Draw',
+      value: `${drawSize(e)} players, ${n} round${n === 1 ? '' : 's'}${
+        e.field ? `, playing down to the last ${leftAfter(e, n)}` : ''
+      }`,
+    },
+    {
+      label: 'Matches',
+      value:
+        first === last
+          ? `${race(first)} throughout`
+          : `${race(first)} at first, ${race(last)} in the ${e.field ? 'last round' : 'final'}`,
+    },
+  ];
+  if (e.qualifying)
+    facts.push({
+      label: 'Qualifying',
+      value: `${e.qualifying === 1 ? 'One round' : `${e.qualifying} rounds`} before the venue`,
+    });
+  if (run?.start)
+    facts.push({ label: 'You start', value: `In the ${roundName(e, run.start).toLowerCase()} (seeded)` });
+  return facts;
+}
+
+/**
+ * Joe's target while you're still in the event, for a glance mid-tournament: "Target: make the
+ * semis · 1 more win", or "Target met" once you've got there. Null outside an event.
+ */
+export function targetProgress(run: CareerRun | null | undefined): string | null {
+  const e = run && careerEvent(run.event);
+  if (!run || !e || run.target === undefined) return null;
+  const want = `Target: ${targetText(e, run.target)}`;
+  const more = run.target - run.round;
+  if (more <= 0) return `${want} · target met`;
+  return `${want} · ${more} more win${more === 1 ? '' : 's'}`;
+}
+
 /** How confidence moves for a result against the target. */
 export function confidenceDelta(reached: number, target: number, champion: boolean): number {
   const diff = reached - target;
@@ -279,7 +372,6 @@ export function preTalk(
 ): string[] {
   const rng = new Rng(seed);
   const venue = venueOf(e);
-  const firstTime = !state.log.some((l) => careerEvent(l.event)?.game === e.game);
   const holder = (state.best[e.id] ?? 0) >= rounds(e);
   const opener = isTourEvent(e)
     ? tourStanding(state, e)
@@ -329,7 +421,7 @@ export function preTalk(
       }[e.kind]
     : null;
   const nick = state.nickname ? [`Go on, ${state.nickname}. Show them why they call you that.`] : [];
-  return [opener, ...gameLines(e, firstTime), field, ...(tour ? [tour] : []), ask, ...nick];
+  return [opener, gameAbout(e)[0], field, ...(tour ? [tour] : []), ask, ...nick];
 }
 
 /** What kind of event it is, in Joe's words. */
@@ -754,7 +846,8 @@ export function enterEvent(state: CareerState, e: CareerEvent, seed: number, boo
           ? `Entry £${c.fee}, travel and hotel £${c.travel}. You're a pro now: you pay your own way.`
           : `Entry and travel: £${c.total}.`;
   const talk = [...preTalk(state, e, target, seed, base), ...(paid ? [paid] : [])];
-  const run = { ...base, target, talk, booked };
+  const why = targetReasons(state, e, target, base.start ?? 0);
+  const run = { ...base, target, talk, why, booked };
   return { ...pay(state, e, booked), run };
 }
 

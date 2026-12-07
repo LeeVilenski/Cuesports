@@ -11,6 +11,9 @@ import {
   restWeek,
   playMatch,
   preTalk,
+  gamePrimer,
+  targetReasons,
+  formatFacts,
   statLine,
   targetFor,
   targetText,
@@ -53,9 +56,24 @@ describe('Old Joe', () => {
     const e = careerEvent('club-snooker')!;
     const lines = preTalk(newCareer(), e, 2, 5);
     expect(lines.join(' ')).toMatch(/Corner Pocket Six-Reds/);
-    // First time at snooker: a reminder of the rules.
-    expect(lines.join(' ')).toMatch(/Never played it\?/);
+    // The rules primer is the opening screen's, not part of the talk.
+    expect(lines.join(' ')).not.toMatch(/Never played it\?/);
+    expect(gamePrimer(e)).toMatch(/Red, then a colour/);
     expect(lines.join(' ')).toMatch(/make the final|win 2 matches/i);
+  });
+
+  it('says why the target is what it is, and lays out the format', () => {
+    const e = careerEvent('club-snooker')!;
+    const fresh = targetReasons(newCareer(), e, targetFor(newCareer(), e));
+    expect(fresh.join(' ')).toMatch(/first event in the clubs/);
+    const seasoned = play(play(play(newCareer(), 'club-snooker', 1), 'club-snooker', 1), 'club-snooker', 4);
+    const again = targetReasons(seasoned, e, targetFor(seasoned, e));
+    expect(again.join(' ')).toMatch(/defend it/);
+    const s = enterEvent(newCareer(), e, 3);
+    expect(s.run!.why).toEqual(fresh);
+    const facts = formatFacts(e, s.run!);
+    expect(facts.map((f) => f.label)).toEqual(['Game', 'Venue', 'Draw', 'Matches']);
+    expect(facts[3]!.value).toMatch(/best of/);
   });
 
   it('is the same for the same seed', () => {

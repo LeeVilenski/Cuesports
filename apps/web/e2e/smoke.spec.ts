@@ -570,12 +570,22 @@ test('career: meets Old Joe, enters an event and shows the bracket', async ({ pa
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   // Joe's booking: a pub event, free.
   await page.getByRole('button', { name: 'Take it' }).click();
+  // The event opens on its format, the rules (first time at the game), and Joe's target and why.
+  await expect(page.locator('.format-facts')).toContainText('4 players, 2 rounds');
+  await expect(page.locator('.primer')).toBeVisible();
+  await expect(page.locator('.joe-why strong')).toHaveText('Make the final');
+  await expect(page.locator('.joe-why li').first()).toContainText('first event');
+  await page.getByRole('button', { name: 'See the draw' }).click();
   await expect(page.locator('.bracket .slot')).toHaveCount(6);
   // His talk, the target and the walk-on card.
-  await expect(page.locator('.joe-target')).toHaveText('Target: make the final');
+  await expect(page.locator('.joe-target')).toHaveText('Target: make the final · 1 more win');
   await expect(page.locator('.walk-on')).toContainText('You vs');
   await page.getByRole('button', { name: /^Play the semi-final/ }).click();
   await page.waitForFunction(() => window.__cuesports?.state().match?.score.length === 2);
+  // The target is in the pause menu too, without leaving the match.
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.locator('.pause-target')).toContainText('Target: make the final');
+  await page.getByRole('button', { name: /^Resume/ }).click();
   // Locked items in the customiser until won.
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: /^Home/ }).click();

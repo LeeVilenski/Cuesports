@@ -1709,7 +1709,11 @@ const hud = new Hud({
   onUndo: undo,
   onMenu: () => {
     hud.closeSheets();
-    menu.open('pause', { inMatch: match !== null, canSave: last !== null && !viewer });
+    menu.open('pause', {
+      inMatch: match !== null,
+      canSave: last !== null && !viewer,
+      career: !!match?.config.career,
+    });
   },
 });
 app.append(hud.root);

@@ -384,6 +384,10 @@ export interface CareerRun {
   status: 'playing' | 'won' | 'out';
   /** Old Joe's target: matches he expects you to win in this event (see agent.ts). */
   target?: number;
+  /** Why Joe set the target he did (his reasons, in his words). */
+  why?: string[];
+  /** The event's opening screen (format, target and why) has been seen. */
+  opened?: boolean;
   /** Old Joe's talk before the event, and after the last match you played in it. */
   talk?: string[];
   /** His verdict once the event is over for you. */

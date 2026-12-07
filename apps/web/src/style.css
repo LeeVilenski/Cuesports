@@ -3792,3 +3792,81 @@ body.result-open .match-hud .xp-pop {
 :where(.h500) .result-quote {
   margin-bottom: 8px;
 }
+
+/* An event's opening screen: the format, a rules primer the first time, and Joe's target and why. */
+.menu .event.opening .scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.menu .format-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-line);
+}
+.menu .format-facts dt {
+  color: var(--muted);
+  font-size: 13px;
+  align-self: baseline;
+}
+.menu .format-facts dd {
+  margin: 0;
+  font-weight: 700;
+}
+.menu .primer {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(47, 111, 220, 0.15);
+  border: 1px solid rgba(47, 111, 220, 0.4);
+}
+.menu .primer p {
+  margin: 4px 0 0;
+}
+.menu .joe-why {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid var(--yellow);
+}
+.menu .joe-why > small {
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 11px;
+}
+.menu .joe-why > strong {
+  font-size: 20px;
+  color: var(--yellow);
+}
+.menu .joe-why ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.menu .joe-why li + li {
+  margin-top: 4px;
+}
+
+/* The pause menu in a career event: Joe's target, so you needn't leave the match to check it. */
+.pause-target {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(246, 189, 22, 0.1);
+  border: 1px solid rgba(246, 189, 22, 0.35);
+}
+.pause-target small {
+  color: var(--muted);
+}
+.pause-target strong {
+  color: var(--yellow);
+}
