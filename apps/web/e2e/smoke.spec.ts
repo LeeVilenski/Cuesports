@@ -219,7 +219,13 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   const after = await page.evaluate(() => window.__cuesports.state().match!);
   expect(after.turn.isBreak).toBe(false);
   expect(after.message).not.toMatch(/\{p\d\}/);
-  const shown = await page.evaluate(() => document.querySelector<HTMLElement>('.toast')!.dataset.shown);
+  // A rack won on the break (a golden break) puts its message on the result sheet instead, which
+  // clears the toast in the same moment.
+  const shown = await page.evaluate(() =>
+    document.querySelector<HTMLElement>('.result-sheet')!.hidden
+      ? document.querySelector<HTMLElement>('.toast')!.dataset.shown
+      : '1',
+  );
   expect(
     shown,
     `toast after the break (message "${after.message}"): ${await page.evaluate(() =>
