@@ -1,6 +1,7 @@
 import { makeBall, simulate, type BallState } from '@cuesports/physics';
 import {
   canPlaceCueBall,
+  headStringX,
   ENGLISH_POOL,
   INTERNATIONAL_RULES,
   NINE_BALL,
@@ -523,4 +524,34 @@ describe('AI needing snookers', () => {
     }
     expect(hidden).toBeGreaterThanOrEqual(2);
   });
+});
+
+describe('AI safe breaks', () => {
+  it(
+    'opens straight pool with a legal safe break that leaves the cue ball up the head end',
+    { timeout: 60000 },
+    () => {
+      const R = STRAIGHT_POOL as Ruleset<unknown, unknown>;
+      for (const seed of [1, 2]) {
+        const { balls, state, turn } = R.newFrame(R.defaults, new Rng(seed), 0);
+        const ai = chooseShot({
+          ruleset: R,
+          options: R.defaults,
+          state,
+          turn,
+          balls,
+          me: 0,
+          level: 6,
+          seed,
+          now: () => 0,
+        });
+        expect(ai.label).toBe('break off');
+        const before = balls.map((b) => (b.id === 'cue' ? { ...b, pos: ai.place! } : b));
+        const r = simulate(R.table, before, ai.intended, { sampleRate: 0 });
+        const j = R.judge(state, ai.decl, before, r, R.defaults);
+        expect(j.fouls).toEqual([]);
+        expect(j.balls.find((b) => b.id === 'cue')!.pos.x).toBeLessThan(headStringX(R.table));
+      }
+    },
+  );
 });

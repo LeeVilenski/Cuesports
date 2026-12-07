@@ -15,8 +15,14 @@
      the target and searched across a ±5° fan (the cushion doesn't reflect like a mirror). Semi-pro and
      Pro also consider kicks when a ball is hittable.
    - Safeties: soft contacts across the nearest balls on, from thin to full.
-   - Breaks: firm shots at the apex ball. Snooker break-off: thin contacts on the end reds of the pack
-     from the D, with side.
+   - Breaks: firm shots at the apex ball. Snooker break-off: thin contacts (0.86 and 0.92 of a
+     half-ball width) on the two reds at the end of the back row on either side, from two spots in
+     the D, with two amounts of side, at three firm paces. Straight pool and one-pocket open with a
+     safe break: from behind the head string, a thin cut on the end ball of the back row or the
+     second ball down the side of the rack, at three paces, with and without outside side. Break-offs
+     cost up to 400 points for a cue ball left up the table, so the one that returns to the baulk
+     (head) cushion wins. Through the pack the result swings a lot with small errors, so even the
+     best players leave a loose break-off now and then.
    - Ball in hand: cue-ball positions behind the ghost ball on a straight or slightly angled line
      ("anywhere"), or a grid inside the zone (behind the head string, in baulk, in the D).
 2. **Evaluation.** Each candidate is simulated with the real physics and judged by the real ruleset.

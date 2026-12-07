@@ -8,6 +8,7 @@ import {
 } from '@cuesports/physics';
 import {
   canPlaceCueBall,
+  headStringX,
   isSnookered,
   theD,
   type Judgement,
@@ -284,6 +285,12 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
   const targets = input.turn.targets.length ? input.turn.targets : live.map((b) => b.id);
   const targetBalls = live.filter((b) => targets.includes(b.id));
 
+  // Safe breaks: games where the break is a safety (straight pool, one-pocket).
+  if (input.turn.isBreak && SAFE_BREAK_GAMES.has(input.ruleset.id)) {
+    const safe = safeBreaks(input, cue, live, rulesTable);
+    if (safe.length) return safe;
+  }
+
   // Breaks.
   if (input.turn.isBreak) {
     const apex = [...live].sort((a, b) => len(sub(a.pos, cue.pos)) - len(sub(b.pos, cue.pos)))[0]!;
@@ -299,42 +306,47 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
     return cands;
   }
   if (snookerBreakOff(input)) {
+    // The break-off: a thin contact on a red at the back of the pack with side, so the cue ball
+    // goes off the top cushion and a side cushion back to baulk. Through the pack the result swings
+    // a lot with small changes: offer a range of the contacts that can work and let the simulation
+    // (and the robustness re-runs) pick the one that brings the cue ball back most reliably.
     const reds = live.filter((b) => b.id.startsWith('red'));
     const d = theD(rulesTable)!;
-    for (const side of [1, -1]) {
-      const place = { x: d.centre.x - 0.01, y: -side * d.radius * 0.55 };
-      const tip = { a: -side * 0.3, b: 0 };
-      // The side squirts the cue ball off the line of aim. These contacts were set when the cue
-      // squirted twice as much, which carried the ball back onto the end red: aim off by the
-      // squirt once more, so the cue ball still leaves on that line.
-      const squirt = applyStrike(
-        { ...cloneBall(cue), pos: place },
-        { ball: cue.id, aim: 0, elevation: 0, tip, speed: 3 },
-      ).squirt;
-      if (!canPlaceCueBall(rulesTable, input.balls, 'in-d', place)) continue;
-      // The red at the end of the back row on this side, and the next one in.
-      const ordered = [...reds].sort((a, b) => b.pos.x - a.pos.x || side * (b.pos.y - a.pos.y));
-      for (const red of ordered.slice(0, 3)) {
-        const dist = len(sub(red.pos, place));
-        const half = Math.asin(Math.min(1, (cue.radius + red.radius) / dist));
-        const base = Math.atan2(red.pos.y - place.y, red.pos.x - place.x);
-        for (const f of [0.82, 0.9])
-          for (const speed of [2.8, 3.4, 4]) {
-            cands.push({
-              shot: {
-                ball: cueOf(input),
-                aim: base + side * f * half + squirt,
-                elevation: 0,
-                tip,
-                speed,
-              },
-              decl: {},
-              place,
-              label: 'break off',
-            });
+    for (const side of [1, -1])
+      for (const yf of [0.55, 0.8]) {
+        const place = { x: d.centre.x - 0.01, y: -side * d.radius * yf };
+        if (!canPlaceCueBall(rulesTable, input.balls, 'in-d', place)) continue;
+        // The red at the end of the back row on this side, and the next one in.
+        const ordered = [...reds].sort((a, b) => b.pos.x - a.pos.x || side * (b.pos.y - a.pos.y));
+        for (const sideSpin of [0.3, 0.45]) {
+          const tip = { a: -side * sideSpin, b: 0 };
+          // The side squirts the cue ball off the line of aim: aim off by it, so the cue ball
+          // leaves on the line to the contact.
+          const squirt = applyStrike(
+            { ...cloneBall(cue), pos: place },
+            { ball: cue.id, aim: 0, elevation: 0, tip, speed: 3 },
+          ).squirt;
+          for (const red of ordered.slice(0, 2)) {
+            const dist = len(sub(red.pos, place));
+            const half = Math.asin(Math.min(1, (cue.radius + red.radius) / dist));
+            const base = Math.atan2(red.pos.y - place.y, red.pos.x - place.x);
+            for (const f of [0.86, 0.92])
+              for (const speed of [4.2, 5, 6])
+                cands.push({
+                  shot: {
+                    ball: cueOf(input),
+                    aim: base + side * f * half + squirt,
+                    elevation: 0,
+                    tip,
+                    speed,
+                  },
+                  decl: {},
+                  place,
+                  label: 'break off',
+                });
           }
+        }
       }
-    }
     if (cands.length) return cands;
   }
 
@@ -518,6 +530,51 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
           });
         }
     }
+  return cands;
+}
+
+/** Games whose opening break is a safety: the breaker only has to drive balls to a cushion. */
+const SAFE_BREAK_GAMES = new Set(['straight-pool', 'one-pocket']);
+
+/**
+ * The safe break: from behind the head string, clip a ball at the corner of the rack (the end of
+ * the back row, or the second ball down the side) thinly, so two balls go to a cushion and the cue
+ * ball comes off the foot rail and side rail back up the table. The simulation finds which work.
+ */
+function safeBreaks(input: AiInput, cue: BallState, live: BallState[], table: TableSpec): Candidate[] {
+  const cands: Candidate[] = [];
+  const hw = table.playfield.width / 2;
+  const head = headStringX(table);
+  const byX = [...live].sort((a, b) => b.pos.x - a.pos.x);
+  const apex = byX[byX.length - 1];
+  if (!apex) return cands;
+  for (const side of [1, -1]) {
+    // The end ball of the back row on this side, and the second ball down this side of the rack.
+    const back = byX.slice(0, 5).sort((a, b) => side * (b.pos.y - a.pos.y))[0]!;
+    const second = [...live]
+      .filter((b) => side * (b.pos.y - apex.pos.y) > 0.01)
+      .sort((a, b) => a.pos.x - b.pos.x)[0];
+    for (const yf of [0.35, 0.65]) {
+      const place = { x: head - 0.03, y: side * yf * hw };
+      if (!canPlaceCueBall(table, input.balls, 'behind-head-string', place)) continue;
+      for (const t of [back, second]) {
+        if (!t) continue;
+        const dist = len(sub(t.pos, place));
+        const half = Math.asin(Math.min(1, (cue.radius + t.radius) / dist));
+        const base = Math.atan2(t.pos.y - place.y, t.pos.x - place.x);
+        for (const f of [0.65, 0.8, 0.92])
+          for (const speed of [3.2, 4.2, 5.4])
+            for (const a of [0, side * 0.3])
+              cands.push({
+                // Cut on the outside of the ball, so the cue ball runs on round the table.
+                shot: { ball: cue.id, aim: base + side * f * half, elevation: 0, tip: { a, b: 0.1 }, speed },
+                decl: declFor(input, t.id, null, true),
+                place,
+                label: 'break off',
+              });
+      }
+    }
+  }
   return cands;
 }
 
@@ -723,11 +780,14 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
   // Hitting a pot hard makes every error bigger and balls rattle in the jaws; good players avoid it.
   // (Breaks, plants and kicks need the pace.)
   const force = c.label.startsWith('pot') ? Math.max(0, c.shot.speed - 3.5) * 70 : 0;
+  // A safe break-off sends the cue ball back to the baulk (head) cushion, as far from the pack as it
+  // will go.
+  const breakLeave = c.label === 'break off' ? leaveDistance(input.ruleset.table, j.balls, cueOf(input)) : 0;
   // A thin cut or a ball cut down the rail is a riskier pot than its simulation shows: given the
   // choice, a player takes the straightforward one, and the better the player the more they mind
   // (their position play is what tempts them into the hard pot in the first place).
   const risk = Math.max(0, (c.difficulty ?? 1) - 1) * 260 * (1 + 0.25 * sk.position);
-  return score(input, sk, j, beforePoints) - force - risk;
+  return score(input, sk, j, beforePoints) - force - risk - breakLeave;
 }
 
 /**
@@ -757,6 +817,14 @@ function refineKicks(input: AiInput, sk: SkillProfile, scored: { c: Candidate; s
     }
   }
   scored.sort((a, b) => b.s - a.s);
+}
+
+/** Penalty for a break-off's cue ball left up the table: 0 on the baulk cushion, 400 at the far end. */
+function leaveDistance(table: TableSpec, balls: readonly BallState[], cueId: string): number {
+  const cue = balls.find((b) => b.id === cueId);
+  if (!cue || cue.state === 'pocketed') return 0;
+  const hl = table.playfield.length / 2;
+  return 400 * clamp((cue.pos.x + hl - cue.radius) / (2 * hl), 0, 1);
 }
 
 /** A normal error cut off at 2.2 standard deviations: players miss, but rarely wildly. */
