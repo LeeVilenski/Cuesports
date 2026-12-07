@@ -6,6 +6,7 @@ interface Api {
   state(): {
     phase: string;
     balls: { id: string; state: string }[];
+    lagging: { lagger: number } | null;
     match: {
       score: number[];
       turn: {
@@ -361,6 +362,7 @@ test('home screen: Quick match starts straight away and the pause menu returns h
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
+  await page.evaluate(() => window.__cuesports.lag(0));
   await page.getByRole('button', { name: /^Quick match/ }).click();
   await expect(page.locator('.scoreboard')).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
@@ -444,6 +446,7 @@ test('saves a match, shows its stats and replays its shots', async ({ page }) =>
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setup(page);
+  await page.evaluate(() => window.__cuesports.lag(0));
   await page.getByRole('button', { name: /^Start/ }).click();
   await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
   for (let i = 0; i < 2; i++) {
@@ -580,6 +583,8 @@ test('career: meets Old Joe, enters an event and shows the bracket', async ({ pa
   // His talk, the target and the walk-on card.
   await expect(page.locator('.joe-target')).toHaveText('Target: make the final · 1 more win');
   await expect(page.locator('.walk-on')).toContainText('You vs');
+  // You win the lag (it has its own test).
+  await page.evaluate(() => window.__cuesports.lag(0));
   await page.getByRole('button', { name: /^Play the semi-final/ }).click();
   await page.waitForFunction(() => window.__cuesports?.state().match?.score.length === 2);
   // The target is in the pause menu too, without leaving the match.
@@ -680,4 +685,45 @@ test('a match left for the menu picks up again after a reload', async ({ page })
   expect(back.turn).toBe(left.turn);
   expect(back.message).toMatch(/^Welcome back/);
   expect(errors).toEqual([]);
+});
+
+test('lags for the break against the computer, then the match starts', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Play Game/ }).click();
+  await page.getByRole('button', { name: 'Computer', exact: true }).click();
+  await page.getByRole('button', { name: 'Club', exact: true }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.waitForFunction(() => window.__cuesports.state().lagging?.lagger === 0);
+  // Lag until it's decided: you lag, the computer lags, and again if neither counts.
+  for (let i = 0; i < 40; i++) {
+    const s = await page.evaluate(() => {
+      const st = window.__cuesports.state();
+      return { phase: st.phase, lagging: st.lagging, match: st.match !== null };
+    });
+    if (s.match) break;
+    if (s.phase === 'playing') await page.evaluate(() => window.__cuesports.fastForward());
+    else if (s.phase === 'aim' && s.lagging?.lagger === 0)
+      await page.evaluate(() => window.__cuesports.shoot(0.45));
+    await page.waitForTimeout(500);
+  }
+  await page.waitForFunction(() => window.__cuesports.state().match !== null, null, { timeout: 20_000 });
+  await expect(page.locator('.scoreboard')).toContainText('CPU (Club)');
+  expect(await page.evaluate(() => window.__cuesports.state().match!.message)).toMatch(/wins the lag/);
+  expect(errors).toEqual([]);
+});
+
+test('tosses a coin for the break-off in snooker', async ({ page }) => {
+  await setup(page, 'Snooker');
+  await page.getByRole('button', { name: 'Start' }).click();
+  const toss = page.getByRole('dialog', { name: 'Toss for the break' });
+  await expect(toss).toBeVisible();
+  await toss.getByRole('button', { name: 'Heads' }).click();
+  // The winner chooses who breaks off: take the first choice.
+  await expect(toss).toContainText('wins the toss', { timeout: 10_000 });
+  await toss.getByRole('button').first().click();
+  await expect(toss).toBeHidden();
+  await page.waitForFunction(() => window.__cuesports.state().match !== null);
+  expect(await page.evaluate(() => window.__cuesports.state().match!.message)).toMatch(/wins the toss/);
 });

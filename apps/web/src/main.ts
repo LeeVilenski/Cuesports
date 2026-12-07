@@ -5,6 +5,7 @@ import {
   cueClearElevation,
   NATURAL_LIFT,
   layout,
+  makeBall,
   type BallState,
   type ShotInput,
   type ShotResult,
@@ -144,7 +145,18 @@ import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800-italic.css';
-import { chooseDecision, shouldConcedeSnooker, snookerGrit, thinkMs } from '@cuesports/ai';
+import {
+  chooseDecision,
+  judgeLag,
+  lagShot,
+  lagSpot,
+  lagWinner,
+  shouldConcedeSnooker,
+  snookerGrit,
+  thinkMs,
+  type LagOutcome,
+} from '@cuesports/ai';
+import { coinToss } from './ui/coin-toss';
 import { AiClient } from './game/ai-client';
 import {
   advance as tutorialAdvance,
@@ -156,7 +168,14 @@ import {
 } from './game/tutorial';
 import { Coach } from './ui/coach';
 import { resolveTier, TIERS, type TierChoice } from './render/quality';
-import { CAROM_GAMES, DEFAULT_MATCH, Match, type MatchConfig, type MatchSnapshot } from './game/match';
+import {
+  CAROM_GAMES,
+  DEFAULT_MATCH,
+  lagWord,
+  Match,
+  type MatchConfig,
+  type MatchSnapshot,
+} from './game/match';
 import { clearSaved, loadSaved, slotOf, storeSaved, type ResumeSlot } from './game/resume';
 import {
   canPlaceCueBall,
@@ -426,6 +445,20 @@ let lastMine: SavedShot | null = null;
 let aiLinedUp = false;
 /** During a replay, the player who played the shot (they take it again at the table). */
 let replayShooter: number | null = null;
+/**
+ * The lag for the break before a pool match: whose turn it is to lag and how each went. (The
+ * match itself starts once it is decided.)
+ */
+let lagging: {
+  config: MatchConfig;
+  cloth: ClothSpeed;
+  /** The match's room was opened by this event (said once the match starts). */
+  opened: boolean;
+  lagger: 0 | 1;
+  lags: [LagOutcome | null, LagOutcome | null];
+} | null = null;
+/** Bumped when a toss for the break is abandoned, so its answer is ignored. */
+let tossToken = 0;
 /** A replay shows the player down on the shot for this long before the stroke. */
 const REPLAY_PREROLL = 0.9;
 let showGuide = true;
@@ -589,10 +622,10 @@ function buildPlayers(): void {
     restReach: game.table.id.startsWith('snooker') ? 0.85 : 0.8,
   };
   tableFrame = t;
-  const names = viewer?.reel.players ?? (match ? match.config.players : [profile.name, 'Player 2']);
+  const names = viewer?.reel.players ?? (match ?? lagging)?.config.players ?? [profile.name, 'Player 2'];
   const picks = presetsFor(names);
   // A career opponent has a look of their own.
-  const look = (match ?? pausedMatch?.snap)?.config.aiLook;
+  const look = (match ?? lagging ?? pausedMatch?.snap)?.config.aiLook;
   if (look !== undefined && look !== picks[0]) picks[1] = look;
   // Seat 1 is whoever holds the device: their own look and cue (unless watching someone else's).
   const mine = (i: number) => i === 0 && (!viewer || names[0] === profile.name);
@@ -640,15 +673,25 @@ function playerWants(i: number, cue: BallState | undefined, gap: number): Want {
 /** Test hook: who wins the lag in matches started from now on (null: a fair lag). */
 let forcedLag: 0 | 1 | null = null;
 
-/** Starts a match. The lag (or toss) for the first break is played afresh each time. */
+/**
+ * Starts a match. Who breaks first is played for afresh each time: a lag on a pool table, a toss of
+ * a coin for snooker, billiards, pyramid and the carom games.
+ */
 function startMatch(config: MatchConfig, cloth: ClothSpeed = clothSpeed): void {
-  const firstBreak = config.drill ? 0 : (forcedLag ?? (Math.random() < 0.5 ? 0 : 1));
+  if (!config.drill && forcedLag === null) {
+    if (lagWord(config.game) === 'lag') beginLag(config, cloth);
+    else tossForBreak(config, cloth);
+    return;
+  }
+  const firstBreak = config.drill ? 0 : (forcedLag ?? 0);
   openMatch(new Match({ ...config, firstBreak }, (Math.random() * 1e9) | 0, cloth));
 }
 
-/** Puts a match (new, or picked up again) on the table. */
-function openMatch(m: Match): void {
-  const config = m.config;
+/**
+ * Sets up the table a match is played on: the room, the game's table, its cloth and cushions.
+ * Returns whether the room was opened by it (a career venue's room opens for free play).
+ */
+function stageTable(config: MatchConfig, cloth: ClothSpeed): boolean {
   // A career match is played in its venue's room, and opens that room for free play; a free-play
   // match in the room chosen for it.
   const ce = config.career && careerEvent(config.career.event);
@@ -660,14 +703,27 @@ function openMatch(m: Match): void {
       : freePlayRoom(config.room);
   resetTurnState();
   endChallenge();
+  match = null;
   const def = GAMES.find((g) => g.id === config.game) ?? GAMES[0]!;
   setTable(def);
   // The physics plays on the match's own table: its cloth, and in the career its cushions.
-  simTable = withConditions(def.table, m.cloth, config.cushions);
+  simTable = withConditions(def.table, cloth, config.cushions);
   viewer = null;
   pausedMatch = null;
   replayBar.show(null);
   app.classList.remove('viewing');
+  matchHud.showBoard(null);
+  matchHud.showDecision(null);
+  matchHud.showResult(null);
+  return opened;
+}
+
+/** Puts a match (new, or picked up again) on the table. `staged`: the table is already set up. */
+function openMatch(m: Match, staged?: { opened: boolean }): void {
+  const opened = staged ? staged.opened : stageTable(m.config, m.cloth);
+  resetTurnState();
+  lagging = null;
+  targetRings.visible = false;
   match = m;
   // Each player gets their own look, chosen from their name.
   buildPlayers();
@@ -879,7 +935,9 @@ function rerack(): void {
 /** Puts both players straight into place (new rack or table), without walking. */
 function placePlayers(): void {
   const cue = cueBall();
-  players.forEach((p, i) => p.place(i === 0 || match ? playerWants(i, cue, 0.015) : { kind: 'sit' }));
+  players.forEach((p, i) =>
+    p.place(i === 0 || match || lagging ? playerWants(i, cue, 0.015) : { kind: 'sit' }),
+  );
 }
 
 const SNOOKER_VALUE: Record<string, number> = { yellow: 2, green: 3, brown: 4, blue: 5, pink: 6, black: 7 };
@@ -912,6 +970,7 @@ function status(extra = ''): void {
 function shoot(p: number): void {
   if (phase !== 'aim' || aiTurn() || viewer || challenge?.sheet) return;
   if (match && (match.turn.decision || match.rackResult)) return;
+  if (lagging && (aiBusy || lagAi(lagging.lagger))) return;
   const cue = cueBall();
   if (!cue || cue.state === 'pocketed') return;
   decl = {};
@@ -1176,7 +1235,7 @@ function strike(input: ShotInput, declaration: ShotDeclaration, pullVisual: numb
   // The cue can't pass through the rail or a ball: it is raised until it clears them.
   input = withClearance(input);
   decl = declaration;
-  hud.setPlacingAllowed(!match);
+  hud.setPlacingAllowed(!match && !lagging);
   placing = false;
   hud.setPlacing(false);
   shot = { ...input };
@@ -1341,7 +1400,7 @@ function endPlayback(): void {
   const cue = cueBall();
   ballsView.commit(result);
   // In a challenge a scratch ends the attempt; the table is set up again instead.
-  if (cue && cue.state === 'pocketed' && !challenge && !tutorial) respawnCue(cue);
+  if (cue && cue.state === 'pocketed' && !challenge && !tutorial && !lagging) respawnCue(cue);
   ballsView.showState(balls);
   playing = null;
   phase = 'aim';
@@ -1361,6 +1420,7 @@ function endPlayback(): void {
       .join(' · '),
   );
   if (challenge) challengeShot(result);
+  if (lagging) afterLag(result);
   teach({ type: 'settled', potted: potted.includes('1') });
   dirty = true;
 }
@@ -1586,7 +1646,7 @@ function syncCanReplay(): void {
 
 /** Undo is offered only where it can be used: practice, with a shot to take back. */
 function syncUndo(): void {
-  hud.setUndoAvailable(!match && !challenge && !viewer && !tutorial && last !== null);
+  hud.setUndoAvailable(!match && !challenge && !lagging && !viewer && !tutorial && last !== null);
 }
 
 /** Leaves the table to watch the match's shots, from the latest; "Back to game" returns to it. */
@@ -1784,7 +1844,8 @@ const menu: Menu = new Menu(
   {
     onStart: startMatch,
     onPractice: (id) => setGame(GAMES.find((g) => g.id === id) ?? GAMES[0]!),
-    onRestart: () => (match ? startMatch(match.config) : rerack()),
+    onRestart: () =>
+      match ? startMatch(match.config) : lagging ? startMatch(lagging.config, lagging.cloth) : rerack(),
     onConcede: () => {
       if (!match || phase !== 'aim') return;
       // Against the computer it's you giving up, whoever is at the table; between two people on
@@ -2369,8 +2430,129 @@ function challengeShot(result: ShotResult): void {
   c.sheet();
 }
 
+// ---------------------------------------------------------------------------------------------
+// Who breaks: the lag (pool) and the toss (snooker, billiards, pyramid, carom)
+
+/** Whether the computer plays the lag for player `i`. */
+const lagAi = (i: 0 | 1): boolean => i === 1 && !!lagging && lagging.config.ai !== null;
+
+/** The lag for the break: each player in turn sends a ball up the table and back. */
+function beginLag(config: MatchConfig, cloth: ClothSpeed): void {
+  const opened = stageTable(config, cloth);
+  lagging = { config, cloth, opened, lagger: 0, lags: [null, null] };
+  buildPlayers();
+  setUpLag();
+}
+
+/** Puts the lagging player's ball behind the head string, aimed up the table. */
+function setUpLag(): void {
+  const L = lagging;
+  if (!L) return;
+  const t = game.table;
+  targetRings.visible = L.lags[0]?.ok === true && L.lagger === 1;
+  balls = [makeBall('cue', t.balls.cue, lagSpot(t, L.lagger, headStringX(t)))];
+  cueId = 'cue';
+  resetSpin();
+  shot = { ...shot, ball: 'cue', aim: 0 };
+  ballsView.setBalls(balls);
+  last = null;
+  playing = null;
+  phase = 'aim';
+  placing = false;
+  hud.setPlacing(false);
+  hud.setPlacingAllowed(false);
+  replayShooter = L.lagger;
+  placePlayers();
+  rig.snap();
+  syncUndo();
+  syncCanReplay();
+  const name = L.config.players[L.lagger];
+  status(`Lag for the break · ${name}`);
+  if (!lagAi(L.lagger)) {
+    matchHud.say(
+      `${name}, lag for the break: send your ball to the far cushion and back. The one that stops nearer this end breaks.`,
+      7000,
+    );
+    hud.setBusy(false);
+    return;
+  }
+  matchHud.say(`${name} lags.`, 2500);
+  aiBusy = true;
+  hud.setBusy(true);
+  const id = ++aiTurnId;
+  window.setTimeout(() => {
+    if (lagging !== L || aiTurnId !== id || phase !== 'aim') return;
+    const ball = balls[0]!;
+    const s = lagShot(simTable, ball, L.config.ai ?? 3, (Math.random() * 1e9) | 0, L.config.aiTraits);
+    aiBusy = false;
+    strike(s, {}, 0.5);
+  }, 1400);
+}
+
+/** A lag has stopped: judge it, then the other player lags, or the match starts. */
+function afterLag(result: ShotResult): void {
+  const L = lagging;
+  if (!L) return;
+  const o = judgeLag(simTable, result, 'cue');
+  L.lags[L.lagger] = o;
+  const name = L.config.players[L.lagger];
+  matchHud.say(
+    o.ok ? `${name}: ${Math.round(o.distance * 100)} cm off the cushion.` : `${name}'s ball ${o.fault}.`,
+    3000,
+  );
+  const ball = balls.find((b) => b.id === 'cue');
+  if (L.lagger === 0) {
+    // A ring marks where the first lag stopped, for the second to beat.
+    if (o.ok && ball) showTarget({ x: ball.pos.x, y: ball.pos.y, r: [ball.radius + 0.006, 0, 0] });
+    L.lagger = 1;
+    window.setTimeout(() => lagging === L && phase === 'aim' && setUpLag(), 1800);
+    return;
+  }
+  const first = L.lags[0]!;
+  const winner = lagWinner(first, o);
+  if (winner === null) {
+    matchHud.say(`${!first.ok && !o.ok ? 'Neither lag counts' : 'Dead level'}: lag again.`, 3500);
+    L.lags = [null, null];
+    L.lagger = 0;
+    window.setTimeout(() => lagging === L && phase === 'aim' && setUpLag(), 2400);
+    return;
+  }
+  matchHud.say(`${L.config.players[winner]} wins the lag and breaks.`, 3500);
+  window.setTimeout(() => {
+    if (lagging !== L) return;
+    openMatch(new Match({ ...L.config, firstBreak: winner }, (Math.random() * 1e9) | 0, L.cloth), {
+      opened: L.opened,
+    });
+  }, 2400);
+}
+
+/** The toss for the break: the rack is set, a coin is tossed, and the winner chooses who breaks. */
+function tossForBreak(config: MatchConfig, cloth: ClothSpeed): void {
+  const opened = stageTable(config, cloth);
+  balls = layout(game.table, game.layout, (Math.random() * 1e6) | 0);
+  ballsView.setBalls(balls);
+  buildPlayers();
+  placePlayers();
+  rig.snap();
+  hud.setBusy(true);
+  status('Toss for the break');
+  const token = ++tossToken;
+  void coinToss(app, {
+    players: config.players,
+    ai: [false, config.ai !== null],
+    breakWord: config.game === 'snooker' ? 'break off' : 'break',
+  }).then((firstBreak) => {
+    if (token !== tossToken) return;
+    openMatch(new Match({ ...config, firstBreak }, (Math.random() * 1e9) | 0, cloth), { opened });
+  });
+}
+
 function endChallenge(): void {
   challenge = null;
+  // A lag or toss for the break left part way is dropped too.
+  lagging = null;
+  tossToken++;
+  for (const t of app.querySelectorAll('.toss')) t.remove();
   targetRings.visible = false;
   if (tutorial) {
     tutorial = null;
@@ -3398,7 +3580,7 @@ function updatePlayers(dt: number, cue: BallState | undefined): void {
   const back = 0.015 + pull * 0.22;
   const gap = phase === 'striking' ? Math.max(0, back * (1 - (Math.max(0, strikeT) / 0.09) ** 2)) : back;
   players.forEach((p, i) => {
-    const inMatch = match !== null;
+    const inMatch = match !== null || lagging !== null;
     // Practice has one player; the chairs come out for matches.
     p.chair.visible = inMatch;
     const here = i === 0 || inMatch;
@@ -3463,7 +3645,8 @@ let offlineReady = false;
 let updateWaiting = false;
 const showStatus = (): void =>
   menu.setStatus(updateWaiting ? { offline: offlineReady, update: applyUpdate } : { offline: offlineReady });
-const busy = (): boolean => match !== null || challenge !== null || tutorial !== null || viewer !== null;
+const busy = (): boolean =>
+  match !== null || challenge !== null || lagging !== null || tutorial !== null || viewer !== null;
 function applyUpdate(): void {
   void updateSW(true);
 }
@@ -3546,6 +3729,7 @@ void navigator.storage?.persist?.().catch(() => false);
     phase,
     balls,
     shot,
+    lagging: lagging ? { lagger: lagging.lagger } : null,
     match: match
       ? {
           score: match.score,
