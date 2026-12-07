@@ -121,11 +121,13 @@ function gainChip(g: GainItem): HTMLElement {
   );
 }
 
+/** A ball in words: every red is just "red" (the ids red1, red2… are only for the engine). */
+export const ballWord = (id: string): string => (/^red\d*$/.test(id) ? 'red' : id);
+
 /** What a snooker player is on, in words. */
-function onLabel(turn: Turn): string {
+export function onLabel(turn: Pick<Turn, 'mustNominate' | 'targets'>): string {
   if (turn.mustNominate) return 'a colour';
-  if (turn.targets.length > 1 && turn.targets.every((t) => t.startsWith('red'))) return 'red';
-  return turn.targets[0] ?? '';
+  return ballWord(turn.targets[0] ?? '');
 }
 
 /** Scoreboard, shot messages and the match sheets (setup, push-out decision, rack result). */
@@ -407,7 +409,7 @@ export class MatchHud {
   showNomination(ball: string | null, manual: boolean, visible: boolean): void {
     this.callBtn.hidden = !visible;
     if (!visible) return;
-    this.callBtn.textContent = ball ? `Nominate: ${ball}${manual ? '' : ' (auto)'}` : 'Nominate a ball';
+    this.callBtn.textContent = ball ? `Nominate: ${ballWord(ball)}${manual ? '' : ' (auto)'}` : 'Nominate a ball';
     this.callBtn.classList.toggle('on', manual);
   }
 
