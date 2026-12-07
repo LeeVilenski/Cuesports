@@ -290,8 +290,9 @@ function group(id: string): 'circuit' | TourId | null {
 }
 
 /**
- * Your rivals: in each group (the circuit, each tour), the player who has beaten you most, as long
- * as they've beaten you at least twice and lead the head-to-head.
+ * Your rivals: in each group (the circuit, each tour), the player who has beaten you most. Someone
+ * becomes a rival once they've beaten you more than once, and a win or two back doesn't end it: it
+ * lasts until you've beaten them twice more than they've beaten you.
  */
 export function rivals(
   s: CareerState,
@@ -299,9 +300,9 @@ export function rivals(
   const best = new Map<string, { id: string; won: number; lost: number }>();
   for (const [id, [won, lost]] of Object.entries(s.h2h)) {
     const g = group(id);
-    if (!g || lost < 2 || lost <= won) continue;
+    if (!g || lost < 2 || won >= lost + 2) continue;
     const cur = best.get(g);
-    if (!cur || lost - won > cur.lost - cur.won || (lost - won === cur.lost - cur.won && lost > cur.lost))
+    if (!cur || lost > cur.lost || (lost === cur.lost && lost - won > cur.lost - cur.won))
       best.set(g, { id, won, lost });
   }
   return [...best.entries()].map(([g, r]) => ({ ...r, group: g as 'circuit' | TourId }));

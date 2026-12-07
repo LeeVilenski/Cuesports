@@ -112,18 +112,22 @@ describe('rivals', () => {
   it('are the players who keep beating you, and Joe names them', () => {
     let s: CareerState = { ...newCareer() };
     expect(rivals(s)).toEqual([]);
-    s = { ...s, h2h: { gaz: [1, 3], priya: [2, 2], 'pool-3': [0, 2] } };
+    s = { ...s, h2h: { gaz: [1, 3], priya: [1, 1], 'pool-3': [0, 2] } };
     const r = rivals(s);
     expect(r.map((x) => x.id).sort()).toEqual(['gaz', 'pool-3']);
+    // Beaten once is not a rivalry.
     expect(isRival(s, 'priya')).toBe(false);
-    // Three defeats to the same player brings a message.
+    // A win back doesn't end it, nor does drawing level: only turning it round by two does.
+    expect(isRival({ ...s, h2h: { gaz: [3, 3] } }, 'gaz')).toBe(true);
+    expect(isRival({ ...s, h2h: { gaz: [5, 3] } }, 'gaz')).toBe(false);
+    // The second defeat to the same player brings Joe's message.
     let t: CareerState = { ...newCareer(), h2h: {} };
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       t = enterEvent({ ...t, run: null }, careerEvent('lion-9ball')!, 1);
       const opp = t.run!.entrants[1]!.id;
       t = { ...t, h2h: { ...t.h2h, [opp]: [0, i] } };
       t = playMatch(t, false, 2);
-      if (i === 2) expect(t.inbox.some((m) => m.id === `nemesis-${opp}`)).toBe(true);
+      expect(t.inbox.some((m) => m.id === `nemesis-${opp}`)).toBe(i === 1);
     }
   });
 

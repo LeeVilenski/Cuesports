@@ -1192,7 +1192,9 @@ function milestones(
         `revenge-${oppId}-${w0 + 1}`,
         `${opponent(oppId).name}, beaten`,
         `You finally got ${opponent(oppId).name}. I watched their face when the last ball went down. ` +
-          `It's ${w0 + 1}-${l0} now. Still behind, but they'll be thinking about you on the drive home.`,
+          (w0 + 1 < l0
+            ? `It's ${w0 + 1}-${l0} now. Still behind, but they'll be thinking about you on the drive home.`
+            : `It's ${w0 + 1}-${l0}: level. One win doesn't settle a rivalry, mind. Get clear of them.`),
       ),
     );
   // A slump: three events under target in a row.
@@ -1483,17 +1485,25 @@ export function playMatch(
               .join(', ')}. Bigger players, longer matches.`,
         ),
       );
-  // Three defeats to the same player: Joe names a nemesis.
-  if (!won && (s.h2h[opp.id]?.[1] ?? 0) === 3 && (s.h2h[opp.id]?.[0] ?? 0) < 3)
+  // Beaten by the same player again and they become your rival: Joe names them, once.
+  if (
+    !won &&
+    isRival(s, opp.id) &&
+    !isRival(before, opp.id) &&
+    !s.inbox.some((m) => m.id === `nemesis-${opp.id}`)
+  ) {
+    const [w, l] = s.h2h[opp.id] ?? [0, 0];
+    const times = l === 2 ? 'twice' : `${l} times`;
     s = send(
       s,
       message(
         `nemesis-${opp.id}`,
         `${opponent(opp.id).name} has your number`,
-        `That's three times ${opponent(opp.id).name} has beaten you. ${opponent(opp.id).style}, and they know it gets to you. ` +
-          "They're your rival now. Next time you draw them, I want to see you enjoy it.",
+        `That's ${times} ${opponent(opp.id).name} has beaten you${w ? `, against your ${w}` : ''}. ${opponent(opp.id).style}, and they know it gets to you. ` +
+          "They're your rival now, and one win won't change that. Next time you draw them, I want to see you enjoy it.",
       ),
     );
+  }
   // Beating the top seed for the first time: the talk of the venue.
   if (won && before.run && opp.id === topSeed(before.run)?.id && !(before.h2h[opp.id]?.[0] ?? 0))
     s = send(
