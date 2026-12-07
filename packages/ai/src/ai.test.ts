@@ -10,6 +10,7 @@ import {
   SNOOKER,
   STRAIGHT_POOL,
   TEN_BALL,
+  theD,
   type Ruleset,
   type RotationState,
   type SnookerState,
@@ -199,6 +200,35 @@ describe('AI in snooker', () => {
     const before = balls.map((b) => (b.id === 'cue' ? { ...b, pos: ai.place! } : b));
     const r = simulate(SNOOKER.table, before, ai.shot, { sampleRate: 0 });
     expect(shotFacts(r).firstContact).toMatch(/^red/);
+  });
+
+  it('breaks off softly: a few reds off the pack and the cue ball back in baulk', { timeout: 60000 }, () => {
+    for (const seed of [1, 2]) {
+      const { balls, state, turn } = SNOOKER.newFrame(SNOOKER.defaults, new Rng(seed), 1);
+      const ai = chooseShot({
+        ruleset: SNOOKER as Ruleset<unknown, unknown>,
+        options: SNOOKER.defaults,
+        state,
+        turn,
+        balls,
+        me: 1,
+        level: 7,
+        seed,
+        now: () => 0,
+      });
+      expect(ai.label).toBe('break off');
+      const before = balls.map((b) => (b.id === 'cue' ? { ...b, pos: ai.place! } : b));
+      const r = simulate(SNOOKER.table, before, ai.intended, { sampleRate: 0 });
+      expect(shotFacts(r).firstContact).toMatch(/^red/);
+      const moved = r.final.filter((b) => {
+        const o = before.find((x) => x.id === b.id)!;
+        return b.id.startsWith('red') && Math.hypot(b.pos.x - o.pos.x, b.pos.y - o.pos.y) > 0.05;
+      });
+      expect(moved.length).toBeLessThanOrEqual(6);
+      expect(r.final.some((b) => b.state === 'pocketed')).toBe(false);
+      const cue = r.final.find((b) => b.id === 'cue')!;
+      expect(cue.pos.x).toBeLessThan(theD(SNOOKER.table)!.centre.x);
+    }
   });
 
   it('nominates the colour it plays at', () => {

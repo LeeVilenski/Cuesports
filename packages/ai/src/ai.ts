@@ -17,7 +17,7 @@ import {
   type ShotDeclaration,
   type Turn,
 } from '@cuesports/rules';
-import { Rng, type TableSpec, type Vec2 } from '@cuesports/shared';
+import { dot2 as dot, Rng, type TableSpec, type Vec2 } from '@cuesports/shared';
 import {
   ballsOn,
   bestPotEase,
@@ -312,30 +312,64 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
     // (and the robustness re-runs) pick the one that brings the cue ball back most reliably.
     const reds = live.filter((b) => b.id.startsWith('red'));
     const d = theD(rulesTable)!;
+    // A soft, thin contact (as a pro plays it): a few reds come off the pack, not the lot.
     for (const side of [1, -1])
-      for (const yf of [0.55, 0.8]) {
+      for (const [yf, sideSpin] of [
+        [0.3, 0.2],
+        [0.55, 0.5],
+        [0.8, 0.5],
+      ] as const) {
         const place = { x: d.centre.x - 0.01, y: -side * d.radius * yf };
         if (!canPlaceCueBall(rulesTable, input.balls, 'in-d', place)) continue;
-        // The red at the end of the back row on this side, and the next one in.
-        const ordered = [...reds].sort((a, b) => b.pos.x - a.pos.x || side * (b.pos.y - a.pos.y));
-        for (const sideSpin of [0.3, 0.45]) {
-          const tip = { a: -side * sideSpin, b: 0 };
+        // The red at the end of the back row on this side, and the next ones in.
+        // Down the outside of the pack on this side, a thin contact on the end red of one of the
+        // back rows with running side: off the top cushion and the side cushion, back to baulk.
+        // (Rows by distance up the table; the rack isn't perfectly square, so they're grouped.)
+        const xs = [...new Set(reds.map((r) => r.pos.x))].sort((a, b) => b - a);
+        const rows: BallState[][] = [];
+        for (const x of xs) {
+          const row = rows.find((r) => Math.abs(r[0]!.pos.x - x) < cue.radius);
+          const these = reds.filter((r) => r.pos.x === x);
+          if (row) row.push(...these);
+          else rows.push(these);
+        }
+        const ends = rows
+          .slice(0, 3)
+          .map((row) => row.reduce((a, b) => (side * b.pos.y < side * a.pos.y ? b : a)));
+        {
+          const tip = { a: side * sideSpin, b: 0 };
           // The side squirts the cue ball off the line of aim: aim off by it, so the cue ball
           // leaves on the line to the contact.
           const squirt = applyStrike(
             { ...cloneBall(cue), pos: place },
             { ball: cue.id, aim: 0, elevation: 0, tip, speed: 3 },
           ).squirt;
-          for (const red of ordered.slice(0, 2)) {
+          for (const red of ends) {
             const dist = len(sub(red.pos, place));
             const half = Math.asin(Math.min(1, (cue.radius + red.radius) / dist));
             const base = Math.atan2(red.pos.y - place.y, red.pos.x - place.x);
-            for (const f of [0.86, 0.92])
-              for (const speed of [4.2, 5, 6])
+            for (const f of [0.85, 0.92, 0.97]) {
+              // Not past a colour on the way: a whisker off and it's the colour first, a foul.
+              // Checked on the line of aim and on the line it leaves on, either side of the squirt.
+              const grazes = [base - side * f * half, base - side * f * half + squirt].some((aim) => {
+                const dir = { x: Math.cos(aim), y: Math.sin(aim) };
+                return live.some((b) => {
+                  if (b.id.startsWith('red') || b.id === cue.id) return false;
+                  // The colours beside it in the D are behind or alongside, not in the way.
+                  const t = dot(sub(b.pos, place), dir);
+                  if (t < 0.2 || t > dist) return false;
+                  return (
+                    len(sub(b.pos, { x: place.x + dir.x * t, y: place.y + dir.y * t })) <
+                    cue.radius + b.radius + 0.012
+                  );
+                });
+              });
+              if (grazes) continue;
+              for (const speed of [3.5, 4, 4.5, 5])
                 cands.push({
                   shot: {
                     ball: cueOf(input),
-                    aim: base + side * f * half + squirt,
+                    aim: base - side * f * half + squirt,
                     elevation: 0,
                     tip,
                     speed,
@@ -344,6 +378,7 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
                   place,
                   label: 'break off',
                 });
+            }
           }
         }
       }
@@ -782,7 +817,10 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
   const force = c.label.startsWith('pot') ? Math.max(0, c.shot.speed - 3.5) * 70 : 0;
   // A safe break-off sends the cue ball back to the baulk (head) cushion, as far from the pack as it
   // will go.
-  const breakLeave = c.label === 'break off' ? leaveDistance(input.ruleset.table, j.balls, cueOf(input)) : 0;
+  const breakLeave =
+    c.label === 'break off'
+      ? leaveDistance(input.ruleset.table, j.balls, cueOf(input)) + packOpened(before, j.balls)
+      : 0;
   // A thin cut or a ball cut down the rail is a riskier pot than its simulation shows: given the
   // choice, a player takes the straightforward one, and the better the player the more they mind
   // (their position play is what tempts them into the hard pot in the first place).
@@ -819,12 +857,31 @@ function refineKicks(input: AiInput, sk: SkillProfile, scored: { c: Candidate; s
   scored.sort((a, b) => b.s - a.s);
 }
 
-/** Penalty for a break-off's cue ball left up the table: 0 on the baulk cushion, 400 at the far end. */
+/**
+ * Penalty for a break-off that opens the reds: a couple come away from a good one, so beyond that
+ * each red knocked out of the pack counts, and a red potted is a fluke, not a plan (the pack it
+ * leaves open is the opponent's).
+ */
+function packOpened(before: readonly BallState[], after: readonly BallState[]): number {
+  let moved = 0;
+  let dist = 0;
+  for (const b of after) {
+    if (!b.id.startsWith('red')) continue;
+    const o = before.find((x) => x.id === b.id);
+    if (!o) continue;
+    const d = b.state === 'pocketed' ? 1 : Math.hypot(b.pos.x - o.pos.x, b.pos.y - o.pos.y);
+    if (d > 0.05) moved++;
+    dist += d;
+  }
+  return 120 * Math.max(0, moved - 2) + 60 * Math.max(0, dist - 1);
+}
+
+/** Penalty for a break-off's cue ball left up the table: 0 on the baulk cushion, 1200 at the far end. */
 function leaveDistance(table: TableSpec, balls: readonly BallState[], cueId: string): number {
   const cue = balls.find((b) => b.id === cueId);
   if (!cue || cue.state === 'pocketed') return 0;
   const hl = table.playfield.length / 2;
-  return 400 * clamp((cue.pos.x + hl - cue.radius) / (2 * hl), 0, 1);
+  return 1200 * clamp((cue.pos.x + hl - cue.radius) / (2 * hl), 0, 1);
 }
 
 /** A normal error cut off at 2.2 standard deviations: players miss, but rarely wildly. */
