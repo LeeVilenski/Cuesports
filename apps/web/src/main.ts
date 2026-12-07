@@ -133,6 +133,7 @@ import { loadProfile, profilePreset, saveProfile, type Profile } from './game/pr
 import { bestLabel, DRILLS, recordBest, type DrillId } from './game/drills';
 import {
   CHALLENGES,
+  weeklyDrill,
   judgeChallenge,
   loadStars,
   newRun,
@@ -1925,7 +1926,8 @@ const menu: Menu = new Menu(
     onTutorial: () => startTutorial(),
     onCareerTrain: (id) => {
       const t = TRAINING.find((x) => x.id === id);
-      const spec = t && CHALLENGES.find((c) => c.id === t.id);
+      // A new layout each week, harder the better you are at what the drill trains.
+      const spec = t && weeklyDrill(t, career);
       if (t && spec && career.trainingReady) startChallenge(spec, t);
     },
     onChallenge: (id) => {

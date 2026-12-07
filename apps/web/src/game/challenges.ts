@@ -1,5 +1,5 @@
 import type { ShotResult } from '@cuesports/physics';
-import { AMERICAN_POOL_9FT, SNOOKER_12FT, type TableSpec, type Vec2 } from '@cuesports/shared';
+import { AMERICAN_POOL_9FT, Rng, SNOOKER_12FT, type TableSpec, type Vec2 } from '@cuesports/shared';
 import { offCushion } from './feats';
 import { firstContact, type BallAt } from './record';
 
@@ -295,6 +295,158 @@ export const CHALLENGES: ChallengeSpec[] = [
     pressure: { level: 0.6, kind: 'Closing out the rack' },
   },
 ];
+
+// ---------------------------------------------------------------------------------------------
+// Training: the same drills, a different layout each week, and harder as you get better
+
+/** Every ball on the cloth and clear of the others (a layout worth playing). */
+function playable(spec: ChallengeSpec): boolean {
+  const t = spec.table === 'snooker' ? SNOOKER : POOL;
+  const r = t.balls.object.radius;
+  const hl = t.playfield.length / 2 - r;
+  const hw = t.playfield.width / 2 - r;
+  const b = spec.balls.flatMap((x) => (x.length === 3 ? [x] : []));
+  for (let i = 0; i < b.length; i++) {
+    const [, x, y] = b[i]!;
+    if (Math.abs(x) > hl + 1e-4 || Math.abs(y) > hw + 1e-4) return false;
+    for (let j = 0; j < i; j++) if (Math.hypot(x - b[j]![1], y - b[j]![2]) < 2 * r + 0.01) return false;
+  }
+  return true;
+}
+
+/** The same drill on the other side of the table: top and bottom swapped. */
+function mirrored(spec: ChallengeSpec): ChallengeSpec {
+  const flip = (id: string) =>
+    id.startsWith('top-') ? `bottom-${id.slice(4)}` : id.startsWith('bottom-') ? `top-${id.slice(7)}` : id;
+  const out: ChallengeSpec = {
+    ...spec,
+    goal: spec.goal.replace(/\btop corner\b/g, 'bottom corner'),
+    balls: spec.balls.map((b): BallAt => (b.length === 3 ? [b[0], b[1], -b[2]] : b)),
+  };
+  if (spec.pocket) out.pocket = flip(spec.pocket);
+  if (spec.target) out.target = { ...spec.target, y: -spec.target.y };
+  return out;
+}
+
+const shrink = <T extends number[]>(r: T, k: number): T => r.map((v) => v * k) as T;
+
+/**
+ * A training drill for this week: the drill's layout moved about (and sometimes mirrored), and
+ * tougher with `skill` (0 a beginner, 1 the best there is) in the attributes it trains: a thinner
+ * cut, a longer pot, a smaller ring, fewer shots. The same `seed` gives the same layout, so every
+ * attempt in a session is the same shot.
+ */
+export function trainingDrill(id: string, seed: number, skill: number): ChallengeSpec | undefined {
+  const base = CHALLENGES.find((c) => c.id === id);
+  if (!base) return undefined;
+  const k = Math.max(0, Math.min(1, skill));
+  for (let tries = 0; tries < 40; tries++) {
+    const rng = new Rng(seed * 7919 + tries);
+    const spec = varied(base, rng, k);
+    if (playable(spec)) return rng.next() < 0.5 ? mirrored(spec) : spec;
+  }
+  return base;
+}
+
+/** This week's version of a career training drill, for a player with these ratings. */
+export function weeklyDrill(
+  t: { id: string; attrs: readonly string[] },
+  career: { seed: number; season: number; week: number; player: { ratings: Record<string, number> } },
+): ChallengeSpec | undefined {
+  const skill = t.attrs.reduce((a, x) => a + (career.player.ratings[x] ?? 0), 0) / t.attrs.length / 90;
+  return trainingDrill(t.id, career.seed + career.season * 61 + career.week, skill);
+}
+
+function jitter(balls: BallAt[], rng: Rng, by: number): BallAt[] {
+  return balls.map((b): BallAt =>
+    b.length === 3 ? [b[0], b[1] + rng.range(-by, by), b[2] + rng.range(-by, by)] : b,
+  );
+}
+
+function varied(base: ChallengeSpec, rng: Rng, k: number): ChallengeSpec {
+  const spec: ChallengeSpec = { ...base };
+  switch (base.id) {
+    case 'fine-cut':
+      spec.balls = cut(
+        { x: rng.range(0.2, 0.7), y: rng.range(0.15, 0.4) },
+        'top-right',
+        rng.range(63, 68) + 8 * k,
+        rng.range(0.75, 1.1),
+      );
+      break;
+    case 'combination': {
+      const pocket = pocketAt(POOL, 'top-right');
+      const two = { x: rng.range(0.7, 0.92), y: rng.range(0.18, 0.38) };
+      const d = unit(two, pocket);
+      const one = along(along(two, d, -2 * R), d, -rng.range(0.15, 0.3 + 0.15 * k));
+      const d1 = unit(one, along(two, d, -2 * R));
+      const ghost1 = along(one, d1, -2 * R);
+      const side = rng.next() < 0.5 ? -1 : 1;
+      const cue = along(
+        ghost1,
+        rot({ x: -d1.x, y: -d1.y }, side * rng.range(6, 10 + 10 * k)),
+        rng.range(0.5, 0.9),
+      );
+      spec.balls = [at('cue', cue), at('1', one), at('2', two)];
+      break;
+    }
+    case 'long-red':
+      spec.balls = cut(
+        { x: rng.range(0.9, 1.35), y: rng.range(0.25, 0.65) },
+        'top-right',
+        rng.range(0, 6 + 14 * k),
+        rng.range(2.1, 2.5),
+        SNOOKER,
+        'red1',
+      );
+      break;
+    case 'stop-shot':
+    case 'screw-back': {
+      const x = rng.range(-0.4, 0.15);
+      const y = rng.range(-0.42, -0.15);
+      const screw = base.id === 'screw-back';
+      const dist = screw ? rng.range(0.45, 0.58) : rng.range(0.45, 0.7);
+      spec.balls = lineToCorner(x, y, dist);
+      // How far a firm screw comes back drops with the distance to the object ball.
+      const stop = screw ? SCREW_BACK_STOP * rng.range(0.8, 1.1) : dist - 2 * R;
+      spec.target = { ...ringOnLine(x, y, stop), r: shrink(base.target!.r, 1 - (screw ? 0.25 : 0.35) * k) };
+      break;
+    }
+    case 'three-balls':
+      spec.balls = jitter(base.balls, rng, 0.12);
+      spec.limit = k > 0.5 ? 5 : 6;
+      break;
+    case 'rail-cut':
+      spec.balls = [
+        ['cue', rng.range(-1.1, -0.65), tight(POOL.playfield.width / 2, POOL.balls.cue.radius)],
+        ['1', rng.range(0.3, 0.65), rng.range(0.18, 0.34 - 0.1 * k)],
+      ];
+      break;
+    case 'baulk-safety':
+      spec.balls = [
+        ['cue', -tight(SNOOKER.playfield.length / 2, SNOOKER.balls.cue.radius), rng.range(-0.45, 0.45)],
+        ['red1', rng.range(0.6, 1.3), rng.range(-0.55, 0.55)],
+      ];
+      spec.behind = { ...base.behind!, r: shrink(base.behind!.r, 1 - 0.35 * k) };
+      break;
+    case 'rest-cut':
+      spec.balls = [
+        ['cue', rng.range(-0.25, 0.05), rng.range(-0.06, 0.08)],
+        ['red1', rng.range(1.05, 1.4), rng.range(0.3, 0.62)],
+      ];
+      break;
+    case 'pressure-run':
+      spec.balls = jitter(base.balls, rng, 0.12);
+      spec.pressure = { ...base.pressure!, level: 0.6 + 0.3 * k };
+      spec.shots = k > 0.5 ? [3, 3] : base.shots!;
+      break;
+    default:
+      spec.balls = jitter(base.balls, rng, 0.08);
+  }
+  // A tad harder for everyone than the free-play version: one attempt fewer once you're decent.
+  if (spec.kind !== 'clear' && k > 0.4) spec.limit = Math.max(2, base.limit - 1);
+  return spec;
+}
 
 // ---------------------------------------------------------------------------------------------
 // Playing one

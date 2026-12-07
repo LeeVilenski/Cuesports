@@ -1,6 +1,6 @@
 import { layoutChoice, setLayout, type LayoutChoice } from './orient';
 import { SKILLS } from '@cuesports/ai';
-import { CHALLENGES, loadStars, starText } from '../game/challenges';
+import { CHALLENGES, loadStars, starText, weeklyDrill } from '../game/challenges';
 import {
   AGENT,
   booking,
@@ -82,7 +82,6 @@ import {
   BYE,
   breaksText,
   careerEvent,
-  EVENTS,
   isLocked,
   matchLevel,
   nextOpponent,
@@ -2217,7 +2216,7 @@ export class Menu {
     body.append(
       this.joeCard([
         s.trainingReady
-          ? 'One session before your next event. Pick what needs work. The better you do, the more you get out of it.'
+          ? 'One session before your next event. Pick what needs work. I set them up different every week, and the better you get, the harder I make them.'
           : "You've trained already. Play your next event and we'll go again after it.",
       ]),
     );
@@ -2231,7 +2230,7 @@ export class Menu {
     const tiles = h('div', { className: 'tiles' });
     const colours = ['blue', 'orange', 'green', 'red', 'purple', 'teal'];
     TRAINING.forEach((tr, i) => {
-      const c = CHALLENGES.find((x) => x.id === tr.id);
+      const c = weeklyDrill(tr, s);
       if (!c) return;
       const skills = tr.attrs.map((a) => ATTRS.find((x) => x.id === a)!.label).join(' + ');
       tiles.append(

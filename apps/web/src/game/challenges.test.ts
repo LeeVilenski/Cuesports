@@ -1,7 +1,15 @@
 import { cueClearElevation, simulate, type BallState, type ShotInput } from '@cuesports/physics';
 import { AMERICAN_POOL_9FT, SNOOKER_12FT, type TableSpec, type Vec2 } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
-import { CHALLENGES, judgeChallenge, newRun, type ChallengeSpec, type Verdict } from './challenges';
+import {
+  CHALLENGES,
+  judgeChallenge,
+  newRun,
+  trainingDrill,
+  type ChallengeSpec,
+  type Verdict,
+} from './challenges';
+import { TRAINING } from './attributes';
 import { compactBalls, expandBalls } from './record';
 import { chooseTool, type TableFrame } from '../render/character';
 
@@ -83,7 +91,7 @@ function* candidates(t: TableSpec, balls: BallState[], s?: ChallengeSpec): Gener
     const aim = Math.atan2(p.y - cue.pos.y, p.x - cue.pos.x);
     for (const da of offsets)
       for (const b of [0, -0.2, -0.5, 0.4])
-        for (const speed of [1.6, 2, 2.5, 3.4, 5])
+        for (const speed of s?.kind === 'position' ? [1.6, 2, 2.5, 3, 3.4, 4, 5] : [1.6, 2, 2.5, 3.4, 5])
           yield cleared(t, balls, { ball: 'cue', aim: aim + da, elevation: 0, tip: { a: 0, b }, speed });
   }
 }
@@ -235,5 +243,54 @@ describe('training drills', () => {
       status: 'retry',
       message: expect.stringContaining('Hit the red'),
     });
+  });
+});
+
+describe('training each week', () => {
+  it('moves the layout about from week to week, the same all week', () => {
+    for (const { id } of TRAINING) {
+      const a = trainingDrill(id, 1, 0.5)!;
+      expect(trainingDrill(id, 1, 0.5)).toEqual(a);
+      const layouts = new Set([1, 2, 3, 4].map((w) => JSON.stringify(trainingDrill(id, w, 0.5)!.balls)));
+      expect(layouts.size, id).toBeGreaterThan(2);
+    }
+  });
+
+  it('can be done, every week, at its hardest and its easiest', { timeout: 600_000 }, () => {
+    const failed: string[] = [];
+    for (const { id } of TRAINING)
+      for (const skill of [0, 1])
+        for (const week of [1, 2, 3]) {
+          const s = trainingDrill(id, week, skill)!;
+          if (solve(s).verdict.status !== 'won') failed.push(`${id} week ${week} skill ${skill}`);
+        }
+    expect(failed).toEqual([]);
+  });
+
+  it('keeps the rest drill on the rest', () => {
+    for (const week of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const c = trainingDrill('rest-cut', week, 1)!;
+      const balls = startBalls(c);
+      const cue = balls.find((b) => b.id === 'cue')!;
+      const red = balls.find((b) => b.id === c.ball)!;
+      const shot: ShotInput = {
+        ball: 'cue',
+        aim: Math.atan2(red.pos.y - cue.pos.y, red.pos.x - cue.pos.x),
+        elevation: 0,
+        tip: { a: 0, b: 0 },
+        speed: 2,
+      };
+      const snooker: TableFrame = {
+        hl: 1.78,
+        hw: 0.89,
+        hx: 1.95,
+        hy: 1.06,
+        railTop: 0.03,
+        floorZ: -0.8,
+        restReach: 0.85,
+      };
+      const st = { ball: { x: cue.pos.x, y: cue.pos.y }, R: cue.radius, shot, gap: 0.015 };
+      expect(chooseTool(st, snooker).tool, `week ${week}`).toBe('rest');
+    }
   });
 });
