@@ -205,11 +205,11 @@ function gameAbout(e: CareerEvent): [string, string] {
       'Stripes or solids, then the black. Foul and they get ball in hand anywhere.',
     ],
     'balkline-47-2': [
-      'Balkline. Carom with lines on the cloth, so you can\'t just nurse them along one cushion.',
+      "Balkline. Carom with lines on the cloth, so you can't just nurse them along one cushion.",
       'Hit both other balls. Leave them both in one panel and you only get a couple of shots before one has to come out.',
     ],
     'balkline-71-2': [
-      'Balkline. Carom with lines on the cloth, so you can\'t just nurse them along one cushion.',
+      "Balkline. Carom with lines on the cloth, so you can't just nurse them along one cushion.",
       'Hit both other balls. Leave them both in one panel and you only get a couple of shots before one has to come out.',
     ],
     pyramid: [
@@ -518,10 +518,13 @@ export function preTalk(
   void want;
   const ask =
     state.confidence < 30
-      ? "I need a result here. I mean it, kid."
+      ? 'I need a result here. I mean it, kid.'
       : state.confidence >= 75
-        ? pick(rng, ["I think you've got this one. People are watching now.", "You're ready. Go and show them."])
-        : pick(rng, ["You know what I want from this one.", "Hit my target and I'll be happy."]);
+        ? pick(rng, [
+            "I think you've got this one. People are watching now.",
+            "You're ready. Go and show them.",
+          ])
+        : pick(rng, ['You know what I want from this one.', "Hit my target and I'll be happy."]);
   const tour = isTourEvent(e)
     ? {
         challenge: 'Every round you win is ranking money.',
@@ -568,12 +571,9 @@ function drawTalk(state: CareerState, e: TourEvent, run?: CareerRun): string {
   const top = run ? topSeed(run) : null;
   const t = top && opponent(top.id);
   const watch = t ? ` ${t.name}'s the top seed. ${t.style}.` : '';
-  if (start > 0)
-    return `You're seeded ${ordinal(r)}: no qualifying for you.${watch}`;
-  if (e.qualifying)
-    return `You're in qualifying: the tour hall first, then the venue.${watch}`;
-  if (seeded)
-    return `You're seeded ${ordinal(r)}, so the big names are in other parts of the draw.${watch}`;
+  if (start > 0) return `You're seeded ${ordinal(r)}: no qualifying for you.${watch}`;
+  if (e.qualifying) return `You're in qualifying: the tour hall first, then the venue.${watch}`;
+  if (seeded) return `You're seeded ${ordinal(r)}, so the big names are in other parts of the draw.${watch}`;
   return watch.trim();
 }
 
