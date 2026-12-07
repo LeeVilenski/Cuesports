@@ -86,7 +86,7 @@ import {
   type ShotRecord,
 } from './game/record';
 import { openStore } from './game/store';
-import { cuesFor, due, type SoundCue } from './audio/cues';
+import { cuesFor, due, hasNets, type SoundCue } from './audio/cues';
 import { DEFAULT_SOUND, Sound, type SoundSettings } from './audio/sound';
 import { addMatch, clearances, emptyStats, percent, visitTotals, whitewashes } from './game/stats';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
@@ -1200,7 +1200,7 @@ function startPlayback(): void {
   if (!pending) return;
   playing = pending.result;
   playT = 0;
-  shotCues = cuesFor(playing.events);
+  shotCues = cuesFor(playing.events, hasNets(game.table.id));
   // Just before the strike (t = 0), so it is due on the first frame and isn't taken for a jump.
   heardTo = -1e-3;
   phase = 'playing';
@@ -3251,7 +3251,7 @@ function frame(now: number): void {
       for (const c of due(shotCues, heardTo, playT)) {
         sound.play(c);
         // A short buzz as a ball drops.
-        if (c.kind === 'drop' && haptics) navigator.vibrate?.(18);
+        if ((c.kind === 'drop' || c.kind === 'net') && haptics) navigator.vibrate?.(18);
       }
     // The scoreboard's ball rail greys a ball out as it drops.
     if (match && !replaying)

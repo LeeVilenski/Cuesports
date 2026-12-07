@@ -1,7 +1,8 @@
 import { layout, simulate } from '@cuesports/physics';
+import type { PhysicsEvent } from '@cuesports/physics';
 import { AMERICAN_POOL_9FT } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
-import { cueFor, cuesFor, due, loudness, QUIET } from './cues';
+import { cueFor, cuesFor, due, hasNets, loudness, QUIET } from './cues';
 
 describe('sound cues', () => {
   it('gets louder with impact speed, silent when settling', () => {
@@ -56,5 +57,19 @@ describe('synthesised sounds', () => {
       // Each sound dies away by its end.
       expect(Math.abs(x[x.length - 1]!)).toBeLessThan(0.05);
     }
+  });
+});
+
+describe('net pockets', () => {
+  it('a snooker pot drops into the net, and a hard one knocks the leather first', () => {
+    const events = [
+      { type: 'cushion', t: 1, ball: 'red1', segment: 's', kind: 'pocket', speed: 2 },
+      { type: 'pocket', t: 1.1, ball: 'red1', pocket: 'tl' },
+    ] as PhysicsEvent[];
+    expect(cuesFor(events, true).map((c) => c.kind)).toEqual(['knock', 'net']);
+    // A pool table's pocket: the drop recording, and no knock.
+    expect(cuesFor(events).map((c) => c.kind)).toEqual(['drop']);
+    expect(hasNets('snooker-12ft')).toBe(true);
+    expect(hasNets('american-pool-9ft')).toBe(false);
   });
 });

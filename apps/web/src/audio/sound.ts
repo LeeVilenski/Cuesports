@@ -93,7 +93,16 @@ export class Sound {
     this.musicGain = ctx.createGain();
     this.fx.connect(ctx.destination);
     this.musicGain.connect(ctx.destination);
-    for (const kind of ['click', 'strike', 'miscue', 'cushion', 'jaw', 'drop'] as SoundKind[]) {
+    for (const kind of [
+      'click',
+      'strike',
+      'miscue',
+      'cushion',
+      'jaw',
+      'drop',
+      'knock',
+      'net',
+    ] as SoundKind[]) {
       const data = synth(kind, ctx.sampleRate);
       const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
       b.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
