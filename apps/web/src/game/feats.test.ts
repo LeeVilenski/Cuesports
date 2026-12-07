@@ -136,7 +136,7 @@ describe('shotFeats', () => {
     expect(shotFeats(rec({}), [ball(0.2, 'cue', '1')], { ...ctx, leftSnookered: true }).names).toEqual([
       'Left them hooked',
     ]);
-    expect(termsFor('snooker').kick).toBe('Off the cushion!');
+    expect(termsFor('snooker').kick).toBe('Cushion first!');
     expect(termsFor('nine-ball')).toBe(POOL_TERMS);
   });
 

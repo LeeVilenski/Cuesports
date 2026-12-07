@@ -148,10 +148,10 @@ export const ENGLISH_TERMS: ShotTerms = {
   leftSnookered: 'Left them snookered',
 };
 
-/** Snooker and its cousins: there is no "kick" (that's a bad contact); it's off the cushion. */
+/** Snooker and its cousins: a "kick" is a bad contact there, so a kick shot is "cushion first". */
 export const SNOOKER_TERMS: ShotTerms = {
   ...ENGLISH_TERMS,
-  kick: 'Off the cushion!',
+  kick: 'Cushion first!',
 };
 
 /** The vocabulary for a game id. */
