@@ -227,6 +227,51 @@ describe('snooker: fouls', () => {
     const j = R.judge(state(), {}, balls, shot(balls, [strike, rail('cue')]), opts);
     expect(j.fouls).toEqual([]);
   });
+
+  it('playing into a touching ball and moving it is a push stroke', () => {
+    const balls = position({ cue: [0, 0], red1: [2 * spec.radius, 0], black: [1.4, 0] });
+    const j = R.judge(
+      state(),
+      {},
+      balls,
+      shot(balls, [strike, hit('red1', 0.001)], { red1: { x: 0.5, y: 0 } }),
+      opts,
+    );
+    expect(j.fouls.map((f) => f.code)).toEqual(['push-stroke']);
+    expect(j.message).toMatch(/push stroke/);
+    expect(j.state.scores).toEqual([0, 4]);
+  });
+
+  it('a push stroke on a touching colour costs its value', () => {
+    const balls = position({ cue: [0, 0], blue: [2 * spec.radius, 0], red1: [-0.6, 0.3], black: [1.4, 0] });
+    const j = R.judge(
+      state(),
+      {},
+      balls,
+      shot(balls, [strike, hit('blue', 0.001)], { blue: { x: 0.4, y: 0 } }),
+      opts,
+    );
+    expect(j.fouls.some((f) => f.code === 'push-stroke')).toBe(true);
+    expect(j.state.scores).toEqual([0, 5]);
+  });
+
+  it('coming back off a cushion onto the touching ball is a fair hit, not a push', () => {
+    const balls = position({ cue: [0, 0], red1: [2 * spec.radius, 0], black: [1.4, 0] });
+    const j = R.judge(
+      state(),
+      {},
+      balls,
+      shot(balls, [strike, rail('cue', 0.3), hit('red1', 0.8)], { red1: { x: 0.3, y: 0 } }),
+      opts,
+    );
+    expect(j.fouls).toEqual([]);
+  });
+
+  it("playing away from a touching ball that isn't on still has to hit a ball on", () => {
+    const balls = position({ cue: [0, 0], blue: [2 * spec.radius, 0], red1: [-0.6, 0.3], black: [1.4, 0] });
+    const j = R.judge(state(), {}, balls, shot(balls, [strike, rail('cue')]), opts);
+    expect(j.fouls.map((f) => f.code)).toEqual(['no-contact']);
+  });
 });
 
 describe('snooker: free ball', () => {
