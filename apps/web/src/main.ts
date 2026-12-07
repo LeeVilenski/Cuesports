@@ -69,6 +69,7 @@ import { buildTableView, WELL_DEPTH, type TableView } from './render/table-view'
 import { Hud } from './ui/hud';
 import { MatchHud, type CallChoice, type RailSegment, type ResultDetail } from './ui/match-hud';
 import { Menu } from './ui/menu';
+import { appRect, fromApp, initLayout, toApp } from './ui/orient';
 import { ReplayBar, type ReplayCam } from './ui/replay-bar';
 import { EditorBar } from './ui/editor-bar';
 import {
@@ -180,6 +181,11 @@ function loadTierChoice(): TierChoice {
 }
 
 const app = document.getElementById('app')!;
+// Portrait or landscape as the player chose, not as the phone happens to be tilted.
+initLayout(app, () => {
+  resize();
+  hud.syncRotate();
+});
 const tierChoice = loadTierChoice();
 const tier = resolveTier(tierChoice);
 const tierParams = TIERS[tier];
@@ -1937,8 +1943,9 @@ function framePreview(): void {
     rig.persp.clearViewOffset();
     return;
   }
-  const panel = menu.root.querySelector('.sub')?.getBoundingClientRect();
-  if (!panel) return;
+  const sub = menu.root.querySelector('.sub');
+  if (!sub) return;
+  const panel = appRect(sub);
   if (w > 520) {
     // The middle of the space right of the panel, compared with the middle of the screen.
     const dx = (panel.right + w) / 2 - w / 2;
@@ -2852,9 +2859,12 @@ const TAP_MAX_MS = 350;
 const raycaster = new Raycaster();
 const ndc = new Vector2();
 
-function tablePoint(clientX: number, clientY: number): { x: number; y: number } | null {
-  const r = canvas.getBoundingClientRect();
-  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+/** A touch in the game's own coordinates (it may be turned inside the screen: see orient.ts). */
+const ap = (e: PointerEvent): { x: number; y: number } => toApp(e.clientX, e.clientY);
+
+/** The table point under game coordinates (x, y): the canvas fills the game. */
+function tablePoint(x: number, y: number): { x: number; y: number } | null {
+  ndc.set((x / canvas.clientWidth) * 2 - 1, -(y / canvas.clientHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, rig.camera);
   const R = cueBall()?.radius ?? 0.028;
   const hit = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -R), new Vector3());
@@ -2883,10 +2893,10 @@ function aimAtPoint(p: { x: number; y: number }): void {
 canvas.addEventListener('pointerdown', (e) => {
   if (rig.mode === 'free' || aiTurn()) return;
   canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
-  aimDowns.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pointers.set(e.pointerId, { ...ap(e), t: e.timeStamp });
+  aimDowns.set(e.pointerId, ap(e));
   if (pointers.size === 1)
-    strayAim = hud.nearStrokeControls(e.clientX, e.clientY, STRAY_NEAR_PX)
+    strayAim = hud.nearStrokeControls(ap(e).x, ap(e).y, STRAY_NEAR_PX)
       ? { aim: shot.aim, t: performance.now() }
       : null;
   if (stroking) {
@@ -2897,7 +2907,7 @@ canvas.addEventListener('pointerdown', (e) => {
     phase === 'aim' &&
     !placing &&
     !picking &&
-    hud.nearStrokeControls(e.clientX, e.clientY, rig.mode === 'top' ? STRAY_NEAR_PX : undefined)
+    hud.nearStrokeControls(ap(e).x, ap(e).y, rig.mode === 'top' ? STRAY_NEAR_PX : undefined)
   ) {
     // A finger reaching for the power bar or fine aim that lands just beside it doesn't aim. In
     // the top-down view a single tap swings the whole line to where it lands, so the guard there
@@ -2910,7 +2920,7 @@ canvas.addEventListener('pointerdown', (e) => {
   } else if (pointers.size > 2) {
     topGesture = null;
   } else if (phase === 'aim') {
-    const p = tablePoint(e.clientX, e.clientY);
+    const p = tablePoint(ap(e).x, ap(e).y);
     if (picking) {
       if (p) pickAt(p);
     } else if (p && placing && !match) arrangeAt(p);
@@ -2918,8 +2928,7 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (p && rig.mode === 'top')
       topGesture = {
         id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
+        ...ap(e),
         t: e.timeStamp,
         dragging: false,
         angle: null,
@@ -2932,10 +2941,10 @@ canvas.addEventListener('pointermove', (e) => {
   const prev = pointers.get(e.pointerId);
   if (!prev || rig.mode === 'free') return;
   if (aiTurn()) {
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+    pointers.set(e.pointerId, { ...ap(e), t: e.timeStamp });
     return;
   }
-  const cur = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  const cur = { ...ap(e), t: e.timeStamp };
   pointers.set(e.pointerId, cur);
   if (pointers.size >= 2 && pinch) {
     const [a, b] = [...pointers.values()];
@@ -2949,7 +2958,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   if (phase !== 'aim' || picking || stroking || ignored.has(e.pointerId)) return;
   if (placing) {
-    const p = tablePoint(e.clientX, e.clientY);
+    const p = tablePoint(ap(e).x, ap(e).y);
     if (p && grabbed) moveBall(grabbed, p);
     else if (p && !removing) placeCue(p);
   } else if (rig.mode === 'top') {
@@ -2959,7 +2968,7 @@ canvas.addEventListener('pointermove', (e) => {
       if (Math.hypot(cur.x - g.x, cur.y - g.y) < TAP_SLOP_PX) return;
       g.dragging = true;
     }
-    const p = tablePoint(e.clientX, e.clientY);
+    const p = tablePoint(ap(e).x, ap(e).y);
     const angle = p ? angleFromCue(p) : null;
     if (angle === null) return void (g.angle = null);
     if (g.angle !== null) {
@@ -2996,7 +3005,7 @@ const endPointer = (e: PointerEvent, tap: boolean): void => {
   if (g && g.id === e.pointerId) {
     topGesture = null;
     // A clean tap (short, barely moved, nothing else going on) sets the aim at that point.
-    const still = Math.hypot(e.clientX - g.x, e.clientY - g.y) < TAP_SLOP_PX;
+    const still = Math.hypot(ap(e).x - g.x, ap(e).y - g.y) < TAP_SLOP_PX;
     if (
       tap &&
       !g.dragging &&
@@ -3006,7 +3015,7 @@ const endPointer = (e: PointerEvent, tap: boolean): void => {
       phase === 'aim' &&
       rig.mode === 'top'
     ) {
-      const p = tablePoint(e.clientX, e.clientY);
+      const p = tablePoint(ap(e).x, ap(e).y);
       if (p) aimAtPoint(p);
       dirty = true;
     }
@@ -3594,8 +3603,7 @@ void navigator.storage?.persist?.().catch(() => false);
   /** Screen (client) position of a physics-space point on the table, for driving taps in tests. */
   screenOf: (x: number, y: number) => {
     const v = toWorld(x, y, cueBall()?.radius ?? 0.028).project(rig.camera);
-    const r = canvas.getBoundingClientRect();
-    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    return fromApp(((v.x + 1) / 2) * canvas.clientWidth, ((1 - v.y) / 2) * canvas.clientHeight);
   },
   setCamera: (m: CameraMode) => {
     rig.setMode(m);

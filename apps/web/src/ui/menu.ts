@@ -1,3 +1,4 @@
+import { layoutChoice, setLayout, type LayoutChoice } from './orient';
 import { SKILLS } from '@cuesports/ai';
 import { CHALLENGES, loadStars, starText } from '../game/challenges';
 import {
@@ -2546,6 +2547,19 @@ export class Menu {
         this.field('Stroke', stroke.el),
         h('h3', {}, 'Camera'),
         this.field('During shots', shotCam.el),
+        this.field(
+          'Screen',
+          segmented<LayoutChoice>(
+            'Screen',
+            [
+              { value: 'portrait', label: 'Portrait' },
+              { value: 'landscape', label: 'Landscape' },
+              { value: 'auto', label: 'Follow phone' },
+            ],
+            layoutChoice(),
+            (v) => setLayout(v),
+          ).el,
+        ),
         opt('player', 'Show the player at the table'),
         h('h3', {}, 'Accessibility'),
         opt('labels', 'Label coloured balls (Y, G, Br, Bl, P, Bk)'),

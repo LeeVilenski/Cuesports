@@ -10,6 +10,9 @@
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
+  /* 1vw and 1vh of the game, not the screen: orient.ts swaps them when it turns the game. */
+  --vw: 1vw;
+  --vh: 1vh;
   color-scheme: dark;
 }
 
@@ -39,6 +42,38 @@ body {
 #app {
   position: fixed;
   inset: 0;
+}
+
+/*
+ * The game held in the other orientation from the screen's (orient.ts): sized the other way round
+ * and given a quarter turn, clockwise (its top along the screen's right edge) or anticlockwise.
+ */
+#app.turned {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: var(--app-w);
+  height: var(--app-h);
+  transform-origin: 0 0;
+}
+#app.turn-cw {
+  transform: translateX(var(--screen-w)) rotate(90deg);
+}
+#app.turn-ccw {
+  transform: translateY(var(--screen-h)) rotate(-90deg);
+}
+/* The notch and home bar are on the screen's edges, so each of the game's edges takes another's. */
+:root.turn-cw {
+  --safe-t: env(safe-area-inset-right, 0px);
+  --safe-r: env(safe-area-inset-bottom, 0px);
+  --safe-b: env(safe-area-inset-left, 0px);
+  --safe-l: env(safe-area-inset-top, 0px);
+}
+:root.turn-ccw {
+  --safe-t: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-right, 0px);
+  --safe-l: env(safe-area-inset-bottom, 0px);
 }
 
 #app canvas {
@@ -200,7 +235,7 @@ input {
   left: 50%;
   translate: -50% 0;
   bottom: calc(10px + var(--safe-b));
-  width: min(46vw, 420px);
+  width: min(calc(46 * var(--vw)), 420px);
   height: 44px;
   border-radius: 22px;
   background:
@@ -232,7 +267,7 @@ input {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
-  max-width: 30vw;
+  max-width: calc(30 * var(--vw));
 }
 
 .actions > [hidden] {
@@ -245,8 +280,8 @@ input {
   left: 50%;
   top: 50%;
   translate: -50% -50%;
-  width: min(92vw, 380px);
-  max-height: 86vh;
+  width: min(calc(92 * var(--vw)), 380px);
+  max-height: calc(86 * var(--vh));
   overflow-y: auto;
   background: rgba(14, 20, 17, 0.94);
   border: 1px solid var(--glass-line);
@@ -315,31 +350,30 @@ input {
 
 .spin-big {
   display: block;
-  width: min(60vw, 220px);
-  height: min(60vw, 220px);
+  width: min(calc(60 * var(--vw)), 220px);
+  height: min(calc(60 * var(--vw)), 220px);
   margin: 0 auto 8px;
   touch-action: none;
   cursor: crosshair;
 }
 
 /* Portrait: thumb-friendly layout */
-@media (orientation: portrait) {
-  .power {
-    top: auto;
-    bottom: calc(84px + var(--safe-b));
-    height: 38%;
-  }
+/* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
+:where(.o-portrait) .power {
+  top: auto;
+  bottom: calc(84px + var(--safe-b));
+  height: 38%;
+}
 
-  .fine {
-    width: calc(100vw - 180px);
-    left: calc(10px + var(--safe-l));
-    translate: none;
-  }
+:where(.o-portrait) .fine {
+  width: calc(100 * var(--vw) - 180px);
+  left: calc(10px + var(--safe-l));
+  translate: none;
+}
 
-  .actions {
-    bottom: calc(64px + var(--safe-b));
-    max-width: 60vw;
-  }
+:where(.o-portrait) .actions {
+  bottom: calc(64px + var(--safe-b));
+  max-width: calc(60 * var(--vw));
 }
 
 /* Match HUD */
@@ -358,7 +392,7 @@ input {
   top: calc(104px + var(--safe-t));
   left: 50%;
   translate: -50% 0;
-  max-width: min(90vw, 520px);
+  max-width: min(calc(90 * var(--vw)), 520px);
   background: rgba(14, 20, 17, 0.9);
   border: 1px solid var(--glass-line);
   border-radius: 10px;
@@ -403,11 +437,11 @@ input {
 .pressure-badge.calm::before {
   content: none;
 }
-@media (orientation: portrait) {
-  .pressure-badge {
-    bottom: calc(152px + var(--safe-b));
-  }
+/* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
+:where(.o-portrait) .pressure-badge {
+  bottom: calc(152px + var(--safe-b));
 }
+
 @keyframes heartbeat {
   0%,
   60%,
@@ -442,11 +476,10 @@ input {
   padding: 8px;
 }
 
-@media (orientation: portrait) {
-  .chip.push {
-    bottom: calc(64px + var(--safe-b));
-    right: calc(80px + var(--safe-r));
-  }
+/* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
+:where(.o-portrait) .chip.push {
+  bottom: calc(64px + var(--safe-b));
+  right: calc(80px + var(--safe-r));
 }
 
 .chip:disabled {
@@ -459,7 +492,7 @@ input {
   left: 50%;
   translate: -50% 0;
   bottom: calc(62px + var(--safe-b));
-  max-width: 70vw;
+  max-width: calc(70 * var(--vw));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -474,10 +507,9 @@ input {
   gap: 6px;
 }
 
-@media (orientation: portrait) {
-  .chip.call {
-    bottom: calc(112px + var(--safe-b));
-  }
+/* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
+:where(.o-portrait) .chip.call {
+  bottom: calc(112px + var(--safe-b));
 }
 
 /* ---------------------------------------------------------------------------------------------
@@ -902,109 +934,108 @@ input {
 }
 
 /* Narrow screens: the players stack, each name across the width, what wins beside them. */
-@media (max-width: 560px) {
-  .scoreboard .strip {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      'badge a m'
-      'badge b m';
-    height: auto;
-  }
+/* (max-width: 560px), of the game's own shape (orient.ts), not the screen's. */
+:where(.w560) .scoreboard .strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'badge a m'
+    'badge b m';
+  height: auto;
+}
 
-  .scoreboard .badge {
-    grid-area: badge;
-    width: 24px;
-  }
+:where(.w560) .scoreboard .badge {
+  grid-area: badge;
+  width: 24px;
+}
 
-  .scoreboard .bb {
-    width: 15px;
-    height: 15px;
-    font-size: 7px;
-  }
+:where(.w560) .scoreboard .bb {
+  width: 15px;
+  height: 15px;
+  font-size: 7px;
+}
 
-  .scoreboard .side.p0 {
-    grid-area: a;
-    border-bottom: 1px solid var(--sb-line);
-  }
+:where(.w560) .scoreboard .side.p0 {
+  grid-area: a;
+  border-bottom: 1px solid var(--sb-line);
+}
 
-  .scoreboard .side.p1 {
-    grid-area: b;
-    flex-direction: row;
-    padding: 0 0 0 11px;
-  }
+:where(.w560) .scoreboard .side.p1 {
+  grid-area: b;
+  flex-direction: row;
+  padding: 0 0 0 11px;
+}
 
-  .scoreboard .side {
-    height: 21px;
-  }
+:where(.w560) .scoreboard .side {
+  height: 21px;
+}
 
-  .scoreboard .name {
-    max-width: none;
-  }
+:where(.w560) .scoreboard .name {
+  max-width: none;
+}
 
-  .scoreboard .score {
-    margin-left: auto;
-    min-width: 28px;
-    font-size: 15px;
-  }
+:where(.w560) .scoreboard .score {
+  margin-left: auto;
+  min-width: 28px;
+  font-size: 15px;
+}
 
-  .scoreboard .side.p1 .fr {
-    margin: 0 7px 0 0;
-  }
+:where(.w560) .scoreboard .side.p1 .fr {
+  margin: 0 7px 0 0;
+}
 
-  /* The player at the table: a bar down the left edge. */
-  .scoreboard .side.active .name {
-    box-shadow: none;
-  }
+/* The player at the table: a bar down the left edge. */
+:where(.w560) .scoreboard .side.active .name {
+  box-shadow: none;
+}
 
-  .scoreboard .side.active::after {
-    content: '';
-    position: absolute;
-    inset: 4px auto 4px 3px;
-    width: 3px;
-    border-radius: 1px;
-    background: var(--sb-accent);
-  }
+:where(.w560) .scoreboard .side.active::after {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 3px;
+  width: 3px;
+  border-radius: 1px;
+  background: var(--sb-accent);
+}
 
-  .scoreboard .mid {
-    grid-area: m;
-    flex-direction: column;
-    gap: 2px;
-    padding: 0 9px;
-    border-right: 0;
-  }
+:where(.w560) .scoreboard .mid {
+  grid-area: m;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 9px;
+  border-right: 0;
+}
 
-  /* The band always has its own line, and its balls shrink to fit it. */
-  .scoreboard > .band {
-    gap: 3px;
-    padding-inline: 4px;
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
+/* The band always has its own line, and its balls shrink to fit it. */
+:where(.w560) .scoreboard > .band {
+  gap: 3px;
+  padding-inline: 4px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 
-  .scoreboard > .band.rail {
-    flex-wrap: nowrap;
-  }
+:where(.w560) .scoreboard > .band.rail {
+  flex-wrap: nowrap;
+}
 
-  .scoreboard .rail-seg {
-    gap: 2px;
-  }
+:where(.w560) .scoreboard .rail-seg {
+  gap: 2px;
+}
 
-  .scoreboard .rail .rb {
-    flex: 0 1 15px;
-    width: auto;
-    min-width: 11px;
-    height: auto;
-    aspect-ratio: 1;
-    font-size: 8px;
-  }
+:where(.w560) .scoreboard .rail .rb {
+  flex: 0 1 15px;
+  width: auto;
+  min-width: 11px;
+  height: auto;
+  aspect-ratio: 1;
+  font-size: 8px;
 }
 
 /* Shot messages: one small note under the top bar that fades; tap to hide. */
 .toast {
   /* Below the top bar, or below the scoreboard when it is taller (the ball rail, stacked names). */
   top: calc(max(52px, 14px + var(--board-h, 0px)) + var(--safe-t));
-  max-width: min(70vw, 460px);
+  max-width: min(calc(70 * var(--vw)), 460px);
   padding: 4px 10px;
   font-size: 12px;
   line-height: 1.35;
@@ -1019,8 +1050,8 @@ input {
   top: auto;
   bottom: calc(62px + var(--safe-b));
   translate: -50% 0;
-  width: min(94vw, 620px);
-  max-height: 40vh;
+  width: min(calc(94 * var(--vw)), 620px);
+  max-height: calc(40 * var(--vh));
   padding: 8px 12px;
   border-radius: 12px;
   background: rgba(14, 20, 17, 0.9);
@@ -1052,52 +1083,51 @@ input {
 }
 
 /* Short screens (phones in landscape): smaller controls. */
-@media (max-height: 500px) {
-  .icon,
-  .chip,
-  .cams button {
-    min-height: 34px;
-    padding: 5px 10px;
-    font-size: 13px;
-  }
+/* (max-height: 500px), of the game's own shape (orient.ts), not the screen's. */
+:where(.h500) .icon,
+:where(.h500) .chip,
+:where(.h500) .cams button {
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 13px;
+}
 
-  .icon {
-    width: 38px;
-  }
+:where(.h500) .icon {
+  width: 38px;
+}
 
-  .top {
-    top: calc(6px + var(--safe-t));
-  }
+:where(.h500) .top {
+  top: calc(6px + var(--safe-t));
+}
 
-  .toast {
-    top: calc(max(46px, 12px + var(--board-h, 0px)) + var(--safe-t));
-  }
+:where(.h500) .toast {
+  top: calc(max(46px, 12px + var(--board-h, 0px)) + var(--safe-t));
+}
 
-  .power {
-    width: 46px;
-    top: 18%;
-    height: 56%;
-  }
+:where(.h500) .power {
+  width: 46px;
+  top: 18%;
+  height: 56%;
+}
 
-  .spin-mini {
-    width: 48px;
-    height: 48px;
-  }
+:where(.h500) .spin-mini {
+  width: 48px;
+  height: 48px;
+}
 
-  .fine {
-    height: 36px;
-    width: min(34vw, 320px);
-    bottom: calc(6px + var(--safe-b));
-  }
+:where(.h500) .fine {
+  height: 36px;
+  width: min(calc(34 * var(--vw)), 320px);
+  bottom: calc(6px + var(--safe-b));
+}
 
-  .actions {
-    bottom: calc(6px + var(--safe-b));
-  }
+:where(.h500) .actions {
+  bottom: calc(6px + var(--safe-b));
+}
 
-  .decision-sheet,
-  .result-sheet {
-    bottom: calc(48px + var(--safe-b));
-  }
+:where(.h500) .decision-sheet,
+:where(.h500) .result-sheet {
+  bottom: calc(48px + var(--safe-b));
 }
 
 /* =============================================================================================
@@ -1421,7 +1451,7 @@ body {
 /* ---- Home --------------------------------------------------------------------------------- */
 
 .home {
-  width: min(580px, 60vw);
+  width: min(580px, calc(60 * var(--vw)));
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -1785,152 +1815,149 @@ body {
  * ~360–420px of height: the home screen must fit without scrolling. Player / How to play / Settings
  * move up beside the wordmark as icon buttons, which frees a whole row for the tiles.
  */
-@media (orientation: landscape) and (max-height: 500px) {
-  .home {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-auto-rows: auto;
-    align-content: safe center;
-    column-gap: var(--gap);
-  }
+/* (orientation: landscape) and (max-height: 500px), of the game's own shape (orient.ts), not the screen's. */
+:where(.o-landscape.h500) .home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-auto-rows: auto;
+  align-content: safe center;
+  column-gap: var(--gap);
+}
 
-  .home > * {
-    grid-column: 1 / -1;
-  }
+:where(.o-landscape.h500) .home > * {
+  grid-column: 1 / -1;
+}
 
-  .home > .brand {
-    grid-column: 1;
-    grid-row: 1;
-    flex-wrap: nowrap;
-    margin-bottom: 0;
-  }
+:where(.o-landscape.h500) .home > .brand {
+  grid-column: 1;
+  grid-row: 1;
+  flex-wrap: nowrap;
+  margin-bottom: 0;
+}
 
-  .home > .utility {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: center;
-    margin-top: 0;
-  }
+:where(.o-landscape.h500) .home > .utility {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  margin-top: 0;
+}
 
-  .wordmark {
-    font-size: clamp(28px, 8vh, 40px);
-  }
+:where(.o-landscape.h500) .wordmark {
+  font-size: clamp(28px, calc(8 * var(--vh)), 40px);
+}
 
-  .home .ubtn {
-    flex: none;
-    width: 44px;
-    min-height: 40px;
-  }
+:where(.o-landscape.h500) .home .ubtn {
+  flex: none;
+  width: 44px;
+  min-height: 40px;
+}
 
-  .home .ubtn > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+:where(.o-landscape.h500) .home .ubtn > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
-  .home .tile {
-    min-height: clamp(44px, 12.5vh, 80px);
-    padding-block: 4px;
-  }
+:where(.o-landscape.h500) .home .tile {
+  min-height: clamp(44px, calc(12.5 * var(--vh)), 80px);
+  padding-block: 4px;
+}
 
-  .home .welcome {
-    padding: 6px 10px;
-    font-size: 13px;
-  }
+:where(.o-landscape.h500) .home .welcome {
+  padding: 6px 10px;
+  font-size: 13px;
+}
 
-  .home .welcome .coach-btn {
-    padding: 6px 12px;
-  }
+:where(.o-landscape.h500) .home .welcome .coach-btn {
+  padding: 6px 12px;
+}
 
-  .app-status:empty {
-    display: none;
-  }
+:where(.o-landscape.h500) .app-status:empty {
+  display: none;
 }
 
 /* ---- Portrait ----------------------------------------------------------------------------- */
 
-@media (orientation: portrait) {
-  .menu {
-    background: linear-gradient(0deg, rgba(6, 10, 18, 0.85) 0%, rgba(6, 10, 18, 0.5) 55%, transparent 85%);
-  }
+/* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
+:where(.o-portrait) .menu {
+  background: linear-gradient(0deg, rgba(6, 10, 18, 0.85) 0%, rgba(6, 10, 18, 0.5) 55%, transparent 85%);
+}
 
-  .home {
-    width: 100%;
-    justify-content: safe flex-end;
-  }
+:where(.o-portrait) .home {
+  width: 100%;
+  justify-content: safe flex-end;
+}
 
-  .brand {
-    margin-bottom: auto;
-    padding-top: 8px;
-    justify-content: center;
-    flex-direction: column;
-  }
+:where(.o-portrait) .brand {
+  margin-bottom: auto;
+  padding-top: 8px;
+  justify-content: center;
+  flex-direction: column;
+}
 
-  .tile {
-    min-height: clamp(54px, 9vh, 92px);
-  }
+:where(.o-portrait) .tile {
+  min-height: clamp(54px, calc(9 * var(--vh)), 92px);
+}
 
-  /* Portrait has the height: Resume and Quick match each get a full row again. */
-  .tiles .paired {
-    grid-column: 1 / -1;
-  }
+/* Portrait has the height: Resume and Quick match each get a full row again. */
+:where(.o-portrait) .tiles .paired {
+  grid-column: 1 / -1;
+}
 
-  /* Half-width tiles are narrow here: let the subtitle wrap to a second line rather than cut off. */
-  .tile small {
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-height: 1.2;
-  }
+/* Half-width tiles are narrow here: let the subtitle wrap to a second line rather than cut off. */
+:where(.o-portrait) .tile small {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+}
 
-  .sub {
-    width: 100%;
-  }
+:where(.o-portrait) .sub {
+  width: 100%;
+}
 
-  .game-pick {
-    grid-template-columns: repeat(2, 1fr);
-  }
+:where(.o-portrait) .game-pick {
+  grid-template-columns: repeat(2, 1fr);
+}
 
-  .levels button {
-    flex: 1 1 30%;
-  }
+:where(.o-portrait) .levels button {
+  flex: 1 1 30%;
 }
 
 /* Short landscape phones: everything has to fit in ~360px of height. */
-@media (max-height: 500px) {
-  .ibtn {
-    width: 38px;
-    height: 38px;
-    font-size: 16px;
-  }
+/* (max-height: 500px), of the game's own shape (orient.ts), not the screen's. */
+:where(.h500) .ibtn {
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
+}
 
-  .power {
-    width: 38px;
-  }
+:where(.h500) .power {
+  width: 38px;
+}
 
-  .fine {
-    height: 30px;
-  }
+:where(.h500) .fine {
+  height: 30px;
+}
 
-  .sub {
-    padding: 8px 12px 6px;
-  }
+:where(.h500) .sub {
+  padding: 8px 12px 6px;
+}
 
-  .bar h2 {
-    font-size: 22px;
-  }
+:where(.h500) .bar h2 {
+  font-size: 22px;
+}
 
-  .cta {
-    min-height: 46px;
-  }
+:where(.h500) .cta {
+  min-height: 46px;
+}
 
-  .field {
-    min-height: 38px;
-  }
+:where(.h500) .field {
+  min-height: 38px;
 }
 
 /*
@@ -1943,7 +1970,7 @@ body {
   left: 30%;
   top: calc(96px + var(--safe-t));
   translate: -50% 0;
-  width: min(36vw, 320px);
+  width: min(calc(36 * var(--vw)), 320px);
   padding: 8px 12px;
   border-radius: 12px;
   border: 1px solid var(--glass-line);
@@ -1967,13 +1994,12 @@ body {
   flex-wrap: wrap;
 }
 
-@media (orientation: portrait) {
-  .pick-bar {
-    left: 50%;
-    top: auto;
-    bottom: calc(120px + var(--safe-b));
-    width: min(70vw, 320px);
-  }
+/* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
+:where(.o-portrait) .pick-bar {
+  left: 50%;
+  top: auto;
+  bottom: calc(120px + var(--safe-b));
+  width: min(calc(70 * var(--vw)), 320px);
 }
 
 /* Pull-back stroke mode: the bar reads as a stroke pad. */
@@ -1987,7 +2013,7 @@ body {
   left: 50%;
   translate: -50% 0;
   bottom: calc(10px + var(--safe-b));
-  width: min(calc(100vw - 32px), 520px);
+  width: min(calc(100 * var(--vw) - 32px), 520px);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2034,13 +2060,13 @@ body {
   display: none;
 }
 .replay-bar.in-match {
-  width: min(calc(100vw - 32px), 660px);
+  width: min(calc(100 * var(--vw) - 32px), 660px);
 }
-@media (max-width: 520px) {
-  .replay-bar.in-match .replay-text {
-    flex-basis: calc(100% - 170px);
-  }
+/* (max-width: 520px), of the game's own shape (orient.ts), not the screen's. */
+:where(.w520) .replay-bar.in-match .replay-text {
+  flex-basis: calc(100% - 170px);
 }
+
 .replay-bar .chip.speed {
   min-width: 48px;
   font-variant-numeric: tabular-nums;
@@ -2050,19 +2076,19 @@ body {
   --c-lip: var(--green-lip);
   white-space: nowrap;
 }
-@media (max-width: 520px) {
-  .replay-bar {
-    flex-wrap: wrap;
-  }
-  .replay-text {
-    flex-basis: calc(100% - 80px);
-  }
-  .replay-buttons {
-    order: 3;
-    width: 100%;
-    justify-content: center;
-  }
+/* (max-width: 520px), of the game's own shape (orient.ts), not the screen's. */
+:where(.w520) .replay-bar {
+  flex-wrap: wrap;
 }
+:where(.w520) .replay-text {
+  flex-basis: calc(100% - 80px);
+}
+:where(.w520) .replay-buttons {
+  order: 3;
+  width: 100%;
+  justify-content: center;
+}
+
 /* While watching, the shot controls are put away. */
 #app.viewing .hud {
   display: none;
@@ -2451,7 +2477,7 @@ body {
   min-width: 0;
   min-height: 36px;
   padding: 2px 4px;
-  font-size: clamp(12px, 3.4vw, 16px);
+  font-size: clamp(12px, calc(3.4 * var(--vw)), 16px);
   white-space: nowrap;
 }
 .menu .stats .stat-grid {
@@ -2462,7 +2488,7 @@ body {
   padding: 6px 8px 6px 14px;
 }
 .menu .stats .stat strong {
-  font-size: clamp(20px, 6vw, 28px);
+  font-size: clamp(20px, calc(6 * var(--vw)), 28px);
 }
 .menu .stats .stat span {
   font-size: 13px;
@@ -2506,17 +2532,16 @@ body {
 }
 
 /* On a phone every set-up row puts its label above the options, so the options get the full width. */
-@media (max-width: 520px) {
-  .menu .scroll .field:has(.seg),
-  .menu .scroll .field:has(.chooser) {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
-  .menu .seg button {
-    flex: 1 1 0;
-    min-width: max-content;
-  }
+/* (max-width: 520px), of the game's own shape (orient.ts), not the screen's. */
+:where(.w520) .menu .scroll .field:has(.seg),
+:where(.w520) .menu .scroll .field:has(.chooser) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+:where(.w520) .menu .seg button {
+  flex: 1 1 0;
+  min-width: max-content;
 }
 
 /* Practice: arranging the balls */
@@ -2525,7 +2550,7 @@ body {
   left: 50%;
   translate: -50% 0;
   top: calc(60px + var(--safe-t));
-  max-width: calc(100vw - 32px);
+  max-width: calc(100 * var(--vw) - 32px);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -2615,15 +2640,15 @@ body {
   padding-bottom: 4px;
 }
 /* The customiser leaves room to see the player: half the screen on a phone. */
-@media (max-width: 520px) {
-  .menu[data-screen='player'] {
-    align-items: flex-end;
-    background: none;
-  }
-  .menu[data-screen='player'] .sub {
-    height: 58%;
-  }
+/* (max-width: 520px), of the game's own shape (orient.ts), not the screen's. */
+:where(.w520) .menu[data-screen='player'] {
+  align-items: flex-end;
+  background: none;
 }
+:where(.w520) .menu[data-screen='player'] .sub {
+  height: 58%;
+}
+
 .menu .player .presets {
   flex-wrap: nowrap;
 }
@@ -2677,11 +2702,11 @@ body {
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
 }
-@media (max-width: 420px) {
-  .menu .shop-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
+/* (max-width: 420px), of the game's own shape (orient.ts), not the screen's. */
+:where(.w420) .menu .shop-grid {
+  grid-template-columns: repeat(2, 1fr);
 }
+
 .menu .shop-item {
   display: flex;
   align-items: center;
@@ -3120,11 +3145,11 @@ body {
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
-@media (max-width: 420px) {
-  .menu .stat-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
+/* (max-width: 420px), of the game's own shape (orient.ts), not the screen's. */
+:where(.w420) .menu .stat-grid {
+  grid-template-columns: repeat(2, 1fr);
 }
+
 .menu .stat-grid .stat {
   display: flex;
   flex-direction: column;
@@ -3389,7 +3414,7 @@ body.result-open .match-hud .xp-pop {
 
 .sheet.result-sheet.full {
   bottom: calc(16px + var(--safe-b));
-  width: min(94vw, 720px);
+  width: min(calc(94 * var(--vw)), 720px);
   max-height: calc(100% - 96px - var(--safe-t) - var(--safe-b));
   padding: 14px 18px;
 }
@@ -3753,18 +3778,17 @@ body.result-open .match-hud .xp-pop {
   }
 }
 
-@media (max-height: 500px) {
-  .sheet.result-sheet.full {
-    bottom: calc(8px + var(--safe-b));
-    max-height: calc(100% - 64px - var(--safe-t) - var(--safe-b));
-    padding: 10px 14px;
-  }
+/* (max-height: 500px), of the game's own shape (orient.ts), not the screen's. */
+:where(.h500) .sheet.result-sheet.full {
+  bottom: calc(8px + var(--safe-b));
+  max-height: calc(100% - 64px - var(--safe-t) - var(--safe-b));
+  padding: 10px 14px;
+}
 
-  .result-score {
-    font-size: 24px;
-  }
+:where(.h500) .result-score {
+  font-size: 24px;
+}
 
-  .result-quote {
-    margin-bottom: 8px;
-  }
+:where(.h500) .result-quote {
+  margin-bottom: 8px;
 }

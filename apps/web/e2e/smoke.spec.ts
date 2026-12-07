@@ -91,6 +91,40 @@ test('top-down view: taps on and just around the fine aim strip leave the aim al
   expect(Math.abs((await aim()) - before)).toBeGreaterThan(1e-3);
 });
 
+test('the game turns only when asked, and touches still land where they should', async ({ page }) => {
+  await practice(page);
+  await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
+  const before = await page.evaluate(() => document.documentElement.className);
+  // Turned the other way from the screen: the game gives itself a quarter turn.
+  await page.getByRole('button', { name: /^Turn to / }).click();
+  await expect(page.locator('#app')).toHaveClass(/turned/);
+  expect(await page.evaluate(() => document.documentElement.className)).not.toBe(before);
+  // A tap in the top-down view aims at the ball under the finger.
+  await page.evaluate(() => window.__cuesports.setCamera('top'));
+  await page.waitForTimeout(300);
+  const { tap, want } = await page.evaluate(() => {
+    const api = window.__cuesports as unknown as {
+      state(): { balls: { id: string; pos: { x: number; y: number } }[] };
+      screenOf(x: number, y: number): { x: number; y: number };
+    };
+    const balls = api.state().balls;
+    const cue = balls.find((b) => b.id === 'cue')!.pos;
+    const one = balls.find((b) => b.id === '1')!.pos;
+    return { tap: api.screenOf(one.x, one.y), want: Math.atan2(one.y - cue.y, one.x - cue.x) };
+  });
+  await page.mouse.click(tap.x, tap.y);
+  const aim = await page.evaluate(
+    () => (window.__cuesports.state() as unknown as { shot: { aim: number } }).shot.aim,
+  );
+  expect(Math.abs(Math.atan2(Math.sin(aim - want), Math.cos(aim - want)))).toBeLessThan(0.02);
+  // Settings: back to following the phone.
+  await page.evaluate(() => window.__cuesports.setCamera('aim'));
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: /^Settings/ }).click();
+  await page.getByRole('button', { name: 'Follow phone' }).click();
+  await expect(page.locator('#app')).not.toHaveClass(/turned/);
+});
+
 test('switches games and cameras from the menu', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

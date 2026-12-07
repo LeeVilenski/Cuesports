@@ -34,6 +34,8 @@ const PATHS = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   home: '<path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/>',
   flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  rotate:
+    '<rect x="7" y="3" width="10" height="16" rx="2" transform="rotate(-30 12 11)"/><path d="M4 18a9 9 0 0 0 5 3.5M20 6a9 9 0 0 0-5-3.5"/><path d="M15 1l.5 2.5-2.5.6M9 23l-.5-2.5 2.5-.6"/>',
   restart: '<path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.5"/><path d="M20 3.5v5h-5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/><rect x="10" y="10" width="4" height="4"/>',
