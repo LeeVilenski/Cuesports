@@ -104,8 +104,61 @@ export interface ShotContext {
   R: number;
   /** Where the pockets drop (for telling a real bank or kick from a ball brushing the cushion by a pocket). */
   pockets?: readonly Spot[];
-  /** What a ball potted off a cushion is called: a double (snooker, English pool) or a bank (default). */
-  bankWord?: 'Double' | 'Bank shot';
+  /** What each shot is called in this game (default: American pool). */
+  terms?: ShotTerms;
+}
+
+/** The names a discipline gives its shots. */
+export interface ShotTerms {
+  /** A ball potted off a cushion. */
+  bank: string;
+  /** An object ball potted by another, from a distance. */
+  combo: string;
+  /** The same, from balls touching (or nearly). */
+  plant: string;
+  /** The cue ball off one ball and into the one that drops. */
+  cannon: string;
+  /** The cue ball off a cushion before reaching a ball. */
+  kick: string;
+  /** Hitting a ball on from a position where none could be hit directly. */
+  escaped: string;
+  /** Leaving the other player with no direct line to a ball on. */
+  leftSnookered: string;
+}
+
+/** American pool: banks, combos, caroms, kicks and hooks. */
+export const POOL_TERMS: ShotTerms = {
+  bank: 'Bank shot!',
+  combo: 'Combination!',
+  plant: 'Combination!',
+  cannon: 'Carom!',
+  kick: 'Kick shot!',
+  escaped: 'Kicked out of the hook',
+  leftSnookered: 'Left them hooked',
+};
+
+/** Blackball (English pool): doubles and plants, and the snooker is a snooker. */
+export const ENGLISH_TERMS: ShotTerms = {
+  bank: 'Double!',
+  combo: 'Plant!',
+  plant: 'Plant!',
+  cannon: 'Cannon!',
+  kick: 'Kick shot!',
+  escaped: 'Escaped the snooker',
+  leftSnookered: 'Left them snookered',
+};
+
+/** Snooker and its cousins: there is no "kick" (that's a bad contact); it's off the cushion. */
+export const SNOOKER_TERMS: ShotTerms = {
+  ...ENGLISH_TERMS,
+  kick: 'Off the cushion!',
+};
+
+/** The vocabulary for a game id. */
+export function termsFor(game: string): ShotTerms {
+  if (game === 'english') return ENGLISH_TERMS;
+  if (['snooker', 'slosh', 'billiards', 'pyramid'].includes(game)) return SNOOKER_TERMS;
+  return POOL_TERMS;
 }
 
 export interface Feats {
@@ -148,6 +201,7 @@ export function offCushion(
 
 /** The fancy parts of one of your shots, and the XP they earn on top of shotXp's. */
 export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx: ShotContext): Feats {
+  const terms = ctx.terms ?? POOL_TERMS;
   const names: string[] = [];
   const xp: Partial<Ratings> = {};
   const add = (a: Attr, n: number) => (xp[a] = (xp[a] ?? 0) + n);
@@ -177,12 +231,12 @@ export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx:
     );
   if (kicked) add('cushion', 4);
   if (ctx.snookeredBefore && rec.firstHit) {
-    names.push('Escaped the snooker');
+    names.push(terms.escaped);
     add('vision', 4);
     // Off the cushion, or bent round the ball in the way.
     add(kicked ? 'cushion' : 'spin', 8);
   } else if (kicked) {
-    names.push('Kick shot!');
+    names.push(terms.kick);
     // More if it potted something too.
     if (rec.potted.length) add('cushion', 4);
   }
@@ -235,28 +289,29 @@ export function shotFeats(rec: ShotRecord, events: readonly PhysicsEvent[], ctx:
     else combo = true;
   }
   if (banks) {
-    names.push(`${ctx.bankWord ?? 'Bank shot'}!${banks > 1 ? ` ×${banks}` : ''}`);
+    names.push(`${terms.bank}${banks > 1 ? ` ×${banks}` : ''}`);
     add('cushion', 5 * banks);
     add('vision', 3 * banks);
   }
   if (combo) {
-    names.push('Combination!');
+    names.push(terms.combo);
     add('vision', 6);
     add('cueing', 2);
   }
   if (plant) {
-    names.push('Plant!');
+    // One name for both where the game has only one ("Plant!" in snooker, "Combination!" in 9-ball).
+    if (!(combo && terms.plant === terms.combo)) names.push(terms.plant);
     add('vision', 5);
     add('touch', 3);
   }
   if (cannon) {
-    names.push('Cannon!');
+    names.push(terms.cannon);
     add('vision', 4);
     add('touch', 4);
   }
 
   if (ctx.leftSnookered) {
-    names.push('Left them snookered');
+    names.push(terms.leftSnookered);
     add('touch', 8);
     add('vision', 3);
     add('position', 6);

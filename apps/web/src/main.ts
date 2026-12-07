@@ -94,7 +94,7 @@ import { isTourEvent } from './game/tour-events';
 import { kitBonus } from './game/economy';
 import { AGENT, enterEvent, gainsItems, playMatch, shotGains, train, type GainItem } from './game/agent';
 import { matchSituation, rackBadge } from './game/rack-story';
-import { defaultTarget, shotFeats, snookered, type Spot } from './game/feats';
+import { defaultTarget, shotFeats, snookered, termsFor, type Spot } from './game/feats';
 import { layoutSeed, positionRing, type PositionRing } from './game/position-ring';
 import {
   applyTuning,
@@ -1258,7 +1258,7 @@ function endPlayback(): void {
             snookeredBefore: strikeSnookered,
             leftSnookered,
             R: game.table.balls.cue.radius,
-            bankWord: DOUBLE_GAMES.has(game.id) ? 'Double' : 'Bank shot',
+            terms: termsFor(match.config.game),
             pockets: game.table.pockets.map((p) => ({ id: p.id, ...p.position })),
           });
           careerXp = sumXp(careerXp, feats.xp);
@@ -2015,8 +2015,6 @@ let rackXpStart: Partial<Ratings> = {};
 let rackFeats: string[] = [];
 
 /** Fancy shots as chips, for the XP pop and the rack sheet. */
-/** Games where a ball potted off a cushion is a double, not a bank. */
-const DOUBLE_GAMES = new Set(['snooker', 'slosh', 'billiards', 'english']);
 
 const featItems = (names: readonly string[]): GainItem[] =>
   names.map((label) => ({ label, value: '', kind: 'feat' }));
