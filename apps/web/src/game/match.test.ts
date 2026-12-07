@@ -90,6 +90,15 @@ describe('Match: who breaks', () => {
     expect(m.breaker).toBe(0);
   });
 
+  it('a concession goes against whoever concedes, not whoever is at the table', () => {
+    const m = new Match({ ...DEFAULT_MATCH, raceTo: 3, firstBreak: 1 });
+    expect(m.turn.player).toBe(1);
+    m.concede(0); // Player 1 gives up while player 2 is at the table: player 2 wins it.
+    expect(m.score).toEqual([0, 1]);
+    expect(m.rackResult?.winner).toBe(1);
+    expect(m.message).toMatch(/^Player 1 concedes/);
+  });
+
   it('alternates in games without winner breaks, whatever the setting', () => {
     expect(winnerBreaks({ game: 'nine-ball', breaks: 'winner' })).toBe(true);
     expect(winnerBreaks({ game: 'nine-ball', breaks: 'alternate' })).toBe(false);

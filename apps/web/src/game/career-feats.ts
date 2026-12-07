@@ -91,7 +91,7 @@ export interface MatchFeats {
   game: MatchGame;
   /** What Joe calls the game ("nine-ball", "six-reds"). */
   name: string;
-  /** The reds in a snooker frame (a maximum is 147 only with fifteen). */
+  /** The reds in a snooker frame: the maximum is 147 with fifteen, 107 with ten, 75 with six. */
   reds?: number;
   won: boolean;
   /** Every visit's points or pots. */
@@ -110,6 +110,15 @@ export interface FeatNews {
   subject: string;
   body: string;
 }
+
+/** A snooker maximum with this many reds: a black with every red, then all the colours. */
+export const maxBreak = (reds: number): number => reds * 8 + 27;
+
+const NUMBER_WORDS: Record<number, string> = {
+  147: 'One hundred and forty-seven',
+  107: 'One hundred and seven',
+  75: 'Seventy-five',
+};
 
 /** The word for clearing a rack in one visit, by game. */
 export function clearanceWord(game: MatchGame): { one: string; many: string; did: string } {
@@ -139,22 +148,32 @@ export function recordFeats(
   const steps = BREAK_STEPS[g];
   const tag = `${g}-${m.careerWins}`;
 
+  // A maximum, with however many reds: worth a letter even when a longer frame has a bigger best.
+  const reds = m.reds ?? 15;
+  const max = g === 'snooker' && top >= maxBreak(reds);
+  if (max) {
+    const n = NUMBER_WORDS[maxBreak(reds)] ?? String(maxBreak(reds));
+    const more =
+      reds === 15
+        ? 'Fifteen reds, fifteen blacks'
+        : `${reds === 6 ? 'Six' : reds} reds, ${reds === 6 ? 'six' : reds} blacks`;
+    news.push({
+      id: `maximum-${tag}`,
+      subject: reds === 15 ? 'A maximum!' : `A ${m.name} maximum!`,
+      body:
+        `${n}. A maximum, kid. ${more}, all the colours. I've been in this game forty years and I've ` +
+        'seen it done in the room three times. Now four. I had to sit down.',
+    });
+    lines.push('A maximum. A MAXIMUM.');
+  }
+
   // Breaks: a new best, a new milestone, the 50s and 100s.
   if (top > prev) f.best[g] = top;
-  if (steps && top > prev) {
+  if (steps && top > prev && !max) {
     if (top >= steps.from) {
       // The highest milestone this break passed that the old best hadn't.
       const mark = steps.from + Math.floor((top - steps.from) / steps.step) * steps.step;
-      const max = g === 'snooker' && m.reds === 15 && top >= 147;
-      if (max)
-        news.push({
-          id: `maximum-${tag}`,
-          subject: 'A maximum!',
-          body:
-            "One hundred and forty-seven. A maximum, kid. Fifteen reds, fifteen blacks, all the colours. I've been in " +
-            "this game forty years and I've seen it done in the room three times. Now four. I had to sit down.",
-        });
-      else if (mark > prev)
+      if (mark > prev)
         news.push({
           id: `break-${g}-${mark}`,
           subject: `Your first ${mark}+ ${word} at ${m.name}`,
@@ -166,7 +185,7 @@ export function recordFeats(
           subject: `New high ${word} at ${m.name}: ${top}`,
           body: `${top}. That's your best ${word} at ${m.name}, past the ${prev} you had. Small steps, kid, but they add up.`,
         });
-      lines.push(max ? 'A maximum. A MAXIMUM.' : `A ${top} ${word}: your best yet at ${m.name}.`);
+      lines.push(`A ${top} ${word}: your best yet at ${m.name}.`);
     }
   }
   if (HUNDRED_GAMES.has(g)) {

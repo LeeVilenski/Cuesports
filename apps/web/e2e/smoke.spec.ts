@@ -6,6 +6,7 @@ interface Api {
   state(): {
     phase: string;
     balls: { id: string; state: string }[];
+    lagging: { lagger: number } | null;
     match: {
       score: number[];
       turn: {
@@ -64,6 +65,65 @@ test('loads the 3D table, plays a shot and returns to aiming', async ({ page }) 
   const states = await page.evaluate(() => window.__cuesports.state().balls.map((b) => b.state));
   expect(states.every((s) => s === 'stationary' || s === 'pocketed')).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('top-down view: taps on and just around the fine aim strip leave the aim alone', async ({ page }) => {
+  await practice(page);
+  await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
+  await page.evaluate(() => window.__cuesports.setCamera('top'));
+  const aim = () =>
+    page.evaluate(() => (window.__cuesports.state() as unknown as { shot: { aim: number } }).shot.aim);
+  const before = await aim();
+  const box = (await page.locator('.fine').boundingBox())!;
+  const cx = box.x + box.width / 2;
+  // On the strip, just above it, and a near miss off its end.
+  for (const [x, y] of [
+    [cx, box.y + box.height / 2],
+    [cx, box.y - 20],
+    [cx, box.y - 50],
+    [box.x - 40, box.y + box.height / 2],
+  ] as const) {
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(50);
+    expect(await aim()).toBeCloseTo(before, 6);
+  }
+  // A tap well up the table still aims there.
+  await page.mouse.click(cx, box.y - 250);
+  expect(Math.abs((await aim()) - before)).toBeGreaterThan(1e-3);
+});
+
+test('the game turns only when asked, and touches still land where they should', async ({ page }) => {
+  await practice(page);
+  await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
+  const before = await page.evaluate(() => document.documentElement.className);
+  // Turned the other way from the screen: the game gives itself a quarter turn.
+  await page.getByRole('button', { name: /^Turn to / }).click();
+  await expect(page.locator('#app')).toHaveClass(/turned/);
+  expect(await page.evaluate(() => document.documentElement.className)).not.toBe(before);
+  // A tap in the top-down view aims at the ball under the finger.
+  await page.evaluate(() => window.__cuesports.setCamera('top'));
+  await page.waitForTimeout(300);
+  const { tap, want } = await page.evaluate(() => {
+    const api = window.__cuesports as unknown as {
+      state(): { balls: { id: string; pos: { x: number; y: number } }[] };
+      screenOf(x: number, y: number): { x: number; y: number };
+    };
+    const balls = api.state().balls;
+    const cue = balls.find((b) => b.id === 'cue')!.pos;
+    const one = balls.find((b) => b.id === '1')!.pos;
+    return { tap: api.screenOf(one.x, one.y), want: Math.atan2(one.y - cue.y, one.x - cue.x) };
+  });
+  await page.mouse.click(tap.x, tap.y);
+  const aim = await page.evaluate(
+    () => (window.__cuesports.state() as unknown as { shot: { aim: number } }).shot.aim,
+  );
+  expect(Math.abs(Math.atan2(Math.sin(aim - want), Math.cos(aim - want)))).toBeLessThan(0.02);
+  // Settings: back to following the phone.
+  await page.evaluate(() => window.__cuesports.setCamera('aim'));
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: /^Settings/ }).click();
+  await page.getByRole('button', { name: 'Follow phone' }).click();
+  await expect(page.locator('#app')).not.toHaveClass(/turned/);
 });
 
 test('switches games and cameras from the menu', async ({ page }) => {
@@ -159,7 +219,13 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   const after = await page.evaluate(() => window.__cuesports.state().match!);
   expect(after.turn.isBreak).toBe(false);
   expect(after.message).not.toMatch(/\{p\d\}/);
-  const shown = await page.evaluate(() => document.querySelector<HTMLElement>('.toast')!.dataset.shown);
+  // A rack won on the break (a golden break) puts its message on the result sheet instead, which
+  // clears the toast in the same moment.
+  const shown = await page.evaluate(() =>
+    document.querySelector<HTMLElement>('.result-sheet')!.hidden
+      ? document.querySelector<HTMLElement>('.toast')!.dataset.shown
+      : '1',
+  );
   expect(
     shown,
     `toast after the break (message "${after.message}"): ${await page.evaluate(() =>
@@ -302,6 +368,7 @@ test('home screen: Quick match starts straight away and the pause menu returns h
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
+  await page.evaluate(() => window.__cuesports.lag(0));
   await page.getByRole('button', { name: /^Quick match/ }).click();
   await expect(page.locator('.scoreboard')).toBeVisible();
   await page.getByRole('button', { name: 'Menu' }).click();
@@ -346,6 +413,19 @@ test('Replay in a match steps through every shot so far, in slow motion, and goe
   await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 30_000 });
   await page.getByRole('button', { name: 'Previous shot' }).click();
   await expect(bar).toContainText('Shot 1 of 2');
+  // A shot that is playing can be cut short: play it, then step on without waiting.
+  await page.getByRole('button', { name: 'Play this shot' }).click();
+  await page.waitForFunction(() => window.__cuesports.state().phase !== 'aim', null, { timeout: 30_000 });
+  // The camera can change mid-shot.
+  const cam = page.getByRole('button', { name: /^Camera/ });
+  await expect(cam).toHaveText('Cinematic');
+  await cam.click();
+  await expect(cam).toHaveText('Follow');
+  await page.getByRole('button', { name: 'Next shot' }).click();
+  await expect(bar).toContainText('Shot 2 of 2');
+  await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 5_000 });
+  await page.getByRole('button', { name: 'Previous shot' }).click();
+  await expect(bar).toContainText('Shot 1 of 2');
   await page.getByRole('button', { name: /^Speed/ }).click();
   await expect(page.getByRole('button', { name: /^Speed/ })).toHaveText('½×');
   await page.getByRole('button', { name: 'Back to game' }).click();
@@ -372,6 +452,7 @@ test('saves a match, shows its stats and replays its shots', async ({ page }) =>
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await setup(page);
+  await page.evaluate(() => window.__cuesports.lag(0));
   await page.getByRole('button', { name: /^Start/ }).click();
   await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
   for (let i = 0; i < 2; i++) {
@@ -498,12 +579,24 @@ test('career: meets Old Joe, enters an event and shows the bracket', async ({ pa
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   // Joe's booking: a pub event, free.
   await page.getByRole('button', { name: 'Take it' }).click();
+  // The event opens on its format, the rules (first time at the game), and Joe's target and why.
+  await expect(page.locator('.format-facts')).toContainText('4 players, 2 rounds');
+  await expect(page.locator('.primer')).toBeVisible();
+  await expect(page.locator('.joe-why strong')).toHaveText('Make the final');
+  await expect(page.locator('.joe-why li').first()).toContainText('first event');
+  await page.getByRole('button', { name: 'See the draw' }).click();
   await expect(page.locator('.bracket .slot')).toHaveCount(6);
   // His talk, the target and the walk-on card.
-  await expect(page.locator('.joe-target')).toHaveText('Target: make the final');
+  await expect(page.locator('.joe-target')).toHaveText('Target: make the final · 1 more win');
   await expect(page.locator('.walk-on')).toContainText('You vs');
+  // You win the lag (it has its own test).
+  await page.evaluate(() => window.__cuesports.lag(0));
   await page.getByRole('button', { name: /^Play the semi-final/ }).click();
   await page.waitForFunction(() => window.__cuesports?.state().match?.score.length === 2);
+  // The target is in the pause menu too, without leaving the match.
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.locator('.pause-target')).toContainText('Target: make the final');
+  await page.getByRole('button', { name: /^Resume/ }).click();
   // Locked items in the customiser until won.
   await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: /^Home/ }).click();
@@ -598,4 +691,45 @@ test('a match left for the menu picks up again after a reload', async ({ page })
   expect(back.turn).toBe(left.turn);
   expect(back.message).toMatch(/^Welcome back/);
   expect(errors).toEqual([]);
+});
+
+test('lags for the break against the computer, then the match starts', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Play Game/ }).click();
+  await page.getByRole('button', { name: 'Computer', exact: true }).click();
+  await page.getByRole('button', { name: 'Club', exact: true }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.waitForFunction(() => window.__cuesports.state().lagging?.lagger === 0);
+  // Lag until it's decided: you lag, the computer lags, and again if neither counts.
+  for (let i = 0; i < 40; i++) {
+    const s = await page.evaluate(() => {
+      const st = window.__cuesports.state();
+      return { phase: st.phase, lagging: st.lagging, match: st.match !== null };
+    });
+    if (s.match) break;
+    if (s.phase === 'playing') await page.evaluate(() => window.__cuesports.fastForward());
+    else if (s.phase === 'aim' && s.lagging?.lagger === 0)
+      await page.evaluate(() => window.__cuesports.shoot(0.45));
+    await page.waitForTimeout(500);
+  }
+  await page.waitForFunction(() => window.__cuesports.state().match !== null, null, { timeout: 20_000 });
+  await expect(page.locator('.scoreboard')).toContainText('CPU (Club)');
+  expect(await page.evaluate(() => window.__cuesports.state().match!.message)).toMatch(/wins the lag/);
+  expect(errors).toEqual([]);
+});
+
+test('tosses a coin for the break-off in snooker', async ({ page }) => {
+  await setup(page, 'Snooker');
+  await page.getByRole('button', { name: 'Start' }).click();
+  const toss = page.getByRole('dialog', { name: 'Toss for the break' });
+  await expect(toss).toBeVisible();
+  await toss.getByRole('button', { name: 'Heads' }).click();
+  // The winner chooses who breaks off: take the first choice.
+  await expect(toss).toContainText('wins the toss', { timeout: 10_000 });
+  await toss.getByRole('button').first().click();
+  await expect(toss).toBeHidden();
+  await page.waitForFunction(() => window.__cuesports.state().match !== null);
+  expect(await page.evaluate(() => window.__cuesports.state().match!.message)).toMatch(/wins the toss/);
 });

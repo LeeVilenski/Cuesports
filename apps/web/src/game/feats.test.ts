@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { PhysicsEvent } from '@cuesports/physics';
-import { defaultTarget, shotFeats, snookered, type Spot } from './feats';
+import {
+  defaultTarget,
+  ENGLISH_TERMS,
+  POOL_TERMS,
+  shotFeats,
+  SNOOKER_TERMS,
+  snookered,
+  termsFor,
+  type Spot,
+} from './feats';
 import type { ShotRecord } from './record';
 
 const R = 0.028;
@@ -37,12 +46,14 @@ const rec = (o: Partial<ShotRecord>): ShotRecord =>
     ...o,
   }) as ShotRecord;
 const ctx = { snookeredBefore: false, leftSnookered: false, R };
+const baseCtx = ctx;
 const ball = (t: number, a: string, b: string): PhysicsEvent => ({ type: 'ball', t, a, b, speed: 1 });
 const pocket = (t: number, id: string): PhysicsEvent =>
   ({ type: 'pocket', t, ball: id, pocket: 'p' }) as never;
 
 describe('shotFeats', () => {
   it('tells a plant from a combination', () => {
+    const ctx = { ...baseCtx, terms: ENGLISH_TERMS };
     const events = [ball(0.2, 'cue', '1'), ball(0.3, '1', '2'), pocket(0.8, '2')];
     const plant = shotFeats(
       rec({
@@ -70,10 +81,26 @@ describe('shotFeats', () => {
       events,
       ctx,
     );
-    expect(combo.names).toEqual(['Combination!']);
+    expect(combo.names).toEqual(['Plant!']);
+    // In 9-ball both are a combination.
+    expect(
+      shotFeats(
+        rec({
+          potted: ['2'],
+          before: [
+            ['cue', -0.5, 0],
+            ['1', 0, 0],
+            ['2', 0.4, 0],
+          ],
+        }),
+        events,
+        baseCtx,
+      ).names,
+    ).toEqual(['Combination!']);
   });
 
   it('spots a cannon, a snooker escaped off the cushion, and a snooker left', () => {
+    const ctx = { ...baseCtx, terms: SNOOKER_TERMS };
     const cannon = shotFeats(
       rec({ potted: ['2'] }),
       [ball(0.2, 'cue', '1'), ball(0.5, 'cue', '2'), pocket(0.9, '2')],
@@ -96,6 +123,23 @@ describe('shotFeats', () => {
     ]);
   });
 
+  it('speaks American in pool: a carom, a kick out of a hook, a hook left', () => {
+    const ctx = baseCtx;
+    expect(
+      shotFeats(rec({ potted: ['2'] }), [ball(0.2, 'cue', '1'), ball(0.5, 'cue', '2'), pocket(0.9, '2')], ctx)
+        .names,
+    ).toEqual(['Carom!']);
+    const kick = { type: 'cushion', t: 0.3, ball: 'cue', segment: 's', kind: 'rail', speed: 1 } as never;
+    expect(
+      shotFeats(rec({}), [kick, ball(0.6, 'cue', '1')], { ...ctx, snookeredBefore: true }).names,
+    ).toEqual(['Kicked out of the hook']);
+    expect(shotFeats(rec({}), [ball(0.2, 'cue', '1')], { ...ctx, leftSnookered: true }).names).toEqual([
+      'Left them hooked',
+    ]);
+    expect(termsFor('snooker').kick).toBe('Cushion first!');
+    expect(termsFor('nine-ball')).toBe(POOL_TERMS);
+  });
+
   it('spots a double (a bank in pool), not a ball that was on the cushion before it was hit', () => {
     const rail = (t: number, b: string): PhysicsEvent =>
       ({ type: 'cushion', t, ball: b, segment: 's', kind: 'rail', speed: 1 }) as never;
@@ -103,7 +147,7 @@ describe('shotFeats', () => {
     const bank = shotFeats(rec({ potted: ['1'] }), events, ctx);
     expect(bank.names).toEqual(['Bank shot!']);
     expect(bank.xp).toMatchObject({ cushion: 5, vision: 3 });
-    expect(shotFeats(rec({ potted: ['1'] }), events, { ...ctx, bankWord: 'Double' }).names).toEqual([
+    expect(shotFeats(rec({ potted: ['1'] }), events, { ...ctx, terms: termsFor('english') }).names).toEqual([
       'Double!',
     ]);
     // Touching the cushion before the cue ball reached it isn't a double.

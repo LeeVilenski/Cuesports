@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newFeats, recordFeats, type MatchFeats } from './career-feats';
+import { maxBreak, newFeats, recordFeats, type MatchFeats } from './career-feats';
 
 const m = (o: Partial<MatchFeats>): MatchFeats => ({
   game: 'snooker',
@@ -28,6 +28,16 @@ describe('career feats', () => {
     expect(recordFeats(r2.feats, m({ breaks: [12] })).news.filter((n) => /break|best/.test(n.id))).toEqual(
       [],
     );
+  });
+
+  it('knows a six-reds maximum is 75, even with a bigger best from full frames', () => {
+    const best = recordFeats(newFeats(), m({ breaks: [120] })).feats;
+    const r = recordFeats(best, m({ breaks: [75], reds: 6, name: 'six-reds' }));
+    expect(r.news.find((n) => n.subject === 'A six-reds maximum!')?.body).toMatch(/^Seventy-five/);
+    expect(
+      recordFeats(newFeats(), m({ breaks: [74], reds: 6 })).news.some((n) => /maximum/.test(n.subject)),
+    ).toBe(false);
+    expect(maxBreak(15)).toBe(147);
   });
 
   it('counts 50s and 100s, and writes on a maximum', () => {

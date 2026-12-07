@@ -17,6 +17,7 @@ import {
 } from './career';
 import {
   HOPEFULS,
+  levelFor,
   PROS,
   QSCHOOL_FIELD,
   QSCHOOL_PLAYERS,
@@ -354,6 +355,12 @@ export function ordinal(n: number): string {
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 }
 
+/** A tour player's level at this event's game (a specialist is better at their own: levelFor). */
+function gameLevel(id: string, e: TourEvent): number | null {
+  const p = TOUR_PLAYERS.find((x) => x.id === id);
+  return p ? levelFor(p, e.tour, e.game) : null;
+}
+
 /**
  * Who plays an event (without you): the top of the ranking for majors and the finals, a mix of
  * the tour's pros and side-tour visitors for ranking events, and the hopefuls (with a few pros on
@@ -362,8 +369,7 @@ export function ordinal(n: number): string {
 export function fieldFor(s: CareerState, e: TourEvent, seed: number, withYou: boolean): Entrant[] {
   const size = drawSize(e) - (withYou ? 1 : 0);
   const players = tourField(e.tour);
-  const level = (id: string) =>
-    players.find((p) => p.id === id)?.level ?? QSCHOOL_PLAYERS.find((p) => p.id === id)?.level ?? 3;
+  const level = (id: string) => gameLevel(id, e) ?? QSCHOOL_PLAYERS.find((p) => p.id === id)?.level ?? 3;
   const rng = new Rng(seed);
   const shuffle = <T>(xs: T[]) => {
     for (let i = xs.length - 1; i > 0; i--) {
@@ -432,8 +438,7 @@ export function drawFor(s: CareerState, e: TourEvent, seed: number, withYou: boo
   }
   const f = FORMATS[e.format];
   const players = tourField(e.tour);
-  const level = (id: string) =>
-    id === YOU ? 0 : (players.find((p) => p.id === id)?.level ?? tourPlayer(id)?.level ?? 3);
+  const level = (id: string) => (id === YOU ? 0 : (gameLevel(id, e) ?? tourPlayer(id)?.level ?? 3));
   const rng = new Rng(seed);
   const shuffle = <T>(xs: T[]) => {
     for (let i = xs.length - 1; i > 0; i--) {

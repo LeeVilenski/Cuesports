@@ -1,5 +1,6 @@
 import type { CameraMode } from '../render/cameras';
 import { h, iconButton } from './kit';
+import { appRect, currentLayout, toApp, toggleLayout } from './orient';
 
 /** Holding the camera button this long (ms) goes to the free view. */
 const HOLD_FOR_FREE_MS = 450;
@@ -59,6 +60,16 @@ export class Hud {
   private elevInput = h('input', { type: 'range', min: '0', max: '60', step: '0.5', value: '0' });
   private elevOut = h('output', {}, '0°');
   private placeBtn = iconButton('hand', 'Move cue ball', () => undefined);
+  /** Portrait ⇄ landscape: the only thing that turns the game (tilting the phone doesn't). */
+  private rotateBtn = iconButton(
+    'rotate',
+    'Turn to landscape',
+    () => {
+      toggleLayout();
+      this.syncRotate();
+    },
+    'rotate-btn',
+  );
   private replayBtn: HTMLButtonElement;
   private undoBtn: HTMLButtonElement;
   private tip = { a: 0, b: 0 };
@@ -108,6 +119,7 @@ export class Hud {
       { className: 'top' },
       iconButton('menu', 'Menu', () => cb.onMenu()),
       this.status,
+      this.rotateBtn,
       this.camButton,
     );
 
@@ -130,7 +142,7 @@ export class Hud {
     let fwd = 0;
     power.addEventListener('pointerdown', (e) => {
       power.setPointerCapture(e.pointerId);
-      startY = lastY = e.clientY;
+      startY = lastY = toApp(e.clientX, e.clientY).y;
       lastT = e.timeStamp;
       pulling = true;
       p = back = fwd = 0;
@@ -139,17 +151,19 @@ export class Hud {
     });
     power.addEventListener('pointermove', (e) => {
       if (!pulling) return;
-      const range = power.getBoundingClientRect().height * 0.9;
-      p = Math.max(0, Math.min(this.maxPower, (e.clientY - startY) / range));
+      // In the game's own coordinates: it may be turned inside the screen (orient.ts).
+      const y = toApp(e.clientX, e.clientY).y;
+      const range = power.offsetHeight * 0.9;
+      p = Math.max(0, Math.min(this.maxPower, (y - startY) / range));
       if (this.strokeMode === 'pull') {
         // Forward speed in bar-heights per second, smoothed over the last few moves.
         const dt = Math.max(1, e.timeStamp - lastT);
-        const v = ((lastY - e.clientY) / range) * (1000 / dt);
+        const v = ((lastY - y) / range) * (1000 / dt);
         fwd = fwd * 0.5 + v * 0.5;
-        lastY = e.clientY;
+        lastY = y;
         lastT = e.timeStamp;
         back = Math.max(back, p);
-        if (back > 0.05 && e.clientY <= startY) {
+        if (back > 0.05 && y <= startY) {
           // Pushed through to where the stroke started: strike with the forward speed, never much
           // more than the backswing allows (so a twitch can't become a full-power shot).
           pulling = false;
@@ -192,14 +206,15 @@ export class Hud {
     let fineDown = false;
     fine.addEventListener('pointerdown', (e) => {
       fine.setPointerCapture(e.pointerId);
-      fx = e.clientX;
+      fx = toApp(e.clientX, e.clientY).x;
       fineDown = true;
       cb.onFineStart();
     });
     fine.addEventListener('pointermove', (e) => {
       if (!fineDown) return;
-      cb.onFineAim(e.clientX - fx);
-      fx = e.clientX;
+      const x = toApp(e.clientX, e.clientY).x;
+      cb.onFineAim(x - fx);
+      fx = x;
     });
     this.fineEl = fine;
     fine.addEventListener('pointerup', () => (fineDown = false));
@@ -208,9 +223,10 @@ export class Hud {
     // Spin: mini ball opens a sheet with a big ball and the elevation slider.
     this.spinMini.addEventListener('click', () => this.toggle(this.spinPanel));
     const setTip = (e: PointerEvent) => {
-      const r = this.spinBig.getBoundingClientRect();
-      let a = ((e.clientX - r.left) / r.width) * 2 - 1;
-      let b = -(((e.clientY - r.top) / r.height) * 2 - 1);
+      const r = appRect(this.spinBig);
+      const t = toApp(e.clientX, e.clientY);
+      let a = ((t.x - r.left) / r.width) * 2 - 1;
+      let b = -(((t.y - r.top) / r.height) * 2 - 1);
       // Keep the tip just inside the miscue limit (the dashed ring), or your reach in the career.
       const l = Math.hypot(a, b);
       if (l > this.reach) {
@@ -302,6 +318,7 @@ export class Hud {
     const actions = h('div', { className: 'actions' }, this.placeBtn, this.undoBtn, this.replayBtn);
 
     this.root.append(top, power, fine, this.spinMini, actions, this.spinPanel);
+    this.syncRotate();
     this.powerMark.style.setProperty('--p', String(this.lastPower));
     this.drawSpin();
   }
@@ -321,10 +338,17 @@ export class Hud {
    */
   nearStrokeControls(x: number, y: number, margin = 24): boolean {
     return [this.powerEl, this.fineEl].some((el) => {
-      const r = el.getBoundingClientRect();
+      const r = appRect(el);
       if (!r.width || !r.height) return false;
       return x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin;
     });
+  }
+
+  /** Names the rotate button for the layout it turns to. */
+  syncRotate(): void {
+    const label = currentLayout() === 'portrait' ? 'Turn to landscape' : 'Turn to portrait';
+    this.rotateBtn.ariaLabel = label;
+    this.rotateBtn.title = label;
   }
 
   get power(): number {

@@ -14,6 +14,8 @@ import {
   isRival,
   KIT_PRICES,
   nicknameChoices,
+  nicknameFits,
+  playStyle,
   rivals,
 } from './economy';
 import { WEEKS } from './season';
@@ -108,22 +110,52 @@ describe('sponsors and nicknames', () => {
   });
 });
 
+describe('nicknames that fit', () => {
+  it('offers names for your best skills and what you have done', () => {
+    const base = newCareer();
+    const potter: CareerState = {
+      ...base,
+      player: { ...base.player, ratings: { ...base.player.ratings, touch: 9, nerve: 7 } },
+      feats: { ...base.feats, centuries: { snooker: 2 } },
+    };
+    expect(playStyle(potter).attrs).toEqual(['touch', 'nerve']);
+    expect(playStyle(potter).feats).toContain('scorer');
+    const names = nicknameChoices(potter);
+    expect(names).toHaveLength(4);
+    expect(new Set(names).size).toBe(4);
+    expect(names.some((n) => ['Feather', 'The Surgeon', 'Velvet'].includes(n))).toBe(true);
+    expect(names.some((n) => ['The Hammer', 'Ton-Up', 'Thunder'].includes(n))).toBe(true);
+    expect(nicknameFits(potter, 'Feather')).toBe(true);
+    // A cushion player is not "Feather".
+    const banker: CareerState = {
+      ...potter,
+      player: { ...base.player, ratings: { ...base.player.ratings, cushion: 9, spin: 8 } },
+      feats: base.feats,
+    };
+    expect(nicknameFits(banker, 'Feather')).toBe(false);
+  });
+});
+
 describe('rivals', () => {
   it('are the players who keep beating you, and Joe names them', () => {
     let s: CareerState = { ...newCareer() };
     expect(rivals(s)).toEqual([]);
-    s = { ...s, h2h: { gaz: [1, 3], priya: [2, 2], 'pool-3': [0, 2] } };
+    s = { ...s, h2h: { gaz: [1, 3], priya: [1, 1], 'pool-3': [0, 2] } };
     const r = rivals(s);
     expect(r.map((x) => x.id).sort()).toEqual(['gaz', 'pool-3']);
+    // Beaten once is not a rivalry.
     expect(isRival(s, 'priya')).toBe(false);
-    // Three defeats to the same player brings a message.
+    // A win back doesn't end it, nor does drawing level: only turning it round by two does.
+    expect(isRival({ ...s, h2h: { gaz: [3, 3] } }, 'gaz')).toBe(true);
+    expect(isRival({ ...s, h2h: { gaz: [5, 3] } }, 'gaz')).toBe(false);
+    // The second defeat to the same player brings Joe's message.
     let t: CareerState = { ...newCareer(), h2h: {} };
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       t = enterEvent({ ...t, run: null }, careerEvent('lion-9ball')!, 1);
       const opp = t.run!.entrants[1]!.id;
       t = { ...t, h2h: { ...t.h2h, [opp]: [0, i] } };
       t = playMatch(t, false, 2);
-      if (i === 2) expect(t.inbox.some((m) => m.id === `nemesis-${opp}`)).toBe(true);
+      expect(t.inbox.some((m) => m.id === `nemesis-${opp}`)).toBe(i === 1);
     }
   });
 

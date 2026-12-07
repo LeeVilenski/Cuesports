@@ -1,6 +1,6 @@
 import { AMERICAN_POOL_9FT as T, DEFAULT_CUE } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
-import { applyStrike } from './strike';
+import { applyStrike, tipEfficiency } from './strike';
 import { cueAt, deg, shot, speed } from './test-utils';
 
 describe('cue strike', () => {
@@ -27,6 +27,22 @@ describe('cue strike', () => {
     applyStrike(natural, shot({ tip: { a: 0, b: 0.4 } }));
     expect(natural.spin.y * natural.radius).toBeCloseTo(natural.vel.x, 2);
     expect(natural.state).toBe('rolling');
+  });
+
+  it('extreme spin gives less than the ideal; centre ball and everyday spin are untouched', () => {
+    expect(tipEfficiency(0, 0.55)).toBe(1);
+    expect(tipEfficiency(0.4, 0.55)).toBe(1);
+    expect(tipEfficiency(0.55, 0.55)).toBeCloseTo(0.82, 6);
+    // Spin for the ball's speed (what decides how far it screws back or how much side bites).
+    const ratio = (b: number) => {
+      const c = cueAt(T, 0, 0);
+      applyStrike(c, shot({ tip: { a: 0, b } }));
+      return (-c.spin.y * c.radius) / c.vel.x;
+    };
+    // More offset still means more screw, but the most extreme is held back from the ideal 2.5 × offset.
+    expect(ratio(-0.55)).toBeGreaterThan(ratio(-0.4));
+    expect(ratio(-0.55)).toBeLessThan(2.5 * 0.55 * 0.85);
+    expect(ratio(-0.2)).toBeCloseTo(2.5 * 0.2, 2);
   });
 
   it('right-hand side spins the ball anticlockwise from above and squirts it left', () => {

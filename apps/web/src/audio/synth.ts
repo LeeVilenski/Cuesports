@@ -4,7 +4,8 @@ import type { SoundKind } from './cues';
  * The sounds, made from scratch rather than recorded: decaying tones for the ring of the balls,
  * filtered noise for contact, low thumps for cushions and pockets. Each returns mono samples at
  * the given rate, peak at most 1. Seeded, so every click sounds the same. The recordings in
- * public/sounds replace the click, strike and drop once loaded; these stand in until then.
+ * public/sounds replace the click, strike and drop once loaded; these stand in until then. The
+ * snooker pocket's knock and net drop are always these.
  */
 
 function noise(seed: number): () => number {
@@ -100,6 +101,25 @@ export function synth(kind: SoundKind, rate: number): Float32Array {
         burst(x, rate, 0.002, 0.2, 0.7, 7 + i, t);
       });
       return normalise(x, 0.8);
+    }
+    case 'knock': {
+      // The back of a snooker pocket: the ball against the leather-faced fall. A dull, woody knock.
+      const x = len(0.1);
+      ring(x, rate, 340, 0.012, 0.7);
+      ring(x, rate, 140, 0.02, 0.4);
+      burst(x, rate, 0.004, 0.5, 0.22, 11);
+      return normalise(x, 0.75);
+    }
+    case 'net': {
+      // Into a snooker net: a soft, muffled "thup" as the cords take the ball, a smaller bump as it
+      // swings to rest, and only a faint, deadened touch against any balls already there.
+      const x = len(0.42);
+      ring(x, rate, 95, 0.035, 0.8);
+      burst(x, rate, 0.018, 0.6, 0.06, 12);
+      ring(x, rate, 120, 0.03, 0.3, 0.16);
+      burst(x, rate, 0.012, 0.25, 0.05, 13, 0.16);
+      ring(x, rate, 1150, 0.005, 0.08, 0.19);
+      return normalise(x, 0.7);
     }
   }
 }

@@ -54,6 +54,8 @@ physics engine works.
 - **Player and shot camera:** Settings has a switch for the player at the table (hidden in the aim view
   while aiming) and the camera during shots (Cinematic, Follow, Overview or Stay).
 - **Spin and elevation:** tap the small cue ball in the corner.
+- **Portrait or landscape:** the game stays the way it is until you tap the rotate button in the top bar (or
+  change Screen in Settings); tilting the phone doesn't turn it. Settings can also follow the phone instead.
 - **Camera:** Aim, Top and Free buttons. Pinch or scroll to zoom; drag two fingers up or down to tilt the aim cam.
 - **9-ball match:** the start screen (or the menu's New 9-ball match) sets up names, race length, who breaks
   and the three-foul rule. With ball in hand, drag the cue ball (behind the head string on the break). After

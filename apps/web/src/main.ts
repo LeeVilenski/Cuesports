@@ -5,6 +5,7 @@ import {
   cueClearElevation,
   NATURAL_LIFT,
   layout,
+  makeBall,
   type BallState,
   type ShotInput,
   type ShotResult,
@@ -40,6 +41,7 @@ import {
   strokeSpeed,
   visitWord,
   withClothSpeed,
+  withConditions,
   type ClothSpeed,
   type GameDef,
 } from './game/games';
@@ -69,7 +71,8 @@ import { buildTableView, WELL_DEPTH, type TableView } from './render/table-view'
 import { Hud } from './ui/hud';
 import { MatchHud, type CallChoice, type RailSegment, type ResultDetail } from './ui/match-hud';
 import { Menu } from './ui/menu';
-import { ReplayBar } from './ui/replay-bar';
+import { appRect, fromApp, initLayout, toApp } from './ui/orient';
+import { ReplayBar, type ReplayCam } from './ui/replay-bar';
 import { EditorBar } from './ui/editor-bar';
 import {
   ballsLabel,
@@ -85,7 +88,7 @@ import {
   type ShotRecord,
 } from './game/record';
 import { openStore } from './game/store';
-import { cuesFor, due, type SoundCue } from './audio/cues';
+import { cuesFor, due, hasNets, type SoundCue } from './audio/cues';
 import { DEFAULT_SOUND, Sound, type SoundSettings } from './audio/sound';
 import { addMatch, clearances, emptyStats, percent, visitTotals, whitewashes } from './game/stats';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
@@ -94,7 +97,7 @@ import { isTourEvent } from './game/tour-events';
 import { kitBonus } from './game/economy';
 import { AGENT, enterEvent, gainsItems, playMatch, shotGains, train, type GainItem } from './game/agent';
 import { matchSituation, rackBadge } from './game/rack-story';
-import { defaultTarget, shotFeats, snookered, type Spot } from './game/feats';
+import { defaultTarget, shotFeats, snookered, termsFor, type Spot } from './game/feats';
 import { layoutSeed, positionRing, type PositionRing } from './game/position-ring';
 import {
   applyTuning,
@@ -112,6 +115,7 @@ import {
 } from './game/attributes';
 import {
   careerEvent,
+  eventConditions,
   eventBreaks,
   venueAt,
   venueOf,
@@ -141,7 +145,18 @@ import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import '@fontsource/barlow-condensed/800-italic.css';
-import { chooseDecision, shouldConcedeSnooker, snookerGrit, thinkMs } from '@cuesports/ai';
+import {
+  chooseDecision,
+  judgeLag,
+  lagShot,
+  lagSpot,
+  lagWinner,
+  shouldConcedeSnooker,
+  snookerGrit,
+  thinkMs,
+  type LagOutcome,
+} from '@cuesports/ai';
+import { coinToss } from './ui/coin-toss';
 import { AiClient } from './game/ai-client';
 import {
   advance as tutorialAdvance,
@@ -153,7 +168,14 @@ import {
 } from './game/tutorial';
 import { Coach } from './ui/coach';
 import { resolveTier, TIERS, type TierChoice } from './render/quality';
-import { CAROM_GAMES, DEFAULT_MATCH, Match, type MatchConfig, type MatchSnapshot } from './game/match';
+import {
+  CAROM_GAMES,
+  DEFAULT_MATCH,
+  lagWord,
+  Match,
+  type MatchConfig,
+  type MatchSnapshot,
+} from './game/match';
 import { clearSaved, loadSaved, slotOf, storeSaved, type ResumeSlot } from './game/resume';
 import {
   canPlaceCueBall,
@@ -180,6 +202,11 @@ function loadTierChoice(): TierChoice {
 }
 
 const app = document.getElementById('app')!;
+// Portrait or landscape as the player chose, not as the phone happens to be tilted.
+initLayout(app, () => {
+  resize();
+  hud.syncRotate();
+});
 const tierChoice = loadTierChoice();
 const tier = resolveTier(tierChoice);
 const tierParams = TIERS[tier];
@@ -418,6 +445,20 @@ let lastMine: SavedShot | null = null;
 let aiLinedUp = false;
 /** During a replay, the player who played the shot (they take it again at the table). */
 let replayShooter: number | null = null;
+/**
+ * The lag for the break before a pool match: whose turn it is to lag and how each went. (The
+ * match itself starts once it is decided.)
+ */
+let lagging: {
+  config: MatchConfig;
+  cloth: ClothSpeed;
+  /** The match's room was opened by this event (said once the match starts). */
+  opened: boolean;
+  lagger: 0 | 1;
+  lags: [LagOutcome | null, LagOutcome | null];
+} | null = null;
+/** Bumped when a toss for the break is abandoned, so its answer is ignored. */
+let tossToken = 0;
 /** A replay shows the player down on the shot for this long before the stroke. */
 const REPLAY_PREROLL = 0.9;
 let showGuide = true;
@@ -456,6 +497,10 @@ let replaying = false;
 let viewer: { reel: Reel; i: number; auto: boolean } | null = null;
 /** Replays play at this speed (1 real time, less for slow motion). */
 let replaySpeed = 1;
+/** The camera saved shots are watched from (the replay bar's camera button). */
+let replayCam: ReplayCam = 'cinematic';
+/** Bumped whenever a watched shot is cut short, so its simulation arriving late is dropped. */
+let viewToken = 0;
 /**
  * The match left to watch its shots again (the Replay button), to go back to exactly as it was:
  * the match itself, the camera, and the career XP earned in it so far.
@@ -577,10 +622,10 @@ function buildPlayers(): void {
     restReach: game.table.id.startsWith('snooker') ? 0.85 : 0.8,
   };
   tableFrame = t;
-  const names = viewer?.reel.players ?? (match ? match.config.players : [profile.name, 'Player 2']);
+  const names = viewer?.reel.players ?? (match ?? lagging)?.config.players ?? [profile.name, 'Player 2'];
   const picks = presetsFor(names);
   // A career opponent has a look of their own.
-  const look = (match ?? pausedMatch?.snap)?.config.aiLook;
+  const look = (match ?? lagging ?? pausedMatch?.snap)?.config.aiLook;
   if (look !== undefined && look !== picks[0]) picks[1] = look;
   // Seat 1 is whoever holds the device: their own look and cue (unless watching someone else's).
   const mine = (i: number) => i === 0 && (!viewer || names[0] === profile.name);
@@ -628,15 +673,25 @@ function playerWants(i: number, cue: BallState | undefined, gap: number): Want {
 /** Test hook: who wins the lag in matches started from now on (null: a fair lag). */
 let forcedLag: 0 | 1 | null = null;
 
-/** Starts a match. The lag (or toss) for the first break is played afresh each time. */
-function startMatch(config: MatchConfig): void {
-  const firstBreak = config.drill ? 0 : (forcedLag ?? (Math.random() < 0.5 ? 0 : 1));
-  openMatch(new Match({ ...config, firstBreak }, (Math.random() * 1e9) | 0, clothSpeed));
+/**
+ * Starts a match. Who breaks first is played for afresh each time: a lag on a pool table, a toss of
+ * a coin for snooker, billiards, pyramid and the carom games.
+ */
+function startMatch(config: MatchConfig, cloth: ClothSpeed = clothSpeed): void {
+  if (!config.drill && forcedLag === null) {
+    if (lagWord(config.game) === 'lag') beginLag(config, cloth);
+    else tossForBreak(config, cloth);
+    return;
+  }
+  const firstBreak = config.drill ? 0 : (forcedLag ?? 0);
+  openMatch(new Match({ ...config, firstBreak }, (Math.random() * 1e9) | 0, cloth));
 }
 
-/** Puts a match (new, or picked up again) on the table. */
-function openMatch(m: Match): void {
-  const config = m.config;
+/**
+ * Sets up the table a match is played on: the room, the game's table, its cloth and cushions.
+ * Returns whether the room was opened by it (a career venue's room opens for free play).
+ */
+function stageTable(config: MatchConfig, cloth: ClothSpeed): boolean {
   // A career match is played in its venue's room, and opens that room for free play; a free-play
   // match in the room chosen for it.
   const ce = config.career && careerEvent(config.career.event);
@@ -648,11 +703,27 @@ function openMatch(m: Match): void {
       : freePlayRoom(config.room);
   resetTurnState();
   endChallenge();
-  setTable(GAMES.find((g) => g.id === config.game) ?? GAMES[0]!);
+  match = null;
+  const def = GAMES.find((g) => g.id === config.game) ?? GAMES[0]!;
+  setTable(def);
+  // The physics plays on the match's own table: its cloth, and in the career its cushions.
+  simTable = withConditions(def.table, cloth, config.cushions);
   viewer = null;
   pausedMatch = null;
   replayBar.show(null);
   app.classList.remove('viewing');
+  matchHud.showBoard(null);
+  matchHud.showDecision(null);
+  matchHud.showResult(null);
+  return opened;
+}
+
+/** Puts a match (new, or picked up again) on the table. `staged`: the table is already set up. */
+function openMatch(m: Match, staged?: { opened: boolean }): void {
+  const opened = staged ? staged.opened : stageTable(m.config, m.cloth);
+  resetTurnState();
+  lagging = null;
+  targetRings.visible = false;
   match = m;
   // Each player gets their own look, chosen from their name.
   buildPlayers();
@@ -864,7 +935,9 @@ function rerack(): void {
 /** Puts both players straight into place (new rack or table), without walking. */
 function placePlayers(): void {
   const cue = cueBall();
-  players.forEach((p, i) => p.place(i === 0 || match ? playerWants(i, cue, 0.015) : { kind: 'sit' }));
+  players.forEach((p, i) =>
+    p.place(i === 0 || match || lagging ? playerWants(i, cue, 0.015) : { kind: 'sit' }),
+  );
 }
 
 const SNOOKER_VALUE: Record<string, number> = { yellow: 2, green: 3, brown: 4, blue: 5, pink: 6, black: 7 };
@@ -897,6 +970,7 @@ function status(extra = ''): void {
 function shoot(p: number): void {
   if (phase !== 'aim' || aiTurn() || viewer || challenge?.sheet) return;
   if (match && (match.turn.decision || match.rackResult)) return;
+  if (lagging && (aiBusy || lagAi(lagging.lagger))) return;
   const cue = cueBall();
   if (!cue || cue.state === 'pocketed') return;
   decl = {};
@@ -1161,7 +1235,7 @@ function strike(input: ShotInput, declaration: ShotDeclaration, pullVisual: numb
   // The cue can't pass through the rail or a ball: it is raised until it clears them.
   input = withClearance(input);
   decl = declaration;
-  hud.setPlacingAllowed(!match);
+  hud.setPlacingAllowed(!match && !lagging);
   placing = false;
   hud.setPlacing(false);
   shot = { ...input };
@@ -1190,13 +1264,19 @@ function startPlayback(): void {
   if (!pending) return;
   playing = pending.result;
   playT = 0;
-  shotCues = cuesFor(playing.events);
+  shotCues = cuesFor(playing.events, hasNets(game.table.id));
   // Just before the strike (t = 0), so it is due on the first frame and isn't taken for a jump.
   heardTo = -1e-3;
   phase = 'playing';
   cueView.group.visible = false;
   // Reduced motion: the camera stays where it is, replays included.
-  const camMode: ShotCameraMode = calm ? 'stay' : replaying ? 'cinematic' : shotCamMode;
+  const camMode: ShotCameraMode = calm
+    ? 'stay'
+    : viewer && replayCam !== 'top'
+      ? replayCam
+      : replaying
+        ? 'cinematic'
+        : shotCamMode;
   rig.overview = camMode === 'overview' && rig.mode === 'aim';
   shotCam = rig.mode === 'aim' ? new ShotCamera(playing, game.table, camMode, shot.aim) : null;
   if (haptics) navigator.vibrate?.(12);
@@ -1258,7 +1338,7 @@ function endPlayback(): void {
             snookeredBefore: strikeSnookered,
             leftSnookered,
             R: game.table.balls.cue.radius,
-            bankWord: DOUBLE_GAMES.has(game.id) ? 'Double' : 'Bank shot',
+            terms: termsFor(match.config.game),
             pockets: game.table.pockets.map((p) => ({ id: p.id, ...p.position })),
           });
           careerXp = sumXp(careerXp, feats.xp);
@@ -1320,7 +1400,7 @@ function endPlayback(): void {
   const cue = cueBall();
   ballsView.commit(result);
   // In a challenge a scratch ends the attempt; the table is set up again instead.
-  if (cue && cue.state === 'pocketed' && !challenge && !tutorial) respawnCue(cue);
+  if (cue && cue.state === 'pocketed' && !challenge && !tutorial && !lagging) respawnCue(cue);
   ballsView.showState(balls);
   playing = null;
   phase = 'aim';
@@ -1340,6 +1420,7 @@ function endPlayback(): void {
       .join(' · '),
   );
   if (challenge) challengeShot(result);
+  if (lagging) afterLag(result);
   teach({ type: 'settled', potted: potted.includes('1') });
   dirty = true;
 }
@@ -1565,7 +1646,7 @@ function syncCanReplay(): void {
 
 /** Undo is offered only where it can be used: practice, with a shot to take back. */
 function syncUndo(): void {
-  hud.setUndoAvailable(!match && !challenge && !viewer && !tutorial && last !== null);
+  hud.setUndoAvailable(!match && !challenge && !lagging && !viewer && !tutorial && last !== null);
 }
 
 /** Leaves the table to watch the match's shots, from the latest; "Back to game" returns to it. */
@@ -1693,7 +1774,11 @@ const hud = new Hud({
   onUndo: undo,
   onMenu: () => {
     hud.closeSheets();
-    menu.open('pause', { inMatch: match !== null, canSave: last !== null && !viewer });
+    menu.open('pause', {
+      inMatch: match !== null,
+      canSave: last !== null && !viewer,
+      career: !!match?.config.career,
+    });
   },
 });
 app.append(hud.root);
@@ -1759,10 +1844,20 @@ const menu: Menu = new Menu(
   {
     onStart: startMatch,
     onPractice: (id) => setGame(GAMES.find((g) => g.id === id) ?? GAMES[0]!),
-    onRestart: () => (match ? startMatch(match.config) : rerack()),
+    onRestart: () =>
+      match ? startMatch(match.config) : lagging ? startMatch(lagging.config, lagging.cloth) : rerack(),
     onConcede: () => {
       if (!match || phase !== 'aim') return;
-      match.concede();
+      // Against the computer it's you giving up, whoever is at the table; between two people on
+      // one device, the player at the table.
+      const human = [0, 1].filter((p) => !match!.isAi(p));
+      match.concede(human.length === 1 ? human[0] : match.turn.player);
+      // The computer may be mid-thought: its shot is for a frame that's over.
+      aiTurnId++;
+      aiBusy = false;
+      aiLinedUp = false;
+      hud.setBusy(false);
+      syncCanReplay();
       saveMatch();
       syncTurn();
     },
@@ -1774,7 +1869,8 @@ const menu: Menu = new Menu(
     },
     onClothSpeed: (speed) => {
       clothSpeed = speed;
-      simTable = withClothSpeed(game.table, speed);
+      // A match keeps the table it started on (the career's is the venue's, not yours to change).
+      if (!match) simTable = withClothSpeed(game.table, speed);
       try {
         localStorage.setItem('cuesports.clothSpeed', speed);
       } catch {
@@ -1859,7 +1955,8 @@ const menu: Menu = new Menu(
         rig.orbit.autoRotateSpeed = 0.35;
       } else {
         rig.orbit.autoRotate = false;
-        rig.setMode(playCamera);
+        // Watching saved shots: the replay bar's camera, not the one used to play.
+        rig.setMode(viewer ? (replayCam === 'top' ? 'top' : 'aim') : playCamera);
         hud.setCamera(playCamera);
         rig.snap();
       }
@@ -1926,8 +2023,9 @@ function framePreview(): void {
     rig.persp.clearViewOffset();
     return;
   }
-  const panel = menu.root.querySelector('.sub')?.getBoundingClientRect();
-  if (!panel) return;
+  const sub = menu.root.querySelector('.sub');
+  if (!sub) return;
+  const panel = appRect(sub);
   if (w > 520) {
     // The middle of the space right of the panel, compared with the middle of the screen.
     const dx = (panel.right + w) / 2 - w / 2;
@@ -2015,8 +2113,6 @@ let rackXpStart: Partial<Ratings> = {};
 let rackFeats: string[] = [];
 
 /** Fancy shots as chips, for the XP pop and the rack sheet. */
-/** Games where a ball potted off a cushion is a double, not a bank. */
-const DOUBLE_GAMES = new Set(['snooker', 'slosh', 'billiards', 'english']);
 
 const featItems = (names: readonly string[]): GainItem[] =>
   names.map((label) => ({ label, value: '', kind: 'feat' }));
@@ -2043,21 +2139,28 @@ function startCareerMatch(): void {
   const opp = run && nextOpponent(run);
   if (!run || !e || !opp) return;
   const o = opponent(opp.id);
-  startMatch({
-    ...DEFAULT_MATCH,
-    game: e.game,
-    players: [profile.name, o.name],
-    raceTo: e.raceTo[run.round] ?? 3,
-    breaks: eventBreaks(e),
-    snooker: { ...DEFAULT_MATCH.snooker, reds: e.reds ?? 15 },
-    ...(e.target ? { billiards: { target: e.target }, caromTarget: e.target, straightTarget: e.target } : {}),
-    ...(e.pyramid ? { pyramid: e.pyramid } : {}),
-    ai: matchLevel(career, run, opp).level,
-    aiAttack: o.attack,
-    aiTraits: o.traits,
-    aiLook: o.look,
-    career: { event: e.id, round: run.round },
-  });
+  const table = eventConditions(e, career.season);
+  startMatch(
+    {
+      ...DEFAULT_MATCH,
+      game: e.game,
+      players: [profile.name, o.name],
+      raceTo: e.raceTo[run.round] ?? 3,
+      breaks: eventBreaks(e),
+      snooker: { ...DEFAULT_MATCH.snooker, reds: e.reds ?? 15 },
+      ...(e.target
+        ? { billiards: { target: e.target }, caromTarget: e.target, straightTarget: e.target }
+        : {}),
+      ...(e.pyramid ? { pyramid: e.pyramid } : {}),
+      ai: matchLevel(career, run, opp).level,
+      aiAttack: o.attack,
+      aiTraits: o.traits,
+      aiLook: o.look,
+      career: { event: e.id, round: run.round },
+      cushions: table.cushions,
+    },
+    table.cloth,
+  );
 }
 
 /** Each player's match: pots, best break (or run) and fouls, from the match record. */
@@ -2327,8 +2430,129 @@ function challengeShot(result: ShotResult): void {
   c.sheet();
 }
 
+// ---------------------------------------------------------------------------------------------
+// Who breaks: the lag (pool) and the toss (snooker, billiards, pyramid, carom)
+
+/** Whether the computer plays the lag for player `i`. */
+const lagAi = (i: 0 | 1): boolean => i === 1 && !!lagging && lagging.config.ai !== null;
+
+/** The lag for the break: each player in turn sends a ball up the table and back. */
+function beginLag(config: MatchConfig, cloth: ClothSpeed): void {
+  const opened = stageTable(config, cloth);
+  lagging = { config, cloth, opened, lagger: 0, lags: [null, null] };
+  buildPlayers();
+  setUpLag();
+}
+
+/** Puts the lagging player's ball behind the head string, aimed up the table. */
+function setUpLag(): void {
+  const L = lagging;
+  if (!L) return;
+  const t = game.table;
+  targetRings.visible = L.lags[0]?.ok === true && L.lagger === 1;
+  balls = [makeBall('cue', t.balls.cue, lagSpot(t, L.lagger, headStringX(t)))];
+  cueId = 'cue';
+  resetSpin();
+  shot = { ...shot, ball: 'cue', aim: 0 };
+  ballsView.setBalls(balls);
+  last = null;
+  playing = null;
+  phase = 'aim';
+  placing = false;
+  hud.setPlacing(false);
+  hud.setPlacingAllowed(false);
+  replayShooter = L.lagger;
+  placePlayers();
+  rig.snap();
+  syncUndo();
+  syncCanReplay();
+  const name = L.config.players[L.lagger];
+  status(`Lag for the break · ${name}`);
+  if (!lagAi(L.lagger)) {
+    matchHud.say(
+      `${name}, lag for the break: send your ball to the far cushion and back. The one that stops nearer this end breaks.`,
+      7000,
+    );
+    hud.setBusy(false);
+    return;
+  }
+  matchHud.say(`${name} lags.`, 2500);
+  aiBusy = true;
+  hud.setBusy(true);
+  const id = ++aiTurnId;
+  window.setTimeout(() => {
+    if (lagging !== L || aiTurnId !== id || phase !== 'aim') return;
+    const ball = balls[0]!;
+    const s = lagShot(simTable, ball, L.config.ai ?? 3, (Math.random() * 1e9) | 0, L.config.aiTraits);
+    aiBusy = false;
+    strike(s, {}, 0.5);
+  }, 1400);
+}
+
+/** A lag has stopped: judge it, then the other player lags, or the match starts. */
+function afterLag(result: ShotResult): void {
+  const L = lagging;
+  if (!L) return;
+  const o = judgeLag(simTable, result, 'cue');
+  L.lags[L.lagger] = o;
+  const name = L.config.players[L.lagger];
+  matchHud.say(
+    o.ok ? `${name}: ${Math.round(o.distance * 100)} cm off the cushion.` : `${name}'s ball ${o.fault}.`,
+    3000,
+  );
+  const ball = balls.find((b) => b.id === 'cue');
+  if (L.lagger === 0) {
+    // A ring marks where the first lag stopped, for the second to beat.
+    if (o.ok && ball) showTarget({ x: ball.pos.x, y: ball.pos.y, r: [ball.radius + 0.006, 0, 0] });
+    L.lagger = 1;
+    window.setTimeout(() => lagging === L && phase === 'aim' && setUpLag(), 1800);
+    return;
+  }
+  const first = L.lags[0]!;
+  const winner = lagWinner(first, o);
+  if (winner === null) {
+    matchHud.say(`${!first.ok && !o.ok ? 'Neither lag counts' : 'Dead level'}: lag again.`, 3500);
+    L.lags = [null, null];
+    L.lagger = 0;
+    window.setTimeout(() => lagging === L && phase === 'aim' && setUpLag(), 2400);
+    return;
+  }
+  matchHud.say(`${L.config.players[winner]} wins the lag and breaks.`, 3500);
+  window.setTimeout(() => {
+    if (lagging !== L) return;
+    openMatch(new Match({ ...L.config, firstBreak: winner }, (Math.random() * 1e9) | 0, L.cloth), {
+      opened: L.opened,
+    });
+  }, 2400);
+}
+
+/** The toss for the break: the rack is set, a coin is tossed, and the winner chooses who breaks. */
+function tossForBreak(config: MatchConfig, cloth: ClothSpeed): void {
+  const opened = stageTable(config, cloth);
+  balls = layout(game.table, game.layout, (Math.random() * 1e6) | 0);
+  ballsView.setBalls(balls);
+  buildPlayers();
+  placePlayers();
+  rig.snap();
+  hud.setBusy(true);
+  status('Toss for the break');
+  const token = ++tossToken;
+  void coinToss(app, {
+    players: config.players,
+    ai: [false, config.ai !== null],
+    breakWord: config.game === 'snooker' ? 'break off' : 'break',
+  }).then((firstBreak) => {
+    if (token !== tossToken) return;
+    openMatch(new Match({ ...config, firstBreak }, (Math.random() * 1e9) | 0, cloth), { opened });
+  });
+}
+
 function endChallenge(): void {
   challenge = null;
+  // A lag or toss for the break left part way is dropped too.
+  lagging = null;
+  tossToken++;
+  for (const t of app.querySelectorAll('.toss')) t.remove();
   targetRings.visible = false;
   if (tutorial) {
     tutorial = null;
@@ -2485,7 +2709,8 @@ function saveHighlight(): void {
     title: `${players[rec.player]}: ${what} (${game.label})`,
     game: match ? match.config.game : null,
     table: game.id,
-    cloth: clothSpeed,
+    cloth: match?.cloth ?? clothSpeed,
+    ...(match?.config.cushions ? { cushions: match.config.cushions } : {}),
     players,
     specs: specsOf(last.before),
     shot: rec,
@@ -2509,10 +2734,12 @@ function watch(reel: Reel, fromMatch = false, start = 0, paused: typeof pausedMa
   pausedMatch = paused;
   viewer = { reel, i: 0, auto: false };
   viewerFromMatch = fromMatch;
-  simTable = withClothSpeed(def.table, reel.cloth);
+  simTable = withConditions(def.table, reel.cloth, reel.cushions);
   buildPlayers();
   app.classList.add('viewing');
   replayBar.show(reel.title, paused !== null);
+  replayBar.setCamera(replayCam);
+  rig.setMode(replayCam === 'top' ? 'top' : 'aim');
   viewShot(Math.min(start, reel.shots.length - 1), start > 0);
 }
 /** Watching was started from a finished rack, so closing goes home rather than to Replays. */
@@ -2527,9 +2754,12 @@ function describeShot(s: ShotRecord, players: [string, string], label?: string):
 
 /** Sets up saved shot i, and plays it if asked. */
 function viewShot(i: number, play: boolean): void {
-  if (!viewer || phase !== 'aim') return;
+  if (!viewer) return;
   const s = viewer.reel.shots[i];
   if (!s) return;
+  // Stepping or playing again doesn't wait for the shot on screen to finish.
+  stopViewedShot();
+  window.clearTimeout(autoNext);
   viewer.i = i;
   balls = expandBalls(s.before, viewer.reel.specs);
   ballsView.setBalls(balls);
@@ -2547,6 +2777,7 @@ function viewShot(i: number, play: boolean): void {
   dirty = true;
   if (!play) return;
   const v = viewer;
+  const token = viewToken;
   replaying = true;
   pending = null;
   hud.setBusy(true);
@@ -2555,8 +2786,40 @@ function viewShot(i: number, play: boolean): void {
   pull = 0.5;
   cueView.group.visible = true;
   void sim.run(simTable, balls.map(cloneBall), structuredClone(s.shot)).then((r) => {
-    if (viewer === v) pending = r;
+    if (viewer === v && viewToken === token) pending = r;
   });
+}
+
+/** Cuts short the saved shot on screen (if one is playing), leaving the table to be set again. */
+function stopViewedShot(): void {
+  viewToken++;
+  if (phase === 'aim') return;
+  playing = null;
+  pending = null;
+  shotCam = null;
+  rig.shotView = null;
+  rig.overview = false;
+  replaying = false;
+  phase = 'aim';
+  cueView.group.visible = true;
+  hud.setBusy(false);
+}
+
+/** The next shot of "Play all", waiting its turn. */
+let autoNext = 0;
+
+/** Watches from another camera, straight away if a shot is playing. */
+function setReplayCam(cam: ReplayCam): void {
+  replayCam = cam;
+  rig.setMode(cam === 'top' ? 'top' : 'aim');
+  rig.shotView = null;
+  rig.overview = cam === 'overview' && phase === 'playing';
+  shotCam =
+    phase === 'playing' && playing && cam !== 'top'
+      ? new ShotCamera(playing, game.table, cam, shot.aim)
+      : null;
+  if (cam !== 'top' && phase !== 'playing') rig.snap();
+  dirty = true;
 }
 
 function afterViewedShot(): void {
@@ -2566,7 +2829,7 @@ function afterViewedShot(): void {
   replayShooter = s.player;
   const more = v.i < v.reel.shots.length - 1;
   replayBar.setShot(v.i, v.reel.shots.length, describeShot(s, v.reel.players, v.reel.labels?.[v.i]), false);
-  if (v.auto && more) window.setTimeout(() => viewer === v && viewShot(v.i + 1, true), 900);
+  if (v.auto && more) autoNext = window.setTimeout(() => viewer === v && viewShot(v.i + 1, true), 900);
   else if (v.auto) {
     v.auto = false;
     replayBar.setAuto(false);
@@ -2574,7 +2837,13 @@ function afterViewedShot(): void {
 }
 
 const replayBar = new ReplayBar({
-  onStep: (d) => viewer && viewShot(viewer.i + d, false),
+  onStep: (d) => {
+    if (!viewer) return;
+    // Stepping by hand stops "Play all".
+    viewer.auto = false;
+    replayBar.setAuto(false);
+    viewShot(viewer.i + d, false);
+  },
   onPlay: () => viewer && viewShot(viewer.i, true),
   onAuto: (on) => {
     if (!viewer) return;
@@ -2585,6 +2854,7 @@ const replayBar = new ReplayBar({
   onSpeed: (speed) => {
     replaySpeed = speed;
   },
+  onCamera: setReplayCam,
   onClose: () => {
     if (pausedMatch) {
       // A shot still rolling stops where it is: the match picks up between shots.
@@ -2592,6 +2862,8 @@ const replayBar = new ReplayBar({
       return;
     }
     const home = viewerFromMatch;
+    // The replay camera was only for watching.
+    rig.setMode('aim');
     quitToHome();
     menu.open(home ? 'home' : 'replays');
   },
@@ -2796,9 +3068,12 @@ const TAP_MAX_MS = 350;
 const raycaster = new Raycaster();
 const ndc = new Vector2();
 
-function tablePoint(clientX: number, clientY: number): { x: number; y: number } | null {
-  const r = canvas.getBoundingClientRect();
-  ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+/** A touch in the game's own coordinates (it may be turned inside the screen: see orient.ts). */
+const ap = (e: PointerEvent): { x: number; y: number } => toApp(e.clientX, e.clientY);
+
+/** The table point under game coordinates (x, y): the canvas fills the game. */
+function tablePoint(x: number, y: number): { x: number; y: number } | null {
+  ndc.set((x / canvas.clientWidth) * 2 - 1, -(y / canvas.clientHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, rig.camera);
   const R = cueBall()?.radius ?? 0.028;
   const hit = raycaster.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), -R), new Vector3());
@@ -2827,10 +3102,10 @@ function aimAtPoint(p: { x: number; y: number }): void {
 canvas.addEventListener('pointerdown', (e) => {
   if (rig.mode === 'free' || aiTurn()) return;
   canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
-  aimDowns.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pointers.set(e.pointerId, { ...ap(e), t: e.timeStamp });
+  aimDowns.set(e.pointerId, ap(e));
   if (pointers.size === 1)
-    strayAim = hud.nearStrokeControls(e.clientX, e.clientY, STRAY_NEAR_PX)
+    strayAim = hud.nearStrokeControls(ap(e).x, ap(e).y, STRAY_NEAR_PX)
       ? { aim: shot.aim, t: performance.now() }
       : null;
   if (stroking) {
@@ -2841,9 +3116,11 @@ canvas.addEventListener('pointerdown', (e) => {
     phase === 'aim' &&
     !placing &&
     !picking &&
-    hud.nearStrokeControls(e.clientX, e.clientY)
+    hud.nearStrokeControls(ap(e).x, ap(e).y, rig.mode === 'top' ? STRAY_NEAR_PX : undefined)
   ) {
-    // A finger reaching for the power bar or fine aim that lands just beside it doesn't aim.
+    // A finger reaching for the power bar or fine aim that lands just beside it doesn't aim. In
+    // the top-down view a single tap swings the whole line to where it lands, so the guard there
+    // is the wider stray zone.
     ignored.add(e.pointerId);
   } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
@@ -2852,7 +3129,7 @@ canvas.addEventListener('pointerdown', (e) => {
   } else if (pointers.size > 2) {
     topGesture = null;
   } else if (phase === 'aim') {
-    const p = tablePoint(e.clientX, e.clientY);
+    const p = tablePoint(ap(e).x, ap(e).y);
     if (picking) {
       if (p) pickAt(p);
     } else if (p && placing && !match) arrangeAt(p);
@@ -2860,8 +3137,7 @@ canvas.addEventListener('pointerdown', (e) => {
     else if (p && rig.mode === 'top')
       topGesture = {
         id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
+        ...ap(e),
         t: e.timeStamp,
         dragging: false,
         angle: null,
@@ -2874,10 +3150,10 @@ canvas.addEventListener('pointermove', (e) => {
   const prev = pointers.get(e.pointerId);
   if (!prev || rig.mode === 'free') return;
   if (aiTurn()) {
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+    pointers.set(e.pointerId, { ...ap(e), t: e.timeStamp });
     return;
   }
-  const cur = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+  const cur = { ...ap(e), t: e.timeStamp };
   pointers.set(e.pointerId, cur);
   if (pointers.size >= 2 && pinch) {
     const [a, b] = [...pointers.values()];
@@ -2891,7 +3167,7 @@ canvas.addEventListener('pointermove', (e) => {
   }
   if (phase !== 'aim' || picking || stroking || ignored.has(e.pointerId)) return;
   if (placing) {
-    const p = tablePoint(e.clientX, e.clientY);
+    const p = tablePoint(ap(e).x, ap(e).y);
     if (p && grabbed) moveBall(grabbed, p);
     else if (p && !removing) placeCue(p);
   } else if (rig.mode === 'top') {
@@ -2901,7 +3177,7 @@ canvas.addEventListener('pointermove', (e) => {
       if (Math.hypot(cur.x - g.x, cur.y - g.y) < TAP_SLOP_PX) return;
       g.dragging = true;
     }
-    const p = tablePoint(e.clientX, e.clientY);
+    const p = tablePoint(ap(e).x, ap(e).y);
     const angle = p ? angleFromCue(p) : null;
     if (angle === null) return void (g.angle = null);
     if (g.angle !== null) {
@@ -2938,7 +3214,7 @@ const endPointer = (e: PointerEvent, tap: boolean): void => {
   if (g && g.id === e.pointerId) {
     topGesture = null;
     // A clean tap (short, barely moved, nothing else going on) sets the aim at that point.
-    const still = Math.hypot(e.clientX - g.x, e.clientY - g.y) < TAP_SLOP_PX;
+    const still = Math.hypot(ap(e).x - g.x, ap(e).y - g.y) < TAP_SLOP_PX;
     if (
       tap &&
       !g.dragging &&
@@ -2948,7 +3224,7 @@ const endPointer = (e: PointerEvent, tap: boolean): void => {
       phase === 'aim' &&
       rig.mode === 'top'
     ) {
-      const p = tablePoint(e.clientX, e.clientY);
+      const p = tablePoint(ap(e).x, ap(e).y);
       if (p) aimAtPoint(p);
       dirty = true;
     }
@@ -3184,7 +3460,7 @@ function frame(now: number): void {
       for (const c of due(shotCues, heardTo, playT)) {
         sound.play(c);
         // A short buzz as a ball drops.
-        if (c.kind === 'drop' && haptics) navigator.vibrate?.(18);
+        if ((c.kind === 'drop' || c.kind === 'net') && haptics) navigator.vibrate?.(18);
       }
     // The scoreboard's ball rail greys a ball out as it drops.
     if (match && !replaying)
@@ -3304,7 +3580,7 @@ function updatePlayers(dt: number, cue: BallState | undefined): void {
   const back = 0.015 + pull * 0.22;
   const gap = phase === 'striking' ? Math.max(0, back * (1 - (Math.max(0, strikeT) / 0.09) ** 2)) : back;
   players.forEach((p, i) => {
-    const inMatch = match !== null;
+    const inMatch = match !== null || lagging !== null;
     // Practice has one player; the chairs come out for matches.
     p.chair.visible = inMatch;
     const here = i === 0 || inMatch;
@@ -3369,7 +3645,8 @@ let offlineReady = false;
 let updateWaiting = false;
 const showStatus = (): void =>
   menu.setStatus(updateWaiting ? { offline: offlineReady, update: applyUpdate } : { offline: offlineReady });
-const busy = (): boolean => match !== null || challenge !== null || tutorial !== null || viewer !== null;
+const busy = (): boolean =>
+  match !== null || challenge !== null || lagging !== null || tutorial !== null || viewer !== null;
 function applyUpdate(): void {
   void updateSW(true);
 }
@@ -3452,6 +3729,7 @@ void navigator.storage?.persist?.().catch(() => false);
     phase,
     balls,
     shot,
+    lagging: lagging ? { lagger: lagging.lagger } : null,
     match: match
       ? {
           score: match.score,
@@ -3536,8 +3814,7 @@ void navigator.storage?.persist?.().catch(() => false);
   /** Screen (client) position of a physics-space point on the table, for driving taps in tests. */
   screenOf: (x: number, y: number) => {
     const v = toWorld(x, y, cueBall()?.radius ?? 0.028).project(rig.camera);
-    const r = canvas.getBoundingClientRect();
-    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    return fromApp(((v.x + 1) / 2) * canvas.clientWidth, ((1 - v.y) / 2) * canvas.clientHeight);
   },
   setCamera: (m: CameraMode) => {
     rig.setMode(m);

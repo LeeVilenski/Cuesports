@@ -1,12 +1,14 @@
 import { makeBall, simulate, type BallState } from '@cuesports/physics';
 import {
   canPlaceCueBall,
+  headStringX,
   ENGLISH_POOL,
   INTERNATIONAL_RULES,
   NINE_BALL,
   RUSSIAN_PYRAMID,
   shotFacts,
   SNOOKER,
+  STRAIGHT_POOL,
   TEN_BALL,
   type Ruleset,
   type RotationState,
@@ -14,7 +16,8 @@ import {
 } from '@cuesports/rules';
 import { Rng } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
-import { chooseDecision, chooseShot, type AiInput } from './ai';
+import { chooseDecision, chooseShot, hiddenFraction, withErrors, type AiInput } from './ai';
+import { skill } from './skill';
 
 const nineTable = NINE_BALL.table;
 const spec = nineTable.balls.object;
@@ -424,4 +427,131 @@ describe('AI in Free pyramid', () => {
     const r = simulate(t, balls, ai.shot, { sampleRate: 0 });
     expect(r.events.some((e) => e.type === 'pocket')).toBe(true);
   });
+});
+
+describe('AI shot difficulty', () => {
+  it('takes a straightforward pot rather than a cut down the rail', () => {
+    const T = STRAIGHT_POOL.table;
+    const hw = T.playfield.width / 2;
+    const r = T.balls.object.radius;
+    const balls = [
+      makeBall('cue', T.balls.cue, { x: 0.3, y: -0.1 }),
+      // Frozen to the top rail, a cut down it into the corner…
+      makeBall('3', T.balls.object, { x: 0.75, y: hw - r - 0.003 }),
+      // …or plain pots on the 5 and the 9.
+      makeBall('5', T.balls.object, { x: -0.6, y: -0.25 }),
+      makeBall('9', T.balls.object, { x: -0.9, y: 0.4 }),
+    ];
+    const f = STRAIGHT_POOL.newFrame(STRAIGHT_POOL.defaults, new Rng(1), 0);
+    for (const level of [3, 7])
+      for (const seed of [1, 2]) {
+        const ai = chooseShot({
+          ruleset: STRAIGHT_POOL as Ruleset<unknown, unknown>,
+          options: STRAIGHT_POOL.defaults,
+          state: { ...f.state, opening: false, inHand: false },
+          turn: { ...f.turn, ballInHand: 'none', isBreak: false, player: 0 },
+          balls,
+          me: 0,
+          level,
+          seed,
+          budgetMs: 1500,
+          now: () => 0,
+        });
+        expect(ai.label).toMatch(/^pot the (5|9)/);
+      }
+  });
+
+  it('keeps errors within bounds and makes hard shots less accurate', () => {
+    const sk = skill(4);
+    const base = { ball: 'cue', aim: 0, elevation: 0, tip: { a: 0, b: 0 }, speed: 3 };
+    const spread = (difficulty: number) => {
+      const rng = new Rng(7);
+      let worst = 0;
+      let sq = 0;
+      for (let i = 0; i < 2000; i++) {
+        const e = (withErrors(base, sk, rng, difficulty).aim * 180) / Math.PI;
+        worst = Math.max(worst, Math.abs(e));
+        sq += e * e;
+      }
+      return { worst, sd: Math.sqrt(sq / 2000) };
+    };
+    const easy = spread(0.8);
+    const hard = spread(1.6);
+    expect(easy.worst).toBeLessThanOrEqual(2.2 * sk.aimSigma * 0.8 + 1e-9);
+    expect(hard.sd).toBeGreaterThan(1.8 * easy.sd);
+  });
+});
+
+describe('AI needing snookers', () => {
+  it('lays a snooker on the colour on rather than an ordinary safety', () => {
+    const f = SNOOKER.newFrame(SNOOKER.defaults, new Rng(1), 1);
+    const hw = SNOOKER.table.playfield.width / 2;
+    const r = SNOOKER.table.balls.object.radius;
+    // The colours, the yellow tight on the side cushion, 33 behind with 27 left: two snookers needed.
+    const balls = f.balls
+      .filter((b) => !b.id.startsWith('red'))
+      .map((b) =>
+        b.id === 'cue'
+          ? { ...b, pos: { x: 0.6, y: -0.3 } }
+          : b.id === 'yellow'
+            ? { ...b, pos: { x: 0.45, y: hw - r - 0.002 } }
+            : b,
+      );
+    const state: SnookerState = {
+      ...(f.state as SnookerState),
+      shooter: 1,
+      scores: [57, 24],
+      break: 0,
+      on: 'yellow' as SnookerState['on'],
+      ballInHand: 'none',
+    };
+    let hidden = 0;
+    for (const seed of [1, 2, 3]) {
+      const ai = chooseShot({
+        ruleset: SNOOKER as Ruleset<unknown, unknown>,
+        options: SNOOKER.defaults,
+        state,
+        turn: { ...f.turn, player: 1, ballInHand: 'none', targets: ['yellow'], isBreak: false },
+        balls,
+        me: 1,
+        level: 6,
+        seed,
+        budgetMs: 1500,
+        now: () => 0,
+      });
+      const after = simulate(SNOOKER.table, balls, ai.intended, { sampleRate: 0 }).final;
+      if (hiddenFraction(after, 'cue', ['yellow']) >= 0.5) hidden++;
+    }
+    expect(hidden).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('AI safe breaks', () => {
+  it(
+    'opens straight pool with a legal safe break that leaves the cue ball up the head end',
+    { timeout: 60000 },
+    () => {
+      const R = STRAIGHT_POOL as Ruleset<unknown, unknown>;
+      for (const seed of [1, 2]) {
+        const { balls, state, turn } = R.newFrame(R.defaults, new Rng(seed), 0);
+        const ai = chooseShot({
+          ruleset: R,
+          options: R.defaults,
+          state,
+          turn,
+          balls,
+          me: 0,
+          level: 6,
+          seed,
+          now: () => 0,
+        });
+        expect(ai.label).toBe('break off');
+        const before = balls.map((b) => (b.id === 'cue' ? { ...b, pos: ai.place! } : b));
+        const r = simulate(R.table, before, ai.intended, { sampleRate: 0 });
+        const j = R.judge(state, ai.decl, before, r, R.defaults);
+        expect(j.fouls).toEqual([]);
+        expect(j.balls.find((b) => b.id === 'cue')!.pos.x).toBeLessThan(headStringX(R.table));
+      }
+    },
+  );
 });

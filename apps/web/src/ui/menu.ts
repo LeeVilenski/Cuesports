@@ -1,3 +1,4 @@
+import { layoutChoice, setLayout, type LayoutChoice } from './orient';
 import { SKILLS } from '@cuesports/ai';
 import { CHALLENGES, loadStars, starText } from '../game/challenges';
 import {
@@ -13,7 +14,10 @@ import {
   careerRecord,
   confidenceBand,
   finishIntro,
+  formatFacts,
   gameName,
+  gamePrimer,
+  targetProgress,
   INTRO,
   markRead,
   nextGoal,
@@ -74,6 +78,7 @@ import {
 import { ATTRS, levelCost, pointCost, TRAINING } from '../game/attributes';
 import {
   bestText,
+  eventConditions,
   BYE,
   breaksText,
   careerEvent,
@@ -94,6 +99,7 @@ import {
   VENUES,
   venueOf,
   YOU,
+  type CareerEvent,
   type CareerRun,
   type CareerState,
 } from '../game/career';
@@ -120,9 +126,15 @@ import { FERRULES, WOODS, type CueFerrule, type CueWood } from '../render/equipm
 import type { SoundSettings } from '../audio/sound';
 import { PRESETS } from '../render/figure';
 import { bestLabel, DRILLS, type DrillId } from '../game/drills';
-import { visitWord } from '../game/games';
+import { conditionsText, visitWord } from '../game/games';
 import { clearanceWord, featsOf, HUNDRED_GAMES } from '../game/career-feats';
-import { DEFAULT_MATCH, WINNER_BREAK_GAMES, winnerBreaks, type MatchConfig } from '../game/match';
+import {
+  DEFAULT_MATCH,
+  WINNER_BREAK_GAMES,
+  winnerBreaks,
+  type MatchConfig,
+  type MatchGame,
+} from '../game/match';
 import type { ResumeSlot } from '../game/resume';
 import { STRAIGHT_POOL } from '@cuesports/rules';
 import { reelOfHighlight, reelOfRack, type Highlight, type MatchRecord, type Reel } from '../game/record';
@@ -145,6 +157,7 @@ import type { TierChoice } from '../render/quality';
 import { isRoomId, ROOMS, type RoomId } from '../game/rooms';
 import { freePlayRooms } from '../game/room-unlocks';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
+import { joeMet, markJoeMet, markPrimerSeen, primerSeen } from '../game/primers';
 
 export type ClothSpeedId = 'fast' | 'medium' | 'slow';
 export type OptionName = 'guide' | 'squirt' | 'cushionLine' | 'player' | 'labels' | 'haptics' | 'calm';
@@ -285,6 +298,8 @@ export class Menu {
   private screen: Screen = 'home';
   private stack: Screen[] = [];
   private inMatch = false;
+  /** The match on the table is a career match (the pause menu shows Joe's target). */
+  private inCareerMatch = false;
   private canSave = false;
   private statsPlayer: string | null = null;
   private careerTab: 'home' | 'events' | 'tours' | 'inbox' | 'stats' | 'profile' = 'home';
@@ -342,8 +357,9 @@ export class Menu {
     return !this.root.hidden;
   }
 
-  open(screen: Screen, ctx: { inMatch?: boolean; canSave?: boolean } = {}): void {
+  open(screen: Screen, ctx: { inMatch?: boolean; canSave?: boolean; career?: boolean } = {}): void {
     if (ctx.inMatch !== undefined) this.inMatch = ctx.inMatch;
+    if (ctx.career !== undefined) this.inCareerMatch = ctx.career;
     this.canSave = ctx.canSave ?? false;
     this.stack = [];
     this.show(screen);
@@ -385,7 +401,13 @@ export class Menu {
       replays: () => this.replays(),
       challenges: () => this.challenges(),
       player: () => this.player(),
-      career: () => (this.cb.career().introSeen ? this.careerScreen() : this.introScreen()),
+      career: () => {
+        const s = this.cb.career();
+        // Joe introduces himself once per device: a new career here skips straight to work.
+        if (!s.introSeen && joeMet()) this.cb.onCareerUpdate(finishIntro(s));
+        else if (s.introSeen) markJoeMet();
+        return this.cb.career().introSeen ? this.careerScreen() : this.introScreen();
+      },
       intro: () => this.introScreen(),
       training: () => this.trainingScreen(),
       shop: () => this.shopScreen(),
@@ -1146,6 +1168,7 @@ export class Menu {
           this.introPage = 0;
           const s = this.cb.career();
           if (!s.introSeen) this.cb.onCareerUpdate(finishIntro(s));
+          markJoeMet();
           this.careerTab = 'home';
           this.stack = [];
           this.show('career');
@@ -2228,6 +2251,14 @@ export class Menu {
     const run = s.run;
     const e = run && careerEvent(run.event);
     if (!run || !e) return this.careerScreen();
+    // Just entered: the opening screen first (format, target and why), then the draw.
+    if (
+      run.status === 'playing' &&
+      !run.opened &&
+      run.round === (run.start ?? 0) &&
+      !this.cb.resumable('career')
+    )
+      return this.eventOpening(e, run);
     const name = (id: string) => (id === YOU ? this.cb.profile().name : opponent(id).name);
     const bracket = h('div', { className: 'bracket' });
     const race = (r: number) =>
@@ -2362,7 +2393,7 @@ export class Menu {
     const joe = this.joeCard(
       run.status === 'playing' ? (run.talk ?? []) : (run.debrief ?? []),
       target !== undefined && run.status === 'playing'
-        ? h('small', { className: 'joe-target' }, `Target: ${targetText(e, target)}`)
+        ? h('small', { className: 'joe-target' }, targetProgress(run) ?? `Target: ${targetText(e, target)}`)
         : '',
     );
     const status =
@@ -2401,6 +2432,63 @@ export class Menu {
     );
   }
 
+  /**
+   * An event's opening screen: the format at a glance, how the game is played (the first time you
+   * ever play it), Joe's talk, and his target with his reasons for it.
+   */
+  private eventOpening(e: CareerEvent, run: CareerRun): HTMLElement {
+    const primer = primerSeen(e.game) ? null : gamePrimer(e);
+    const qs = isTourEvent(e) && e.kind === 'qschool';
+    const facts = [
+      ...formatFacts(e, run),
+      { label: 'Table', value: conditionsText(eventConditions(e, this.cb.career().season)) },
+      ...(qs ? [] : [{ label: 'Winner', value: `£${prize(e, rounds(e))}` }]),
+    ];
+    const target = run.target;
+    const cont = h(
+      'button',
+      {
+        className: 'tile yellow cta',
+        onclick: () => {
+          markPrimerSeen(e.game);
+          const s = this.cb.career();
+          if (s.run) this.cb.onCareerUpdate({ ...s, run: { ...s.run, opened: true } });
+          this.show('event');
+        },
+      },
+      h('strong', {}, 'See the draw'),
+    );
+    return h(
+      'div',
+      { className: 'sub event opening' },
+      this.header(e.title),
+      h(
+        'div',
+        { className: 'scroll' },
+        h(
+          'dl',
+          { className: 'format-facts' },
+          ...facts.flatMap((f) => [h('dt', {}, f.label), h('dd', {}, f.value)]),
+        ),
+        isTourEvent(e) ? h('small', { className: 'bracket-note' }, formatLine(e)) : '',
+        primer
+          ? h('div', { className: 'primer' }, h('strong', {}, `New to ${gameName(e)}?`), h('p', {}, primer))
+          : '',
+        this.joeCard(run.talk ?? []),
+        target !== undefined
+          ? h(
+              'div',
+              { className: 'joe-why' },
+              h('small', {}, "Joe's target"),
+              h('strong', {}, targetText(e, target)[0]!.toUpperCase() + targetText(e, target).slice(1)),
+              ...(run.why?.length ? [h('ul', {}, ...run.why.map((w) => h('li', {}, w)))] : []),
+            )
+          : '',
+      ),
+      cont,
+    );
+  }
+
   /** Before each match: who you're playing, how you've done against them, and what's at stake. */
   private walkOn(
     e: NonNullable<ReturnType<typeof careerEvent>>,
@@ -2434,7 +2522,8 @@ export class Menu {
       'div',
       { className: `walk-on${top || rival ? ' rival-card' : ''}` },
       h('small', {}, [roundName(e, run.round), gameName(e), breaksText(e)].filter(Boolean).join(' · ')),
-      h('strong', {}, `${s.nickname ? `“${s.nickname}”` : 'You'} vs ${o.name}`),
+      // Your own name, with the nickname: the draw knows you by your name.
+      h('strong', {}, `${s.nickname ? `${this.cb.profile().name} “${s.nickname}”` : 'You'} vs ${o.name}`),
       h(
         'span',
         {},
@@ -2442,11 +2531,12 @@ export class Menu {
           isTourEvent(e) && tourPlayer(o.id) && tourPlayer(o.id)!.home !== e.tour
             ? ` · from the ${tourDef(tourPlayer(o.id)!.home).name}`
             : ''
-        }`,
+        }${specialtyNote(e, tourPlayer(o.id)?.specialty)}`,
       ),
       ...(about.length ? [h('span', {}, about.join(' · '))] : []),
       h('span', {}, w + l ? `Head to head: you ${w}–${l}` : 'First meeting'),
       h('span', {}, `Your ${gameName(e)}: familiarity ${s.player.familiarity[e.game] ?? 0}`),
+      h('span', {}, `Table: ${conditionsText(eventConditions(e, s.season)).toLowerCase()}`),
       h('em', {}, stake + this.stakeMoney(e, run)),
     );
   }
@@ -2546,6 +2636,19 @@ export class Menu {
         this.field('Stroke', stroke.el),
         h('h3', {}, 'Camera'),
         this.field('During shots', shotCam.el),
+        this.field(
+          'Screen',
+          segmented<LayoutChoice>(
+            'Screen',
+            [
+              { value: 'portrait', label: 'Portrait' },
+              { value: 'landscape', label: 'Landscape' },
+              { value: 'auto', label: 'Follow phone' },
+            ],
+            layoutChoice(),
+            (v) => setLayout(v),
+          ).el,
+        ),
         opt('player', 'Show the player at the table'),
         h('h3', {}, 'Accessibility'),
         opt('labels', 'Label coloured balls (Y, G, Br, Bl, P, Bk)'),
@@ -2668,9 +2771,21 @@ export class Menu {
       this.close();
       fn();
     };
+    // In a career event, Joe's target without leaving the match.
+    const run = this.inMatch && this.inCareerMatch ? this.cb.career().run : null;
+    const e = run && careerEvent(run.event);
+    const target = run && e && run.status === 'playing' ? targetProgress(run) : null;
     return h(
       'div',
       { className: 'pause' },
+      target && e && run
+        ? h(
+            'div',
+            { className: 'pause-target' },
+            h('small', {}, `${e.title} · ${roundName(e, run.round)}`),
+            h('strong', {}, target),
+          )
+        : '',
       h(
         'div',
         { className: 'tiles' },
@@ -2906,4 +3021,11 @@ export class Menu {
 function autoLabel(): string {
   const t = typeof document !== 'undefined' ? document.documentElement.dataset.tier : undefined;
   return t ? `Auto (${t[0]!.toUpperCase()}${t.slice(1)})` : 'Auto';
+}
+
+/** A tour specialist, on the walk-on card: at their own game, or happier at another. */
+function specialtyNote(e: CareerEvent, specialty: MatchGame | undefined): string {
+  if (!specialty || !isTourEvent(e)) return '';
+  const name = gameName({ ...e, game: specialty });
+  return specialty === e.game ? ` · ${name} specialist` : ` · happier at ${name}`;
 }

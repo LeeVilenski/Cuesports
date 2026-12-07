@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enterEvent, playMatch, preTalk, restWeek, targetFor, targetText } from './agent';
+import { enterEvent, playMatch, preTalk, restWeek, targetFor, targetModel, targetText } from './agent';
 import {
   breaksText,
   careerEvent,
@@ -14,7 +14,7 @@ import {
   YOU,
   type CareerState,
 } from './career';
-import { CROSSOVER, HOPEFULS, levelOn, PROS, TOUR_PLAYERS, TOURS, tourField } from './roster';
+import { CROSSOVER, HOPEFULS, levelFor, levelOn, PROS, TOUR_PLAYERS, TOURS, tourField } from './roster';
 import { eligibility, weekEvents, WEEKS } from './season';
 import { kindsInWeek, MAJOR_WEEKS, tourEvent, tourEventById } from './tour-events';
 import {
@@ -310,5 +310,68 @@ describe('break formats', () => {
     expect(tourEventById(tourEvent('pool', 1, 2, 'challenge').id)).toEqual(
       tourEvent('pool', 1, 2, 'challenge'),
     );
+  });
+});
+
+describe("Joe's expectations", () => {
+  const rk = tourEvent('pool', 1, 3, 'ranking');
+  const onTour = (over: Partial<CareerState> = {}): CareerState => ({
+    ...chooseTours(ready(), ['pool']),
+    week: 3,
+    tours: [{ tour: 'pool' as const, joined: 1, card: { from: 1, until: 2 } }],
+    log: [
+      { event: rk.id, reached: 1, target: 1, champion: false },
+      { event: rk.id, reached: 1, target: 1, champion: false },
+    ],
+    ...over,
+  });
+
+  it('raises the bar on good form and eases it on bad', () => {
+    const base = onTour();
+    const hot = onTour({ log: base.log.map((l) => ({ ...l, reached: 3 })) });
+    const cold = onTour({ log: base.log.map((l) => ({ ...l, reached: 0, target: 2 })) });
+    expect(targetModel(hot, rk).reasons.join(' ')).toMatch(/beaten my target/);
+    expect(targetModel(cold, rk).reasons.join(' ')).toMatch(/easing off/);
+    expect(targetFor(hot, rk)).toBeGreaterThanOrEqual(targetFor(cold, rk));
+  });
+
+  it('expects more of a player ranked near the top', () => {
+    const low = targetModel(onTour(), rk);
+    const top = targetModel(onTour({ tourMoney: { pool: { '1': { [YOU]: 1e6 } } } }), rk);
+    expect(top.reasons.join(' ')).toMatch(/1st on the ranking/);
+    expect(top.target).toBeGreaterThan(low.target);
+  });
+
+  it('wants more when the tour card is on the line', () => {
+    const safe = targetModel(onTour(), rk);
+    const ending = targetModel(
+      onTour({ tours: [{ tour: 'pool' as const, joined: 1, card: { from: 1, until: 1 } }] }),
+      rk,
+    );
+    expect(ending.reasons.join(' ')).toMatch(/card runs out/);
+    expect(ending.target).toBeGreaterThanOrEqual(safe.target);
+  });
+
+  it('keeps it simple when confidence is low', () => {
+    expect(targetModel(onTour({ confidence: 20 }), rk).reasons.join(' ')).toMatch(/lost a bit of belief/);
+  });
+});
+
+describe('discipline specialists', () => {
+  it("are better at their own game and weaker at the tour's others", () => {
+    const pool = TOUR_PLAYERS.filter((p) => p.home === 'pool');
+    const specialists = pool.filter((p) => p.specialty);
+    expect(specialists.length).toBeGreaterThan(3);
+    expect(specialists.length).toBeLessThan(pool.length);
+    // A single-game tour has none.
+    expect(TOUR_PLAYERS.some((p) => p.home === 'snooker' && p.specialty)).toBe(false);
+    const p = specialists[0]!;
+    const other = TOURS.find((t) => t.id === 'pool')!.games.find((g) => g !== p.specialty)!;
+    expect(levelFor(p, 'pool', p.specialty!)!).toBeGreaterThan(levelFor(p, 'pool', other)!);
+    // The draw uses the level for the event's game.
+    const e = { ...tourEvent('pool', 1, 3, 'ranking'), game: p.specialty! };
+    const s = chooseTours(ready(), ['pool']);
+    const entrant = fieldFor(s, e, 1, true).find((x) => x.id === p.id);
+    if (entrant) expect(entrant.level).toBe(levelFor(p, 'pool', p.specialty!));
   });
 });

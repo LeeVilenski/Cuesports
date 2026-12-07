@@ -8,6 +8,7 @@ import {
 } from '@cuesports/physics';
 import {
   canPlaceCueBall,
+  headStringX,
   isSnookered,
   theD,
   type Judgement,
@@ -24,6 +25,7 @@ import {
   pathClear,
   positionValue,
   potEase,
+  shotDifficulty,
   potLine,
   sub,
   unit,
@@ -95,6 +97,8 @@ interface Candidate {
   label: string;
   /** How promising it looks before simulating (pots: how easy, first variants first). */
   prior?: number;
+  /** How hard it is to execute, as a multiple of the player's errors (pots; 1 otherwise). */
+  difficulty?: number;
 }
 
 /**
@@ -281,6 +285,12 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
   const targets = input.turn.targets.length ? input.turn.targets : live.map((b) => b.id);
   const targetBalls = live.filter((b) => targets.includes(b.id));
 
+  // Safe breaks: games where the break is a safety (straight pool, one-pocket).
+  if (input.turn.isBreak && SAFE_BREAK_GAMES.has(input.ruleset.id)) {
+    const safe = safeBreaks(input, cue, live, rulesTable);
+    if (safe.length) return safe;
+  }
+
   // Breaks.
   if (input.turn.isBreak) {
     const apex = [...live].sort((a, b) => len(sub(a.pos, cue.pos)) - len(sub(b.pos, cue.pos)))[0]!;
@@ -296,42 +306,47 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
     return cands;
   }
   if (snookerBreakOff(input)) {
+    // The break-off: a thin contact on a red at the back of the pack with side, so the cue ball
+    // goes off the top cushion and a side cushion back to baulk. Through the pack the result swings
+    // a lot with small changes: offer a range of the contacts that can work and let the simulation
+    // (and the robustness re-runs) pick the one that brings the cue ball back most reliably.
     const reds = live.filter((b) => b.id.startsWith('red'));
     const d = theD(rulesTable)!;
-    for (const side of [1, -1]) {
-      const place = { x: d.centre.x - 0.01, y: -side * d.radius * 0.55 };
-      const tip = { a: -side * 0.3, b: 0 };
-      // The side squirts the cue ball off the line of aim. These contacts were set when the cue
-      // squirted twice as much, which carried the ball back onto the end red: aim off by the
-      // squirt once more, so the cue ball still leaves on that line.
-      const squirt = applyStrike(
-        { ...cloneBall(cue), pos: place },
-        { ball: cue.id, aim: 0, elevation: 0, tip, speed: 3 },
-      ).squirt;
-      if (!canPlaceCueBall(rulesTable, input.balls, 'in-d', place)) continue;
-      // The red at the end of the back row on this side, and the next one in.
-      const ordered = [...reds].sort((a, b) => b.pos.x - a.pos.x || side * (b.pos.y - a.pos.y));
-      for (const red of ordered.slice(0, 3)) {
-        const dist = len(sub(red.pos, place));
-        const half = Math.asin(Math.min(1, (cue.radius + red.radius) / dist));
-        const base = Math.atan2(red.pos.y - place.y, red.pos.x - place.x);
-        for (const f of [0.82, 0.9])
-          for (const speed of [2.8, 3.4, 4]) {
-            cands.push({
-              shot: {
-                ball: cueOf(input),
-                aim: base + side * f * half + squirt,
-                elevation: 0,
-                tip,
-                speed,
-              },
-              decl: {},
-              place,
-              label: 'break off',
-            });
+    for (const side of [1, -1])
+      for (const yf of [0.55, 0.8]) {
+        const place = { x: d.centre.x - 0.01, y: -side * d.radius * yf };
+        if (!canPlaceCueBall(rulesTable, input.balls, 'in-d', place)) continue;
+        // The red at the end of the back row on this side, and the next one in.
+        const ordered = [...reds].sort((a, b) => b.pos.x - a.pos.x || side * (b.pos.y - a.pos.y));
+        for (const sideSpin of [0.3, 0.45]) {
+          const tip = { a: -side * sideSpin, b: 0 };
+          // The side squirts the cue ball off the line of aim: aim off by it, so the cue ball
+          // leaves on the line to the contact.
+          const squirt = applyStrike(
+            { ...cloneBall(cue), pos: place },
+            { ball: cue.id, aim: 0, elevation: 0, tip, speed: 3 },
+          ).squirt;
+          for (const red of ordered.slice(0, 2)) {
+            const dist = len(sub(red.pos, place));
+            const half = Math.asin(Math.min(1, (cue.radius + red.radius) / dist));
+            const base = Math.atan2(red.pos.y - place.y, red.pos.x - place.x);
+            for (const f of [0.86, 0.92])
+              for (const speed of [4.2, 5, 6])
+                cands.push({
+                  shot: {
+                    ball: cueOf(input),
+                    aim: base + side * f * half + squirt,
+                    elevation: 0,
+                    tip,
+                    speed,
+                  },
+                  decl: {},
+                  place,
+                  label: 'break off',
+                });
           }
+        }
       }
-    }
     if (cands.length) return cands;
   }
 
@@ -366,10 +381,12 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
         const aim = Math.atan2(l.ghost.y - spot.y, l.ghost.x - spot.x);
         const base = potSpeed(simTable, l);
         const ease = potEase(l);
+        const difficulty = shotDifficulty(rulesTable, cueHere, t, l);
         for (const [mi, m] of mult.entries())
           for (const [ti, tip] of tips.entries()) {
             cands.push({
-              prior: ease * (1 - 0.07 * (mi * tips.length + ti)),
+              prior: (ease / difficulty) * (1 - 0.07 * (mi * tips.length + ti)),
+              difficulty,
               shot: { ball: cueOf(input), aim, elevation: 0, tip, speed: clamp(base * m, MIN_CUE, MAX_CUE) },
               decl: declFor(input, t.id, p.id, false),
               ...(input.turn.ballInHand !== 'none' ? { place: spot } : {}),
@@ -489,8 +506,15 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
   const nearest = [...targetBalls]
     .sort((a, b) => len(sub(a.pos, cue.pos)) - len(sub(b.pos, cue.pos)))
     .slice(0, 4);
-  const fractions = sk.safeties ? [-0.85, -0.5, 0, 0.5, 0.85] : [0];
-  const speeds = sk.safeties ? [1.2, 2, 3.2] : [1.6, 3];
+  // Needing snookers, the shot is a gentle touch that rolls the cue ball behind another ball: a finer
+  // spread of contacts, mostly soft.
+  const laying = needsSnookers(input);
+  const fractions = laying
+    ? [-0.95, -0.85, -0.7, -0.5, -0.25, 0, 0.25, 0.5, 0.7, 0.85, 0.95]
+    : sk.safeties
+      ? [-0.85, -0.5, 0, 0.5, 0.85]
+      : [0];
+  const speeds = laying ? [0.75, 1, 1.3, 1.7, 2.3, 3.2] : sk.safeties ? [1.2, 2, 3.2] : [1.6, 3];
   for (const spot of spots.slice(0, 3))
     for (const t of nearest) {
       const dist = len(sub(t.pos, spot));
@@ -506,6 +530,51 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
           });
         }
     }
+  return cands;
+}
+
+/** Games whose opening break is a safety: the breaker only has to drive balls to a cushion. */
+const SAFE_BREAK_GAMES = new Set(['straight-pool', 'one-pocket']);
+
+/**
+ * The safe break: from behind the head string, clip a ball at the corner of the rack (the end of
+ * the back row, or the second ball down the side) thinly, so two balls go to a cushion and the cue
+ * ball comes off the foot rail and side rail back up the table. The simulation finds which work.
+ */
+function safeBreaks(input: AiInput, cue: BallState, live: BallState[], table: TableSpec): Candidate[] {
+  const cands: Candidate[] = [];
+  const hw = table.playfield.width / 2;
+  const head = headStringX(table);
+  const byX = [...live].sort((a, b) => b.pos.x - a.pos.x);
+  const apex = byX[byX.length - 1];
+  if (!apex) return cands;
+  for (const side of [1, -1]) {
+    // The end ball of the back row on this side, and the second ball down this side of the rack.
+    const back = byX.slice(0, 5).sort((a, b) => side * (b.pos.y - a.pos.y))[0]!;
+    const second = [...live]
+      .filter((b) => side * (b.pos.y - apex.pos.y) > 0.01)
+      .sort((a, b) => a.pos.x - b.pos.x)[0];
+    for (const yf of [0.35, 0.65]) {
+      const place = { x: head - 0.03, y: side * yf * hw };
+      if (!canPlaceCueBall(table, input.balls, 'behind-head-string', place)) continue;
+      for (const t of [back, second]) {
+        if (!t) continue;
+        const dist = len(sub(t.pos, place));
+        const half = Math.asin(Math.min(1, (cue.radius + t.radius) / dist));
+        const base = Math.atan2(t.pos.y - place.y, t.pos.x - place.x);
+        for (const f of [0.65, 0.8, 0.92])
+          for (const speed of [3.2, 4.2, 5.4])
+            for (const a of [0, side * 0.3])
+              cands.push({
+                // Cut on the outside of the ball, so the cue ball runs on round the table.
+                shot: { ball: cue.id, aim: base + side * f * half, elevation: 0, tip: { a, b: 0.1 }, speed },
+                decl: declFor(input, t.id, null, true),
+                place,
+                label: 'break off',
+              });
+      }
+    }
+  }
   return cands;
 }
 
@@ -602,7 +671,11 @@ function score(
     // Needing snookers, the frame can only be won from the opponent's fouls: lay them.
     if (needsSnookers(input) && !j.fouls.length && j.turn.ballInHand === 'none' && !j.turn.decision) {
       const cueBall = j.turn.cueBall ?? 'cue';
-      if (isSnookered(j.balls, cueBall, j.turn.targets)) s += sk.safeties ? 600 : 250;
+      // Scored by how much of the ball on is hidden, not just whether it is: a snooker that hides
+      // most of the ball scores well even with the cue ball a little off, so the search prefers the
+      // ones that still work when mis-hit. A full snooker is the one that brings the foul.
+      const h = hiddenFraction(j.balls, cueBall, j.turn.targets);
+      s += (sk.safeties ? 850 : 350) * h;
     }
   }
   return s;
@@ -632,6 +705,41 @@ function nextOn(
   };
 }
 
+/**
+ * How much of the balls on is hidden from the cue ball, 0 (a clear sight of a ball on) to 1 (no
+ * part of any to be hit in a straight line): for the most visible ball on, the share of nine lines
+ * across it, edge to edge, that a ball not on blocks.
+ */
+export function hiddenFraction(
+  balls: readonly BallState[],
+  cueId: string,
+  targets: readonly string[],
+): number {
+  const cue = balls.find((b) => b.id === cueId && b.state !== 'pocketed');
+  if (!cue) return 0;
+  let best = 1;
+  for (const id of targets) {
+    const t = balls.find((b) => b.id === id && b.state !== 'pocketed');
+    if (!t) continue;
+    const d = len(sub(t.pos, cue.pos));
+    const D = cue.radius + t.radius;
+    if (d <= D + 1e-6) return 0;
+    const theta = Math.atan2(t.pos.y - cue.pos.y, t.pos.x - cue.pos.x);
+    const half = Math.asin(D / d);
+    let blocked = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = theta + half * (-1 + k / 4);
+      // The cue ball's centre where it would meet the ball on along this line.
+      const along = Math.cos(a - theta) * d - Math.sqrt(Math.max(0, D * D - (Math.sin(a - theta) * d) ** 2));
+      const end = { x: cue.pos.x + Math.cos(a) * along, y: cue.pos.y + Math.sin(a) * along };
+      if (!pathClear(balls, cue.pos, end, cue.radius, [cue.id, t.id, ...targets])) blocked++;
+    }
+    best = Math.min(best, blocked / 9);
+    if (best === 0) return 0;
+  }
+  return best;
+}
+
 /** A snooker player who can't win on the points left: they need the opponent to foul. */
 function needsSnookers(input: AiInput): boolean {
   if (!isSnooker(input.ruleset as Ruleset<unknown, unknown>)) return false;
@@ -658,7 +766,7 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
     cue.state = 'stationary';
     delete cue.pocket;
   }
-  const aimed = rng ? withErrors(c.shot, sk, rng) : c.shot;
+  const aimed = rng ? withErrors(c.shot, sk, rng, c.difficulty) : c.shot;
   // The cue rides up over a cushion or ball in the way, as it will in the game.
   const shot = { ...aimed, elevation: cueClearElevation(simTable, before, aimed) };
   const result = simulate(simTable, before, shot, { sampleRate: 0, maxTime: 40, dt: SEARCH_DT });
@@ -672,7 +780,14 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
   // Hitting a pot hard makes every error bigger and balls rattle in the jaws; good players avoid it.
   // (Breaks, plants and kicks need the pace.)
   const force = c.label.startsWith('pot') ? Math.max(0, c.shot.speed - 3.5) * 70 : 0;
-  return score(input, sk, j, beforePoints) - force;
+  // A safe break-off sends the cue ball back to the baulk (head) cushion, as far from the pack as it
+  // will go.
+  const breakLeave = c.label === 'break off' ? leaveDistance(input.ruleset.table, j.balls, cueOf(input)) : 0;
+  // A thin cut or a ball cut down the rail is a riskier pot than its simulation shows: given the
+  // choice, a player takes the straightforward one, and the better the player the more they mind
+  // (their position play is what tempts them into the hard pot in the first place).
+  const risk = Math.max(0, (c.difficulty ?? 1) - 1) * 260 * (1 + 0.25 * sk.position);
+  return score(input, sk, j, beforePoints) - force - risk - breakLeave;
 }
 
 /**
@@ -704,16 +819,30 @@ function refineKicks(input: AiInput, sk: SkillProfile, scored: { c: Candidate; s
   scored.sort((a, b) => b.s - a.s);
 }
 
-/** Applies a player's errors to a shot. */
-export function withErrors(shot: ShotInput, sk: SkillProfile, rng: Rng): ShotInput {
-  const a = shot.tip.a + rng.gaussian() * sk.tipSigma;
-  const b = shot.tip.b + rng.gaussian() * sk.tipSigma;
+/** Penalty for a break-off's cue ball left up the table: 0 on the baulk cushion, 400 at the far end. */
+function leaveDistance(table: TableSpec, balls: readonly BallState[], cueId: string): number {
+  const cue = balls.find((b) => b.id === cueId);
+  if (!cue || cue.state === 'pocketed') return 0;
+  const hl = table.playfield.length / 2;
+  return 400 * clamp((cue.pos.x + hl - cue.radius) / (2 * hl), 0, 1);
+}
+
+/** A normal error cut off at 2.2 standard deviations: players miss, but rarely wildly. */
+const error = (rng: Rng): number => clamp(rng.gaussian(), -2.2, 2.2);
+
+/**
+ * Applies a player's errors to a shot. `difficulty` scales the aim and pace errors (see
+ * shotDifficulty): a routine pot goes in more often than the average, a thin cut less.
+ */
+export function withErrors(shot: ShotInput, sk: SkillProfile, rng: Rng, difficulty = 1): ShotInput {
+  const a = shot.tip.a + error(rng) * sk.tipSigma;
+  const b = shot.tip.b + error(rng) * sk.tipSigma;
   const l = Math.hypot(a, b);
   const k = l > 0.5 ? 0.5 / l : 1;
   return {
     ...shot,
-    aim: shot.aim + (rng.gaussian() * sk.aimSigma * Math.PI) / 180,
-    speed: clamp(shot.speed * (1 + rng.gaussian() * sk.powerSigma), 0.2, MAX_CUE),
+    aim: shot.aim + (error(rng) * sk.aimSigma * difficulty * Math.PI) / 180,
+    speed: clamp(shot.speed * (1 + error(rng) * sk.powerSigma * Math.sqrt(difficulty)), 0.2, MAX_CUE),
     tip: { a: a * k, b: b * k },
   };
 }
@@ -860,7 +989,9 @@ function chooseShotWith(input: AiInput): AiShot {
   if (sk.level >= 3) refineSpin(input, sk, scored, () => now() - start > budget * 0.85);
   // Robustness: re-run the best few with errors and average. Snookered, every player looks at how
   // reliably each escape hits the ball on before choosing one.
-  const reruns = snookered ? Math.max(sk.robustness, 4) : sk.robustness;
+  // Laying a snooker, too: a snooker that only works when hit perfectly is no snooker.
+  const careful = snookered || needsSnookers(input);
+  const reruns = careful ? Math.max(sk.robustness, 4) : sk.robustness;
   if (reruns > 0) {
     // Tested with at least a Semi-pro's errors: the best players' own are too small to tell a pot
     // with room to spare from one that only drops if hit perfectly.
@@ -870,13 +1001,29 @@ function chooseShotWith(input: AiInput): AiShot {
       powerSigma: Math.max(sk.powerSigma, 0.05),
       tipSigma: Math.max(sk.tipSigma, 0.02),
     };
-    const top = scored.slice(0, snookered ? 10 : sk.level >= 4 ? 8 : 5);
-    for (const entry of top) {
+    const n = careful ? 10 : sk.level >= 4 ? 8 : 5;
+    const tested = new Set<{ c: Candidate; s: number }>();
+    const late = () => now() - start > budget * (careful ? 1.6 : 1);
+    const retest = (entry: { c: Candidate; s: number }) => {
       let sum = entry.s;
       for (let k = 0; k < reruns; k++) sum += evaluate(input, entry.c, test, rng);
       entry.s = sum / (reruns + 1);
-      if (now() - start > budget * (snookered ? 1.6 : 1)) break;
+      tested.add(entry);
+    };
+    for (const entry of scored.slice(0, n)) {
+      retest(entry);
+      if (late()) break;
     }
+    // When the best few all turn out fragile, the next best (often a near copy of them) would win on
+    // its error-free score alone: keep testing until the best shot is one that has been tested, and
+    // never let an untested one outrank it.
+    for (let k = 0; k < 3 * n && !late(); k++) {
+      scored.sort((a, b) => b.s - a.s);
+      if (tested.has(scored[0]!)) break;
+      retest(scored[0]!);
+    }
+    const bestTested = Math.max(...[...tested].map((e) => e.s));
+    for (const e of scored) if (!tested.has(e) && e.s > bestTested) e.s = bestTested - 1;
   }
   // What it already tried from here and missed with is not tried again.
   if (failed.length) for (const e of scored) if (failed.some((f) => sameStroke(e.c.shot, f))) e.s -= 800;
@@ -907,13 +1054,13 @@ function chooseShotWith(input: AiInput): AiShot {
     };
   }
   return {
-    shot: input.perfect ? pick.c.shot : withErrors(pick.c.shot, sk, rng),
+    shot: input.perfect ? pick.c.shot : withErrors(pick.c.shot, sk, rng, pick.c.difficulty),
     intended: pick.c.shot,
     decl: pick.c.decl,
     ...(pick.c.place ? { place: pick.c.place } : {}),
     // A "safety" that keeps the table (it pots something on the way) is really an attacking shot.
     label:
-      pick.s > 500 && pick.c.label.startsWith('play safe off')
+      pick.s > 900 && pick.c.label.startsWith('play safe off')
         ? `${pick.c.label.replace('play safe off', 'play off')} to pot a ball`
         : pick.c.label,
     score: pick.s,

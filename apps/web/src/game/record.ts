@@ -1,6 +1,6 @@
 import { makeBall, type BallState, type ShotInput, type ShotResult } from '@cuesports/physics';
 import type { Judgement, ShotDeclaration } from '@cuesports/rules';
-import type { ClothSpeed } from './games';
+import type { ClothSpeed, CushionFeel } from './games';
 import { POINTS_GAMES, type MatchConfig } from './match';
 
 /**
@@ -68,6 +68,7 @@ export interface Highlight {
   /** Practice table id (GameDef id) when `game` is null. */
   table?: string;
   cloth: ClothSpeed;
+  cushions?: CushionFeel;
   players: [string, string];
   specs: MatchRecord['specs'];
   shot: ShotRecord;
@@ -138,6 +139,8 @@ export interface Reel {
   /** GameDef id of the table. */
   table: string;
   cloth: ClothSpeed;
+  /** How the cushions played (true when not recorded). */
+  cushions?: CushionFeel;
   players: [string, string];
   specs: MatchRecord['specs'];
   shots: ShotRecord[];
@@ -163,6 +166,7 @@ export function reelOfMatch(m: MatchRecord): Reel {
     title: `${m.config.players[0]} v ${m.config.players[1]}`,
     table: m.config.game,
     cloth: m.cloth,
+    ...(m.config.cushions ? { cushions: m.config.cushions } : {}),
     players: m.config.players,
     specs: m.specs,
     shots,
@@ -176,6 +180,7 @@ export function reelOfRack(m: MatchRecord, rack: number): Reel {
     title: `${m.config.players[0]} v ${m.config.players[1]} · ${unit} ${rack + 1}`,
     table: m.config.game,
     cloth: m.cloth,
+    ...(m.config.cushions ? { cushions: m.config.cushions } : {}),
     players: m.config.players,
     specs: m.specs,
     shots: m.racks[rack]?.shots ?? [],
@@ -187,6 +192,7 @@ export function reelOfHighlight(h: Highlight): Reel {
     title: h.title,
     table: h.game ?? h.table ?? 'nine-ball',
     cloth: h.cloth,
+    ...(h.cushions ? { cushions: h.cushions } : {}),
     players: h.players,
     specs: h.specs,
     shots: [h.shot],

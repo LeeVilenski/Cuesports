@@ -7,8 +7,20 @@ export interface ReplayBarCallbacks {
   onAuto(on: boolean): void;
   /** Playback speed: 1 is real time, less is slow motion. */
   onSpeed(speed: number): void;
+  /** The camera to watch from (can change mid-shot). */
+  onCamera(cam: ReplayCam): void;
   onClose(): void;
 }
+
+/** Cameras a replay can be watched from, in the order the camera button cycles them. */
+export const REPLAY_CAMS = ['cinematic', 'follow', 'overview', 'top'] as const;
+export type ReplayCam = (typeof REPLAY_CAMS)[number];
+const CAM_LABELS: Record<ReplayCam, string> = {
+  cinematic: 'Cinematic',
+  follow: 'Follow',
+  overview: 'Overview',
+  top: 'Top',
+};
 
 /** Playback speeds the speed button cycles through. */
 export const REPLAY_SPEEDS = [1, 0.5, 0.25] as const;
@@ -24,6 +36,8 @@ export class ReplayBar {
   private play: HTMLButtonElement;
   private auto = h('button', { className: 'chip', type: 'button' }, 'Play all');
   private speedBtn = h('button', { className: 'chip speed', type: 'button' });
+  private camBtn = h('button', { className: 'chip cam', type: 'button' });
+  private cam: ReplayCam = 'cinematic';
   private close: HTMLButtonElement;
   private back = h('button', { className: 'chip back-to-game', type: 'button' }, 'Back to game');
   private autoOn = false;
@@ -43,12 +57,26 @@ export class ReplayBar {
       cb.onSpeed(this.speed);
     };
     this.setSpeed(1);
+    this.camBtn.onclick = () => {
+      this.setCamera(REPLAY_CAMS[(REPLAY_CAMS.indexOf(this.cam) + 1) % REPLAY_CAMS.length]!);
+      cb.onCamera(this.cam);
+    };
+    this.setCamera('cinematic');
     this.close = iconButton('close', 'Close replay', () => cb.onClose());
     this.back.onclick = () => cb.onClose();
     this.back.hidden = true;
     this.root.append(
       h('div', { className: 'replay-text' }, this.title, this.sub),
-      h('div', { className: 'replay-buttons' }, this.prev, this.play, this.next, this.auto, this.speedBtn),
+      h(
+        'div',
+        { className: 'replay-buttons' },
+        this.prev,
+        this.play,
+        this.next,
+        this.auto,
+        this.speedBtn,
+        this.camBtn,
+      ),
       this.close,
       this.back,
     );
@@ -67,11 +95,22 @@ export class ReplayBar {
     if (title === null) this.setAuto(false);
   }
 
-  setShot(i: number, n: number, detail: string, busy: boolean): void {
+  /**
+   * Shot i of n. The buttons stay live while a shot plays: previous and next cut it short, and
+   * play starts it again.
+   */
+  setShot(i: number, n: number, detail: string, playing: boolean): void {
     this.sub.textContent = `Shot ${i + 1} of ${n} · ${detail}`;
-    this.prev.disabled = busy || i <= 0;
-    this.next.disabled = busy || i >= n - 1;
-    this.play.disabled = busy;
+    this.prev.disabled = i <= 0;
+    this.next.disabled = i >= n - 1;
+    this.play.ariaLabel = playing ? 'Play this shot again' : 'Play this shot';
+    this.play.title = this.play.ariaLabel;
+  }
+
+  setCamera(cam: ReplayCam): void {
+    this.cam = cam;
+    this.camBtn.textContent = CAM_LABELS[cam];
+    this.camBtn.ariaLabel = `Camera: ${CAM_LABELS[cam]} (tap to change)`;
   }
 
   setAuto(on: boolean): void {

@@ -29,6 +29,7 @@ import {
   isRival,
   nicknameChoices,
   nicknameEarned,
+  nicknameFits,
   semisReached,
   signSponsor,
   sponsorable,
@@ -41,15 +42,18 @@ import { formWord } from './players';
 import {
   bankEvent,
   canSpecialise,
+  CARD_CUT,
   CARD_SEASONS,
   cardSecured,
   challengeKey,
   CHALLENGE_CARDS,
   endTourSeason,
   hasCard,
+  membership,
   ordinal,
   rankOf,
   ranking,
+  rankingKey,
   drawFor,
   finishYourEvent,
   playTourWeek,
@@ -163,8 +167,8 @@ export function gameName(e: CareerEvent): string {
   return names[e.game] ?? e.game;
 }
 
-/** A line about the game, and a reminder of how it works for the first time you play it. */
-function gameLines(e: CareerEvent, firstTime: boolean): string[] {
+/** Joe's line about the game, and how it's played (for the first time you ever play it). */
+function gameAbout(e: CareerEvent): [string, string] {
   const about: Partial<Record<MatchGame, [string, string]>> = {
     'nine-ball': [
       "Nine-ball. Rack 'em, break 'em, run 'em out, and don't you dare leave the nine hanging.",
@@ -197,8 +201,15 @@ function gameLines(e: CareerEvent, firstTime: boolean): string[] {
       'Any ball can be potted, by any ball. First to eight wins the frame.',
     ],
   };
-  const [line, rules] = about[e.game] ?? [`${gameName(e)} this week.`, ''];
-  return firstTime && rules ? [line, `Never played it? ${rules}`] : [line];
+  return about[e.game] ?? [`${gameName(e)} this week.`, ''];
+}
+
+/**
+ * How the game is played, in a couple of sentences: shown on the event's opening screen the first
+ * time you ever play it (on this device, whatever the career), or null if Joe has nothing to add.
+ */
+export function gamePrimer(e: CareerEvent): string | null {
+  return gameAbout(e)[1] || null;
 }
 
 /** What Joe expects, as a phrase: "win a match", "make the semis", "win it". */
@@ -230,20 +241,199 @@ function record(state: CareerState, tier: number): { played: number; titles: num
   return { played, titles };
 }
 
+/** Where a tier is, in Joe's words. */
+const TIER_PLACES = ['the pubs', 'the clubs', 'the halls', 'the arena'];
+
+/** Joe's target for an event and his reasons for it, part by part. */
+export interface TargetModel {
+  target: number;
+  reasons: string[];
+}
+
+/** How your last few events went against Joe's targets: −2 (well short) to 2 (well past), or null. */
+function recentForm(state: CareerState): number | null {
+  const recent = state.log.slice(-4);
+  if (recent.length < 2) return null;
+  const sum = recent.reduce((a, l) => a + Math.max(-2, Math.min(2, l.reached - l.target)), 0);
+  return sum / recent.length;
+}
+
 /**
- * Joe's target for an event: one match on your first visit to a tier, then more as you play there,
- * a title expected once you've won at that tier, and a defence of any title you hold. More
- * confidence means he expects a little more.
+ * Joe's expectation, weighed up the way a manager would: what you've done at this level (events
+ * played, titles), how you've been going lately against his targets, his confidence in you, where
+ * you're ranked (a player ranked 4th should be making semi-finals), and what's at stake for your
+ * tour card. Each part is a number of matches; they're added (the ranking pulls the total halfway
+ * towards what that ranking is worth) and rounded. A seed's byes don't count: the target is matches
+ * won from where you come in. Q-School is about the card alone, and a title you hold is defended.
  */
-export function targetFor(state: CareerState, e: CareerEvent, start = 0): number {
-  // Q-School is about the card, and the card is the last 4.
-  if (isTourEvent(e) && e.kind === 'qschool') return QSCHOOL_CARD_ROUND;
+export function targetModel(state: CareerState, e: CareerEvent, start = 0): TargetModel {
   const n = rounds(e);
-  if ((state.best[e.id] ?? 0) >= n) return n;
+  const tour = isTourEvent(e) ? e : null;
+  if (tour?.kind === 'qschool')
+    return {
+      target: QSCHOOL_CARD_ROUND,
+      reasons: [
+        `It's all about the card, and the card goes to everyone who makes the last ${leftAfter(e, QSCHOOL_CARD_ROUND)}. ` +
+          "There's nothing else to play for this week.",
+      ],
+    };
+  if ((state.best[e.id] ?? 0) >= n)
+    return {
+      target: n,
+      reasons: [
+        "You won this the last time you played it. Champions don't hand their titles back: defend it.",
+      ],
+    };
   const { played, titles } = record(state, e.tier);
-  const t = 1 + Math.floor(played / 2) + (titles > 0 ? 1 : 0) + (state.confidence >= 75 ? 1 : 0);
-  // A seed's byes don't count: the target is matches won from where you came in.
-  return Math.max(start + 1, Math.min(n, start + t));
+  const where = tour ? 'on the tour' : `in ${TIER_PLACES[e.tier] ?? 'events like this'}`;
+  const reasons: string[] = [];
+
+  // Experience: a match on your first visit, then another round for every couple of events.
+  let wins = 1 + Math.min(3, Math.floor(played / 2));
+  if (played === 0) reasons.push(`It's your first event ${where}. Win a match and you've shown you belong.`);
+  else if (played < 2)
+    reasons.push(`One event ${where} under your belt. Time to start going a round further.`);
+  else
+    reasons.push(
+      `You've played ${played} events ${where} now. Every couple you play, I expect another round out of you.`,
+    );
+  if (titles > 0) {
+    wins += 1;
+    reasons.push(
+      `You've won ${titles === 1 ? 'a title' : `${titles} titles`} ${where}, so you know how to go deep.`,
+    );
+  }
+
+  // Form: beating his targets lately raises the bar; falling short eases it.
+  const form = recentForm(state);
+  if (form !== null && form >= 0.75) {
+    wins += 0.6;
+    reasons.push("You've beaten my target in your last few events. I'm asking for a bit more.");
+  } else if (form !== null && form <= -0.75) {
+    wins -= 0.6;
+    reasons.push("Your last few haven't gone to plan, so I'm easing off a touch. Get a run going.");
+  }
+
+  // Confidence: his belief in you.
+  if (state.confidence >= 75) {
+    wins += 0.5;
+    reasons.push("And the way you're playing, I'm raising the bar a notch.");
+  } else if (state.confidence <= 25) {
+    wins -= 0.5;
+    reasons.push("You've lost a bit of belief lately. Let's keep it simple and build it back.");
+  }
+
+  let expected = start + wins;
+
+  // Ranking: where you stand says how far you should go. Ranked r, you should be among the last r.
+  if (tour) {
+    const r = rankOf(state, rankingKey(tour));
+    const total = ranking(state, rankingKey(tour)).length;
+    if (r !== null && played > 0 && r <= Math.min(32, total / 2)) {
+      const byRank = Math.max(1, n - Math.ceil(Math.log2(Math.max(1, r))));
+      if (Math.abs(byRank - expected) >= 0.5) {
+        expected = (expected + byRank) / 2;
+        reasons.push(
+          byRank > expected - 0.5
+            ? `You're ${ordinal(r)} on the ranking. A player ranked there should be reaching the ${roundName(e, byRank).toLowerCase()}.`
+            : `You're ${ordinal(r)} on the ranking, and I'm not asking for more than that's worth.`,
+        );
+      }
+    }
+    // The card: kept by the top of the ranking at the end of its last season.
+    const m = membership(state, tour.tour);
+    const cardEnds =
+      tour.kind !== 'challenge' &&
+      m?.card?.until === state.season &&
+      !hasCard(state, tour.tour, state.season + 1) &&
+      (rankOf(state, tour.tour) ?? 999) > CARD_CUT;
+    const cardOnLine =
+      tour.kind === 'challenge' &&
+      !hasCard(state, tour.tour) &&
+      !cardSecured(state, tour.tour) &&
+      (rankOf(state, challengeKey(tour.tour)) ?? 999) > CHALLENGE_CARDS;
+    if (cardEnds) {
+      expected += 0.75;
+      reasons.push(
+        `Your card runs out at the end of the season and only the top ${CARD_CUT} keep theirs. You need ranking money, so I want more from this one.`,
+      );
+    } else if (cardOnLine) {
+      expected += 0.5;
+      reasons.push(
+        `The top ${CHALLENGE_CARDS} on the Challenge Tour get a card. Every round counts towards it.`,
+      );
+    }
+  }
+
+  const target = Math.max(start + 1, Math.min(n, Math.round(expected)));
+  if (start > 0)
+    reasons.push(
+      `You're seeded into the ${roundName(e, start).toLowerCase()}: byes aren't wins, so I'm counting from there.`,
+    );
+  if (target >= n && !e.field)
+    reasons.push("Nothing short of the trophy will do, and you're good enough to get it.");
+  return { target, reasons };
+}
+
+/** Joe's target for an event (see targetModel). */
+export function targetFor(state: CareerState, e: CareerEvent, start = 0): number {
+  return targetModel(state, e, start).target;
+}
+
+/**
+ * Why Joe set the target he did, in his words: each part of targetModel's reckoning that applied.
+ * (`target` is the one he set: kept for the callers, it's the model's own.)
+ */
+export function targetReasons(state: CareerState, e: CareerEvent, target: number, start = 0): string[] {
+  void target;
+  return targetModel(state, e, start).reasons;
+}
+
+/** The format of an event, as label and value pairs: the game, the draw, the races and the money. */
+export function formatFacts(e: CareerEvent, run?: CareerRun): { label: string; value: string }[] {
+  const n = rounds(e);
+  const races = e.raceTo.slice(0, n);
+  const race = (r: number) => (e.game === 'snooker' ? `best of ${r * 2 - 1}` : `race to ${r}`);
+  const first = races[0] ?? 1;
+  const last = races[n - 1] ?? first;
+  const facts = [
+    { label: 'Game', value: gameName(e)[0]!.toUpperCase() + gameName(e).slice(1) },
+    { label: 'Venue', value: venueOf(e).name },
+    {
+      label: 'Draw',
+      value: `${drawSize(e)} players, ${n} round${n === 1 ? '' : 's'}${
+        e.field ? `, playing down to the last ${leftAfter(e, n)}` : ''
+      }`,
+    },
+    {
+      label: 'Matches',
+      value:
+        first === last
+          ? `${race(first)} throughout`
+          : `${race(first)} at first, ${race(last)} in the ${e.field ? 'last round' : 'final'}`,
+    },
+  ];
+  if (e.qualifying)
+    facts.push({
+      label: 'Qualifying',
+      value: `${e.qualifying === 1 ? 'One round' : `${e.qualifying} rounds`} before the venue`,
+    });
+  if (run?.start)
+    facts.push({ label: 'You start', value: `In the ${roundName(e, run.start).toLowerCase()} (seeded)` });
+  return facts;
+}
+
+/**
+ * Joe's target while you're still in the event, for a glance mid-tournament: "Target: make the
+ * semis · 1 more win", or "Target met" once you've got there. Null outside an event.
+ */
+export function targetProgress(run: CareerRun | null | undefined): string | null {
+  const e = run && careerEvent(run.event);
+  if (!run || !e || run.target === undefined) return null;
+  const want = `Target: ${targetText(e, run.target)}`;
+  const more = run.target - run.round;
+  if (more <= 0) return `${want} · target met`;
+  return `${want} · ${more} more win${more === 1 ? '' : 's'}`;
 }
 
 /** How confidence moves for a result against the target. */
@@ -279,7 +469,6 @@ export function preTalk(
 ): string[] {
   const rng = new Rng(seed);
   const venue = venueOf(e);
-  const firstTime = !state.log.some((l) => careerEvent(l.event)?.game === e.game);
   const holder = (state.best[e.id] ?? 0) >= rounds(e);
   const opener = isTourEvent(e)
     ? tourStanding(state, e)
@@ -329,7 +518,7 @@ export function preTalk(
       }[e.kind]
     : null;
   const nick = state.nickname ? [`Go on, ${state.nickname}. Show them why they call you that.`] : [];
-  return [opener, ...gameLines(e, firstTime), field, ...(tour ? [tour] : []), ask, ...nick];
+  return [opener, gameAbout(e)[0], field, ...(tour ? [tour] : []), ask, ...nick];
 }
 
 /** What kind of event it is, in Joe's words. */
@@ -492,6 +681,7 @@ export function debrief(
   seed: number,
   stat?: string,
   exit?: Exit,
+  money?: string,
 ): string[] {
   const rng = new Rng(seed + before.log.length * 131);
   const diff = reached - target;
@@ -627,7 +817,12 @@ export function debrief(
             "We go again next week. That's the good thing about this game.",
           ]),
         ];
-  return [verdict, ...(how ? [how] : []), ...record, ...(stat ? [stat] : []), ...closer];
+  // Told the way he'd tell it: what happened and what he makes of it, then the detail, then the
+  // money and what comes next. Each paragraph reads on from the last.
+  const para = (parts: (string | undefined)[]) => parts.filter(Boolean).join(' ');
+  return [para([how, verdict]), para([...record, stat]), para([money, ...closer])].filter(
+    (p) => p.length > 0,
+  );
 }
 
 /** A short comment on how you played, from the last match's figures. */
@@ -754,7 +949,8 @@ export function enterEvent(state: CareerState, e: CareerEvent, seed: number, boo
           ? `Entry £${c.fee}, travel and hotel £${c.travel}. You're a pro now: you pay your own way.`
           : `Entry and travel: £${c.total}.`;
   const talk = [...preTalk(state, e, target, seed, base), ...(paid ? [paid] : [])];
-  const run = { ...base, target, talk, booked };
+  const why = targetReasons(state, e, target, base.start ?? 0);
+  const run = { ...base, target, talk, why, booked };
   return { ...pay(state, e, booked), run };
 }
 
@@ -926,6 +1122,21 @@ function offers(s: CareerState): CareerState {
       ),
       action: { kind: 'nickname', choices: nicknameChoices(out) },
     });
+  // Your game changes, and so does what they call you: once a season, if the name no longer fits.
+  else if (
+    out.nickname &&
+    !nicknameFits(out, out.nickname) &&
+    !out.inbox.some((m) => m.id === `nickname-${out.season}`)
+  )
+    out = send(out, {
+      ...message(
+        `nickname-${out.season}`,
+        "They're calling you something new",
+        `"${out.nickname}" doesn't really fit any more, kid. Your game's changed, and the papers have noticed. ` +
+          'Keep it if you like it, or take one of these.',
+      ),
+      action: { kind: 'nickname', choices: nicknameChoices(out) },
+    });
   return out;
 }
 
@@ -997,7 +1208,9 @@ function milestones(
         `revenge-${oppId}-${w0 + 1}`,
         `${opponent(oppId).name}, beaten`,
         `You finally got ${opponent(oppId).name}. I watched their face when the last ball went down. ` +
-          `It's ${w0 + 1}-${l0} now. Still behind, but they'll be thinking about you on the drive home.`,
+          (w0 + 1 < l0
+            ? `It's ${w0 + 1}-${l0} now. Still behind, but they'll be thinking about you on the drive home.`
+            : `It's ${w0 + 1}-${l0}: level. One win doesn't settle a rivalry, mind. Get clear of them.`),
       ),
     );
   // A slump: three events under target in a row.
@@ -1237,13 +1450,19 @@ export function playMatch(
     run: {
       ...run,
       debrief: withFeats([
-        ...debrief(before, e, reached, target, champion, seed, stat, {
-          by: opp.id,
-          topSeed: !!before.run && opp.id === topSeed(before.run)?.id,
-        }),
-        ...(money.gross
-          ? [`£${money.gross} in prize money. My cut's £${money.cut}, so £${money.net} for you.`]
-          : []),
+        ...debrief(
+          before,
+          e,
+          reached,
+          target,
+          champion,
+          seed,
+          stat,
+          { by: opp.id, topSeed: !!before.run && opp.id === topSeed(before.run)?.id },
+          money.gross
+            ? `£${money.gross} in prize money. My cut's £${money.cut}, so £${money.net} for you.`
+            : undefined,
+        ),
       ]),
     },
   };
@@ -1282,17 +1501,25 @@ export function playMatch(
               .join(', ')}. Bigger players, longer matches.`,
         ),
       );
-  // Three defeats to the same player: Joe names a nemesis.
-  if (!won && (s.h2h[opp.id]?.[1] ?? 0) === 3 && (s.h2h[opp.id]?.[0] ?? 0) < 3)
+  // Beaten by the same player again and they become your rival: Joe names them, once.
+  if (
+    !won &&
+    isRival(s, opp.id) &&
+    !isRival(before, opp.id) &&
+    !s.inbox.some((m) => m.id === `nemesis-${opp.id}`)
+  ) {
+    const [w, l] = s.h2h[opp.id] ?? [0, 0];
+    const times = l === 2 ? 'twice' : `${l} times`;
     s = send(
       s,
       message(
         `nemesis-${opp.id}`,
         `${opponent(opp.id).name} has your number`,
-        `That's three times ${opponent(opp.id).name} has beaten you. ${opponent(opp.id).style}, and they know it gets to you. ` +
-          "They're your rival now. Next time you draw them, I want to see you enjoy it.",
+        `That's ${times} ${opponent(opp.id).name} has beaten you${w ? `, against your ${w}` : ''}. ${opponent(opp.id).style}, and they know it gets to you. ` +
+          "They're your rival now, and one win won't change that. Next time you draw them, I want to see you enjoy it.",
       ),
     );
+  }
   // Beating the top seed for the first time: the talk of the venue.
   if (won && before.run && opp.id === topSeed(before.run)?.id && !(before.h2h[opp.id]?.[0] ?? 0))
     s = send(

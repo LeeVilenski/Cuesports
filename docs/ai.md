@@ -15,8 +15,14 @@
      the target and searched across a ±5° fan (the cushion doesn't reflect like a mirror). Semi-pro and
      Pro also consider kicks when a ball is hittable.
    - Safeties: soft contacts across the nearest balls on, from thin to full.
-   - Breaks: firm shots at the apex ball. Snooker break-off: thin contacts on the end reds of the pack
-     from the D, with side.
+   - Breaks: firm shots at the apex ball. Snooker break-off: thin contacts (0.86 and 0.92 of a
+     half-ball width) on the two reds at the end of the back row on either side, from two spots in
+     the D, with two amounts of side, at three firm paces. Straight pool and one-pocket open with a
+     safe break: from behind the head string, a thin cut on the end ball of the back row or the
+     second ball down the side of the rack, at three paces, with and without outside side. Break-offs
+     cost up to 400 points for a cue ball left up the table, so the one that returns to the baulk
+     (head) cushion wins. Through the pack the result swings a lot with small errors, so even the
+     best players leave a loose break-off now and then.
    - Ball in hand: cue-ball positions behind the ghost ball on a straight or slightly angled line
      ("anywhere"), or a grid inside the zone (behind the head string, in baulk, in the D).
 2. **Evaluation.** Each candidate is simulated with the real physics and judged by the real ruleset.
@@ -30,6 +36,14 @@
    counts as harder to play from. Hard shots (over 3.5 m/s) are penalised because errors grow with
    pace and fast balls rattle in the jaws.
 
+   Every pot has a **difficulty**, a multiple of the player's errors: 0.8 for a short straight pot,
+   rising with the cut (cubically, so a thin cut near the 78° limit adds 0.75), with the total
+   distance past 1.2 m, with a cue ball on or near a cushion (+0.35 / +0.15) and for a ball cut down
+   the rail into the pocket (+0.3). It ranks pots in the search, scales the errors in the robustness
+   re-runs and the shot actually played, and costs a pot its difficulty above 1 × 260 points (more for
+   stronger position players, who are the ones tempted into the hard pot). So a straightforward pot
+   is taken over a thin or rail cut that only looks better for position.
+
    The budget is time, so the order matters: from Club up, the likeliest pots are simulated first
    (each pot's plain version before its spin and pace variants), with every fourth slot for the best
    of the rest (safeties, kicks, plants). Weaker players search in a mixed order.
@@ -40,10 +54,14 @@
 4. **Robustness.** Stronger players re-run their best five (Semi-pro and up: eight) shots with errors
    applied and average, so they prefer shots that still work when slightly mis-hit. The re-runs use at
    least a Semi-pro's errors: the best players' own are too small to tell a pot with room to spare
-   from one that only drops when hit perfectly.
+   from one that only drops when hit perfectly. If the best few all turn out fragile, testing carries
+   on down the list until the best shot is one that has been tested: an untested shot never wins on
+   its error-free score alone.
    Position is worth less than making the pot, so a pot with good position never beats a safer pot by
    much when the risk is real.
-5. **Execution.** The chosen shot is played with the player's aim, power and spin errors.
+5. **Execution.** The chosen shot is played with the player's aim, power and spin errors, the aim
+   error scaled by the pot's difficulty and the pace error by its square root. Errors are normal but
+   cut off at 2.2 standard deviations: players miss, and miss the hard ones more, but rarely wildly.
 
 The AI calls 10-ball shots, nominates snooker colours and free balls, and answers decisions: push-out
 replies and 10-ball options (play if there is a reasonable pot), snooker after a foul (play on with a
@@ -85,7 +103,11 @@ in the pocket before the camera moves on.
 
 - **Needing snookers.** When the points left can't make up the deficit, the AI counts the snookers it
   needs (4 a snooker while reds are up, else the ball on's value). It still pots balls that keep that
-  number the same, avoids ones that raise it, and values leaving the opponent snookered highly.
+  number the same, avoids ones that raise it, and lays snookers: a finer spread of soft contacts on
+  the ball on, each scored by how much of the ball on it leaves hidden (nine lines across it, edge to
+  edge, for the most visible ball on), so a full snooker scores best and one that still mostly hides
+  the ball when mis-hit beats one that only works perfectly. Every snooker-laying turn gets at least
+  four robustness re-runs over the best ten shots.
 - **Conceding.** On its turn it concedes the frame when it needs more snookers than it will play on
   for: Beginner and Amateur none, Club 1, Semi-pro 1 (2 in ranking events and majors), Pro 2 (3 in
   majors and the tour finals). Nobody plays on needing more than three.
