@@ -85,9 +85,43 @@ export const CLOTH_SPEEDS: Record<ClothSpeed, { label: string; roll: number }> =
 };
 
 export function withClothSpeed(table: TableSpec, speed: ClothSpeed): TableSpec {
+  return withConditions(table, speed);
+}
+
+/** How the cushions play: lively off new rubber, true, or dead on a tired old table. */
+export type CushionFeel = 'lively' | 'true' | 'dead';
+
+/** Cushion restitution multipliers (the presets are true). */
+export const CUSHION_FEELS: Record<CushionFeel, { label: string; bounce: number }> = {
+  lively: { label: 'Lively cushions', bounce: 1.05 },
+  true: { label: 'True cushions', bounce: 1 },
+  dead: { label: 'Dead cushions', bounce: 0.88 },
+};
+
+/** A table as it plays on the day: the cloth's speed and the cushions' life. */
+export interface TableConditions {
+  cloth: ClothSpeed;
+  cushions: CushionFeel;
+}
+
+/** The table with a cloth speed and cushion feel applied (physics only: it looks the same). */
+export function withConditions(
+  table: TableSpec,
+  cloth: ClothSpeed,
+  cushions: CushionFeel = 'true',
+): TableSpec {
   const t = structuredClone(table);
-  t.cloth.rollFriction *= CLOTH_SPEEDS[speed].roll;
+  t.cloth.rollFriction *= CLOTH_SPEEDS[cloth].roll;
+  const k = CUSHION_FEELS[cushions].bounce;
+  t.cushion.restitution = Math.min(0.97, t.cushion.restitution * k);
+  t.cushion.minRestitution = Math.min(t.cushion.restitution, t.cushion.minRestitution * k);
   return t;
+}
+
+/** The conditions in a few words: "Fast cloth, lively cushions". */
+export function conditionsText(c: TableConditions): string {
+  const cloth = { fast: 'Fast cloth', medium: 'Medium cloth', slow: 'Slow cloth' }[c.cloth];
+  return `${cloth}, ${CUSHION_FEELS[c.cushions].label.toLowerCase()}`;
 }
 
 /**

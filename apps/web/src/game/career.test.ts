@@ -5,6 +5,7 @@ import {
   eligible,
   enter,
   EVENTS,
+  eventConditions,
   inRound,
   isLocked,
   matchLevel,
@@ -125,5 +126,23 @@ describe('a career event', () => {
       expect(Math.abs(o.attack)).toBeLessThanOrEqual(1);
       expect(opponent(o.id)).toBe(o);
     }
+  });
+});
+
+describe('table conditions', () => {
+  it('are the same for an event and season, and pubs play slower than the arena', () => {
+    const pub = EVENTS.filter((e) => e.tier === 0);
+    const arena = EVENTS.filter((e) => e.tier === 3);
+    expect(eventConditions(pub[0]!, 1)).toEqual(eventConditions(pub[0]!, 1));
+    const speed = { slow: 0, medium: 1, fast: 2 } as const;
+    const avg = (es: typeof EVENTS, from = 1) => {
+      let n = 0;
+      let t = 0;
+      for (const e of es)
+        for (let season = from; season < from + 20; season++, n++)
+          t += speed[eventConditions(e, season).cloth];
+      return t / n;
+    };
+    expect(avg(pub)).toBeLessThan(avg(arena));
   });
 });

@@ -37,7 +37,7 @@ import {
 import { Rng } from '@cuesports/shared';
 import type { Traits } from '@cuesports/ai';
 import { drillRule, lineupBalls, type DrillId } from './drills';
-import type { ClothSpeed } from './games';
+import type { ClothSpeed, CushionFeel } from './games';
 import type { RoomId } from './rooms';
 import { recordId, shotRecord, specsOf, type MatchRecord, type RackRecord } from './record';
 
@@ -98,6 +98,11 @@ export interface MatchConfig {
   pyramid?: 'free' | 'neva' | undefined;
   /** English pool rulebook preset. */
   english: EnglishPreset;
+  /**
+   * How the cushions play (career events set it with the cloth speed: see eventConditions). The
+   * cloth speed itself goes to the Match. Older saves and free play lack it: true cushions.
+   */
+  cushions?: CushionFeel | undefined;
   /** Skill level (1–5) of the computer playing as player 2, or null for a second human. */
   ai: number | null;
   /** A practice drill (snooker line-up, 9-ball ghost) instead of a match. */
@@ -212,7 +217,8 @@ export class Match {
   /** Everything played so far, for replays and stats. */
   readonly record: MatchRecord;
   private rng: Rng;
-  private readonly cloth: ClothSpeed;
+  /** The cloth speed the match is played on. */
+  readonly cloth: ClothSpeed;
 
   constructor(
     readonly config: MatchConfig,

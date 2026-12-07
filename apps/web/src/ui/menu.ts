@@ -78,6 +78,7 @@ import {
 import { ATTRS, levelCost, pointCost, TRAINING } from '../game/attributes';
 import {
   bestText,
+  eventConditions,
   BYE,
   breaksText,
   careerEvent,
@@ -125,7 +126,7 @@ import { FERRULES, WOODS, type CueFerrule, type CueWood } from '../render/equipm
 import type { SoundSettings } from '../audio/sound';
 import { PRESETS } from '../render/figure';
 import { bestLabel, DRILLS, type DrillId } from '../game/drills';
-import { visitWord } from '../game/games';
+import { conditionsText, visitWord } from '../game/games';
 import { clearanceWord, featsOf, HUNDRED_GAMES } from '../game/career-feats';
 import { DEFAULT_MATCH, WINNER_BREAK_GAMES, winnerBreaks, type MatchConfig } from '../game/match';
 import type { ResumeSlot } from '../game/resume';
@@ -2434,6 +2435,7 @@ export class Menu {
     const qs = isTourEvent(e) && e.kind === 'qschool';
     const facts = [
       ...formatFacts(e, run),
+      { label: 'Table', value: conditionsText(eventConditions(e, this.cb.career().season)) },
       ...(qs ? [] : [{ label: 'Winner', value: `£${prize(e, rounds(e))}` }]),
     ];
     const target = run.target;
@@ -2527,6 +2529,7 @@ export class Menu {
       ...(about.length ? [h('span', {}, about.join(' · '))] : []),
       h('span', {}, w + l ? `Head to head: you ${w}–${l}` : 'First meeting'),
       h('span', {}, `Your ${gameName(e)}: familiarity ${s.player.familiarity[e.game] ?? 0}`),
+      h('span', {}, `Table: ${conditionsText(eventConditions(e, s.season)).toLowerCase()}`),
       h('em', {}, stake + this.stakeMoney(e, run)),
     );
   }

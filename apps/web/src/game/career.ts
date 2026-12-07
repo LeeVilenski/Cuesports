@@ -4,6 +4,7 @@ import { freshNames, tourPlayer, type TourId } from './roster';
 import { characterOf, formOn, levelWithForm, type Character } from './players';
 import { tourEventById, TOUR_VENUES } from './tour-events';
 import type { RoomId } from './rooms';
+import type { ClothSpeed, CushionFeel, TableConditions } from './games';
 import { migratedPlayer, newPlayer, START, type Attr, type CareerPlayer, type Ratings } from './attributes';
 import { featsOf, newFeats, type CareerFeats } from './career-feats';
 
@@ -849,3 +850,40 @@ export function saveCareer(s: CareerState): void {
 
 /** The tier of venue a circuit player's level makes them a regular at. */
 export const regularTier = (level: number): number => (level < 2 ? 0 : level < 3.4 ? 1 : level < 4.4 ? 2 : 3);
+
+// ---------------------------------------------------------------------------------------------
+// Table conditions
+
+/** Chances of slow, medium and fast cloth at each venue tier (pub, club, hall, arena). */
+const CLOTH_ODDS: [number, number, number][] = [
+  [0.6, 0.35, 0.05],
+  [0.25, 0.55, 0.2],
+  [0.1, 0.5, 0.4],
+  [0, 0.3, 0.7],
+];
+/** Chances of dead, true and lively cushions at each venue tier. */
+const CUSHION_ODDS: [number, number, number][] = [
+  [0.55, 0.4, 0.05],
+  [0.25, 0.6, 0.15],
+  [0.1, 0.7, 0.2],
+  [0, 0.75, 0.25],
+];
+
+/**
+ * How the table plays at an event this season: pub tables tend to be slow with tired cushions, the
+ * arena's fast and true, with some luck either way. The same every time for the same event and
+ * season, so a resumed match (and the AI's planning) plays on the table you were told about.
+ */
+export function eventConditions(e: CareerEvent, season: number): TableConditions {
+  let h = 2166136261;
+  for (const ch of `${e.id}:${season}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rng = new Rng(h >>> 0);
+  const tier = Math.max(0, Math.min(3, venueOf(e).tier));
+  const choose = <T>(odds: [number, number, number], xs: [T, T, T]): T => {
+    const r = rng.next();
+    return r < odds[0] ? xs[0] : r < odds[0] + odds[1] ? xs[1] : xs[2];
+  };
+  const cloth = choose<ClothSpeed>(CLOTH_ODDS[tier]!, ['slow', 'medium', 'fast']);
+  const cushions = choose<CushionFeel>(CUSHION_ODDS[tier]!, ['dead', 'true', 'lively']);
+  return { cloth, cushions };
+}

@@ -40,6 +40,7 @@ import {
   strokeSpeed,
   visitWord,
   withClothSpeed,
+  withConditions,
   type ClothSpeed,
   type GameDef,
 } from './game/games';
@@ -113,6 +114,7 @@ import {
 } from './game/attributes';
 import {
   careerEvent,
+  eventConditions,
   eventBreaks,
   venueAt,
   venueOf,
@@ -639,9 +641,9 @@ function playerWants(i: number, cue: BallState | undefined, gap: number): Want {
 let forcedLag: 0 | 1 | null = null;
 
 /** Starts a match. The lag (or toss) for the first break is played afresh each time. */
-function startMatch(config: MatchConfig): void {
+function startMatch(config: MatchConfig, cloth: ClothSpeed = clothSpeed): void {
   const firstBreak = config.drill ? 0 : (forcedLag ?? (Math.random() < 0.5 ? 0 : 1));
-  openMatch(new Match({ ...config, firstBreak }, (Math.random() * 1e9) | 0, clothSpeed));
+  openMatch(new Match({ ...config, firstBreak }, (Math.random() * 1e9) | 0, cloth));
 }
 
 /** Puts a match (new, or picked up again) on the table. */
@@ -658,7 +660,10 @@ function openMatch(m: Match): void {
       : freePlayRoom(config.room);
   resetTurnState();
   endChallenge();
-  setTable(GAMES.find((g) => g.id === config.game) ?? GAMES[0]!);
+  const def = GAMES.find((g) => g.id === config.game) ?? GAMES[0]!;
+  setTable(def);
+  // The physics plays on the match's own table: its cloth, and in the career its cushions.
+  simTable = withConditions(def.table, m.cloth, config.cushions);
   viewer = null;
   pausedMatch = null;
   replayBar.show(null);
@@ -1803,7 +1808,8 @@ const menu: Menu = new Menu(
     },
     onClothSpeed: (speed) => {
       clothSpeed = speed;
-      simTable = withClothSpeed(game.table, speed);
+      // A match keeps the table it started on (the career's is the venue's, not yours to change).
+      if (!match) simTable = withClothSpeed(game.table, speed);
       try {
         localStorage.setItem('cuesports.clothSpeed', speed);
       } catch {
@@ -2072,21 +2078,28 @@ function startCareerMatch(): void {
   const opp = run && nextOpponent(run);
   if (!run || !e || !opp) return;
   const o = opponent(opp.id);
-  startMatch({
-    ...DEFAULT_MATCH,
-    game: e.game,
-    players: [profile.name, o.name],
-    raceTo: e.raceTo[run.round] ?? 3,
-    breaks: eventBreaks(e),
-    snooker: { ...DEFAULT_MATCH.snooker, reds: e.reds ?? 15 },
-    ...(e.target ? { billiards: { target: e.target }, caromTarget: e.target, straightTarget: e.target } : {}),
-    ...(e.pyramid ? { pyramid: e.pyramid } : {}),
-    ai: matchLevel(career, run, opp).level,
-    aiAttack: o.attack,
-    aiTraits: o.traits,
-    aiLook: o.look,
-    career: { event: e.id, round: run.round },
-  });
+  const table = eventConditions(e, career.season);
+  startMatch(
+    {
+      ...DEFAULT_MATCH,
+      game: e.game,
+      players: [profile.name, o.name],
+      raceTo: e.raceTo[run.round] ?? 3,
+      breaks: eventBreaks(e),
+      snooker: { ...DEFAULT_MATCH.snooker, reds: e.reds ?? 15 },
+      ...(e.target
+        ? { billiards: { target: e.target }, caromTarget: e.target, straightTarget: e.target }
+        : {}),
+      ...(e.pyramid ? { pyramid: e.pyramid } : {}),
+      ai: matchLevel(career, run, opp).level,
+      aiAttack: o.attack,
+      aiTraits: o.traits,
+      aiLook: o.look,
+      career: { event: e.id, round: run.round },
+      cushions: table.cushions,
+    },
+    table.cloth,
+  );
 }
 
 /** Each player's match: pots, best break (or run) and fouls, from the match record. */
@@ -2514,7 +2527,8 @@ function saveHighlight(): void {
     title: `${players[rec.player]}: ${what} (${game.label})`,
     game: match ? match.config.game : null,
     table: game.id,
-    cloth: clothSpeed,
+    cloth: match?.cloth ?? clothSpeed,
+    ...(match?.config.cushions ? { cushions: match.config.cushions } : {}),
     players,
     specs: specsOf(last.before),
     shot: rec,
@@ -2538,7 +2552,7 @@ function watch(reel: Reel, fromMatch = false, start = 0, paused: typeof pausedMa
   pausedMatch = paused;
   viewer = { reel, i: 0, auto: false };
   viewerFromMatch = fromMatch;
-  simTable = withClothSpeed(def.table, reel.cloth);
+  simTable = withConditions(def.table, reel.cloth, reel.cushions);
   buildPlayers();
   app.classList.add('viewing');
   replayBar.show(reel.title, paused !== null);
