@@ -10,6 +10,22 @@ export interface StrikeOutcome {
   squirt: number;
 }
 
+/** Tip offsets (fractions of the radius) up to this give their full spin. */
+export const FULL_SPIN_OFFSET = 0.4;
+/** The share of the ideal spin left at the miscue limit. */
+export const EDGE_SPIN = 0.82;
+
+/**
+ * How much of the ideal spin a tip offset gives: all of it up to FULL_SPIN_OFFSET (where a top hit
+ * still rolls naturally from the start), then falling to EDGE_SPIN at the miscue limit, so the most
+ * extreme screw, top and side are tamer while plain ball and everyday spin play as before.
+ */
+export function tipEfficiency(offset: number, limit: number): number {
+  if (offset <= FULL_SPIN_OFFSET || limit <= FULL_SPIN_OFFSET) return 1;
+  const t = Math.min(1, (offset - FULL_SPIN_OFFSET) / (limit - FULL_SPIN_OFFSET));
+  return 1 - (1 - EDGE_SPIN) * t;
+}
+
 /**
  * Applies a cue strike to a ball (in place).
  *
@@ -73,10 +89,13 @@ export function applyStrike(ball: BallState, shot: ShotInput, cue: CueSpec = DEF
   const Fy = J * d.y;
   const Fz = J * d.z;
   ball.vel = { x: vx, y: vy };
+  // Far from the centre the tip grips less (a smaller contact patch, and it starts to slip), so
+  // the spin it gives falls short of the ideal. Centre ball and everyday spin are untouched.
+  const k = tipEfficiency(offset > cue.miscueLimit ? cue.miscueLimit * 0.5 : offset, cue.miscueLimit);
   ball.spin = {
-    x: (p.y * Fz - p.z * Fy) / I,
-    y: (p.z * Fx - p.x * Fz) / I,
-    z: (p.x * Fy - p.y * Fx) / I,
+    x: (k * (p.y * Fz - p.z * Fy)) / I,
+    y: (k * (p.z * Fx - p.x * Fz)) / I,
+    z: (k * (p.x * Fy - p.y * Fx)) / I,
   };
   ball.state = 'stationary';
   ball.state = classify(ball);
