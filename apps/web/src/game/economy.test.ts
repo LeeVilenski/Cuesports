@@ -14,6 +14,8 @@ import {
   isRival,
   KIT_PRICES,
   nicknameChoices,
+  nicknameFits,
+  playStyle,
   rivals,
 } from './economy';
 import { WEEKS } from './season';
@@ -105,6 +107,32 @@ describe('sponsors and nicknames', () => {
     s = pickNickname(s, 'nickname', choice);
     expect(s.nickname).toBe(choice);
     expect(pickNickname(s, 'nickname', 'Nobody')).toBe(s);
+  });
+});
+
+describe('nicknames that fit', () => {
+  it('offers names for your best skills and what you have done', () => {
+    const base = newCareer();
+    const potter: CareerState = {
+      ...base,
+      player: { ...base.player, ratings: { ...base.player.ratings, touch: 9, nerve: 7 } },
+      feats: { ...base.feats, centuries: { snooker: 2 } },
+    };
+    expect(playStyle(potter).attrs).toEqual(['touch', 'nerve']);
+    expect(playStyle(potter).feats).toContain('scorer');
+    const names = nicknameChoices(potter);
+    expect(names).toHaveLength(4);
+    expect(new Set(names).size).toBe(4);
+    expect(names.some((n) => ['Feather', 'The Surgeon', 'Velvet'].includes(n))).toBe(true);
+    expect(names.some((n) => ['The Hammer', 'Ton-Up', 'Thunder'].includes(n))).toBe(true);
+    expect(nicknameFits(potter, 'Feather')).toBe(true);
+    // A cushion player is not "Feather".
+    const banker: CareerState = {
+      ...potter,
+      player: { ...base.player, ratings: { ...base.player.ratings, cushion: 9, spin: 8 } },
+      feats: base.feats,
+    };
+    expect(nicknameFits(banker, 'Feather')).toBe(false);
   });
 });
 

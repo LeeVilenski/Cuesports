@@ -2516,7 +2516,8 @@ export class Menu {
       'div',
       { className: `walk-on${top || rival ? ' rival-card' : ''}` },
       h('small', {}, [roundName(e, run.round), gameName(e), breaksText(e)].filter(Boolean).join(' · ')),
-      h('strong', {}, `${s.nickname ? `“${s.nickname}”` : 'You'} vs ${o.name}`),
+      // Your own name, with the nickname: the draw knows you by your name.
+      h('strong', {}, `${s.nickname ? `${this.cb.profile().name} “${s.nickname}”` : 'You'} vs ${o.name}`),
       h(
         'span',
         {},

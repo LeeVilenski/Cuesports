@@ -247,30 +247,83 @@ export function semisReached(s: CareerState, season: number): number {
 // ---------------------------------------------------------------------------------------------
 // Nicknames
 
-export const NICKNAMES = [
-  'The Hammer',
-  'The Professor',
-  'Lightning',
-  'The Rocket',
-  'Silk',
-  'The Grinder',
-  'Iceman',
-  'The Magician',
-  'Steady',
-  'The Wizard',
-  'Thunder',
-  'The Ghost',
-];
+/** Names that suit each kind of player: the skill you're best at says what the papers call you. */
+const STYLE_NAMES: Record<Attr, string[]> = {
+  vision: ['The Magician', 'The Wizard', 'Hawkeye'],
+  position: ['The Professor', 'The Puppeteer', 'Silk'],
+  nerve: ['Iceman', 'Cool Hand', 'Steady'],
+  cueing: ['The Rocket', 'Lightning', 'Sweet Cue'],
+  spin: ['The Spinner', 'Sidewinder', 'Screwball'],
+  cushion: ['The Architect', 'The Angles', 'Banks'],
+  rest: ['Long Arm', 'The Stretch', 'Reach'],
+  touch: ['Feather', 'The Surgeon', 'Velvet'],
+};
 
-/** Four to choose from, seeded per career. */
+/** Names your feats earn: big breaks, clearances, whitewashes, winning runs, playing every game. */
+const FEAT_NAMES = {
+  scorer: ['The Hammer', 'Ton-Up', 'Thunder'],
+  clearer: ['The Finisher', 'Run-Out', 'The Closer'],
+  whitewash: ['The Shutout', 'Clean Sheet'],
+  streak: ['The Machine', 'Relentless'],
+  allRounder: ['All-Rounder', 'Every Table'],
+  grinder: ['The Grinder', 'The Ghost'],
+};
+
+export const NICKNAMES = [...Object.values(STYLE_NAMES).flat(), ...Object.values(FEAT_NAMES).flat()];
+
+const sum = (r: Partial<Record<string, number>>) =>
+  Object.values(r).reduce<number>((a, v) => a + (v ?? 0), 0);
+
+/** What your game is known for, most telling first: your best skills, then your feats. */
+export function playStyle(s: CareerState): { attrs: Attr[]; feats: (keyof typeof FEAT_NAMES)[] } {
+  const r = s.player.ratings;
+  const attrs = (Object.keys(STYLE_NAMES) as Attr[]).sort((a, b) => (r[b] ?? 0) - (r[a] ?? 0)).slice(0, 2);
+  const f = s.feats;
+  const feats: (keyof typeof FEAT_NAMES)[] = [];
+  if (sum(f.centuries) >= 1 || sum(f.fifties) >= 3) feats.push('scorer');
+  if (sum(f.clearances) + sum(f.totals) >= 3) feats.push('clearer');
+  if (f.whitewashes >= 3) feats.push('whitewash');
+  if (f.bestStreak >= 8) feats.push('streak');
+  if (Object.values(s.player.familiarity).filter((v) => (v ?? 0) >= 40).length >= 3) feats.push('allRounder');
+  if (!feats.length) feats.push('grinder');
+  return { attrs, feats };
+}
+
+/**
+ * Four to choose from, each fitting how you play: one for each of your two best skills, and two for
+ * what you've done at the table (or the grinder's names when nothing stands out yet). Seeded per
+ * career, so the same player is offered the same names.
+ */
 export function nicknameChoices(s: CareerState): string[] {
   const rng = new Rng(s.seed * 17 + 3);
-  const xs = [...NICKNAMES];
-  for (let i = xs.length - 1; i > 0; i--) {
-    const j = Math.floor(rng.next() * (i + 1));
-    [xs[i], xs[j]] = [xs[j]!, xs[i]!];
+  const pickFrom = (xs: string[], taken: string[]) => {
+    const free = xs.filter((x) => !taken.includes(x));
+    return free.length ? free[rng.int(free.length)]! : null;
+  };
+  const style = playStyle(s);
+  const out: string[] = [];
+  const add = (xs: string[]) => {
+    const n = pickFrom(xs, [...out, ...(s.nickname ? [s.nickname] : [])]);
+    if (n) out.push(n);
+  };
+  for (const a of style.attrs) add(STYLE_NAMES[a]);
+  for (const f of style.feats.slice(0, 2)) add(FEAT_NAMES[f]);
+  // Short of four: another name for your best skill, then the grinder's.
+  while (out.length < 4) {
+    const before = out.length;
+    add([...STYLE_NAMES[style.attrs[0]!], ...FEAT_NAMES.grinder, ...NICKNAMES]);
+    if (out.length === before) break;
   }
-  return xs.slice(0, 4);
+  return out.slice(0, 4);
+}
+
+/** Whether a nickname still fits how you play (a name for one of your best skills or your feats). */
+export function nicknameFits(s: CareerState, name: string): boolean {
+  const style = playStyle(s);
+  return (
+    style.attrs.some((a) => STYLE_NAMES[a].includes(name)) ||
+    style.feats.some((f) => FEAT_NAMES[f].includes(name))
+  );
 }
 
 /** Earned with three titles, or a tour card. */

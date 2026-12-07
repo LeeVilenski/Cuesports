@@ -29,6 +29,7 @@ import {
   isRival,
   nicknameChoices,
   nicknameEarned,
+  nicknameFits,
   semisReached,
   signSponsor,
   sponsorable,
@@ -1118,6 +1119,21 @@ function offers(s: CareerState): CareerState {
         'nickname',
         'Every player needs a name',
         "The papers have started calling you all sorts. Let's pick one before they pick it for you. What'll it be?",
+      ),
+      action: { kind: 'nickname', choices: nicknameChoices(out) },
+    });
+  // Your game changes, and so does what they call you: once a season, if the name no longer fits.
+  else if (
+    out.nickname &&
+    !nicknameFits(out, out.nickname) &&
+    !out.inbox.some((m) => m.id === `nickname-${out.season}`)
+  )
+    out = send(out, {
+      ...message(
+        `nickname-${out.season}`,
+        "They're calling you something new",
+        `"${out.nickname}" doesn't really fit any more, kid. Your game's changed, and the papers have noticed. ` +
+          'Keep it if you like it, or take one of these.',
       ),
       action: { kind: 'nickname', choices: nicknameChoices(out) },
     });
