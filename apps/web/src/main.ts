@@ -2839,9 +2839,11 @@ canvas.addEventListener('pointerdown', (e) => {
     phase === 'aim' &&
     !placing &&
     !picking &&
-    hud.nearStrokeControls(e.clientX, e.clientY)
+    hud.nearStrokeControls(e.clientX, e.clientY, rig.mode === 'top' ? STRAY_NEAR_PX : undefined)
   ) {
-    // A finger reaching for the power bar or fine aim that lands just beside it doesn't aim.
+    // A finger reaching for the power bar or fine aim that lands just beside it doesn't aim. In
+    // the top-down view a single tap swings the whole line to where it lands, so the guard there
+    // is the wider stray zone.
     ignored.add(e.pointerId);
   } else if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];

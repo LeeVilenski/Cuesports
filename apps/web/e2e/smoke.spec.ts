@@ -66,6 +66,31 @@ test('loads the 3D table, plays a shot and returns to aiming', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test('top-down view: taps on and just around the fine aim strip leave the aim alone', async ({ page }) => {
+  await practice(page);
+  await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
+  await page.evaluate(() => window.__cuesports.setCamera('top'));
+  const aim = () =>
+    page.evaluate(() => (window.__cuesports.state() as unknown as { shot: { aim: number } }).shot.aim);
+  const before = await aim();
+  const box = (await page.locator('.fine').boundingBox())!;
+  const cx = box.x + box.width / 2;
+  // On the strip, just above it, and a near miss off its end.
+  for (const [x, y] of [
+    [cx, box.y + box.height / 2],
+    [cx, box.y - 20],
+    [cx, box.y - 50],
+    [box.x - 40, box.y + box.height / 2],
+  ] as const) {
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(50);
+    expect(await aim()).toBeCloseTo(before, 6);
+  }
+  // A tap well up the table still aims there.
+  await page.mouse.click(cx, box.y - 250);
+  expect(Math.abs((await aim()) - before)).toBeGreaterThan(1e-3);
+});
+
 test('switches games and cameras from the menu', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
