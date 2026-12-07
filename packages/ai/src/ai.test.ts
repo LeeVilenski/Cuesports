@@ -15,7 +15,7 @@ import {
 } from '@cuesports/rules';
 import { Rng } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
-import { chooseDecision, chooseShot, withErrors, type AiInput } from './ai';
+import { chooseDecision, chooseShot, hiddenFraction, withErrors, type AiInput } from './ai';
 import { skill } from './skill';
 
 const nineTable = NINE_BALL.table;
@@ -478,5 +478,49 @@ describe('AI shot difficulty', () => {
     const hard = spread(1.6);
     expect(easy.worst).toBeLessThanOrEqual(2.2 * sk.aimSigma * 0.8 + 1e-9);
     expect(hard.sd).toBeGreaterThan(1.8 * easy.sd);
+  });
+});
+
+describe('AI needing snookers', () => {
+  it('lays a snooker on the colour on rather than an ordinary safety', () => {
+    const f = SNOOKER.newFrame(SNOOKER.defaults, new Rng(1), 1);
+    const hw = SNOOKER.table.playfield.width / 2;
+    const r = SNOOKER.table.balls.object.radius;
+    // The colours, the yellow tight on the side cushion, 33 behind with 27 left: two snookers needed.
+    const balls = f.balls
+      .filter((b) => !b.id.startsWith('red'))
+      .map((b) =>
+        b.id === 'cue'
+          ? { ...b, pos: { x: 0.6, y: -0.3 } }
+          : b.id === 'yellow'
+            ? { ...b, pos: { x: 0.45, y: hw - r - 0.002 } }
+            : b,
+      );
+    const state: SnookerState = {
+      ...(f.state as SnookerState),
+      shooter: 1,
+      scores: [57, 24],
+      break: 0,
+      on: 'yellow' as SnookerState['on'],
+      ballInHand: 'none',
+    };
+    let hidden = 0;
+    for (const seed of [1, 2, 3]) {
+      const ai = chooseShot({
+        ruleset: SNOOKER as Ruleset<unknown, unknown>,
+        options: SNOOKER.defaults,
+        state,
+        turn: { ...f.turn, player: 1, ballInHand: 'none', targets: ['yellow'], isBreak: false },
+        balls,
+        me: 1,
+        level: 6,
+        seed,
+        budgetMs: 1500,
+        now: () => 0,
+      });
+      const after = simulate(SNOOKER.table, balls, ai.intended, { sampleRate: 0 }).final;
+      if (hiddenFraction(after, 'cue', ['yellow']) >= 0.5) hidden++;
+    }
+    expect(hidden).toBeGreaterThanOrEqual(2);
   });
 });

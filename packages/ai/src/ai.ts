@@ -494,8 +494,15 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
   const nearest = [...targetBalls]
     .sort((a, b) => len(sub(a.pos, cue.pos)) - len(sub(b.pos, cue.pos)))
     .slice(0, 4);
-  const fractions = sk.safeties ? [-0.85, -0.5, 0, 0.5, 0.85] : [0];
-  const speeds = sk.safeties ? [1.2, 2, 3.2] : [1.6, 3];
+  // Needing snookers, the shot is a gentle touch that rolls the cue ball behind another ball: a finer
+  // spread of contacts, mostly soft.
+  const laying = needsSnookers(input);
+  const fractions = laying
+    ? [-0.95, -0.85, -0.7, -0.5, -0.25, 0, 0.25, 0.5, 0.7, 0.85, 0.95]
+    : sk.safeties
+      ? [-0.85, -0.5, 0, 0.5, 0.85]
+      : [0];
+  const speeds = laying ? [0.75, 1, 1.3, 1.7, 2.3, 3.2] : sk.safeties ? [1.2, 2, 3.2] : [1.6, 3];
   for (const spot of spots.slice(0, 3))
     for (const t of nearest) {
       const dist = len(sub(t.pos, spot));
@@ -607,7 +614,11 @@ function score(
     // Needing snookers, the frame can only be won from the opponent's fouls: lay them.
     if (needsSnookers(input) && !j.fouls.length && j.turn.ballInHand === 'none' && !j.turn.decision) {
       const cueBall = j.turn.cueBall ?? 'cue';
-      if (isSnookered(j.balls, cueBall, j.turn.targets)) s += sk.safeties ? 600 : 250;
+      // Scored by how much of the ball on is hidden, not just whether it is: a snooker that hides
+      // most of the ball scores well even with the cue ball a little off, so the search prefers the
+      // ones that still work when mis-hit. A full snooker is the one that brings the foul.
+      const h = hiddenFraction(j.balls, cueBall, j.turn.targets);
+      s += (sk.safeties ? 850 : 350) * h;
     }
   }
   return s;
@@ -635,6 +646,41 @@ function nextOn(
       .sort((a, b) => a - b);
     return left.length ? [String(left[0])] : null;
   };
+}
+
+/**
+ * How much of the balls on is hidden from the cue ball, 0 (a clear sight of a ball on) to 1 (no
+ * part of any to be hit in a straight line): for the most visible ball on, the share of nine lines
+ * across it, edge to edge, that a ball not on blocks.
+ */
+export function hiddenFraction(
+  balls: readonly BallState[],
+  cueId: string,
+  targets: readonly string[],
+): number {
+  const cue = balls.find((b) => b.id === cueId && b.state !== 'pocketed');
+  if (!cue) return 0;
+  let best = 1;
+  for (const id of targets) {
+    const t = balls.find((b) => b.id === id && b.state !== 'pocketed');
+    if (!t) continue;
+    const d = len(sub(t.pos, cue.pos));
+    const D = cue.radius + t.radius;
+    if (d <= D + 1e-6) return 0;
+    const theta = Math.atan2(t.pos.y - cue.pos.y, t.pos.x - cue.pos.x);
+    const half = Math.asin(D / d);
+    let blocked = 0;
+    for (let k = 0; k < 9; k++) {
+      const a = theta + half * (-1 + k / 4);
+      // The cue ball's centre where it would meet the ball on along this line.
+      const along = Math.cos(a - theta) * d - Math.sqrt(Math.max(0, D * D - (Math.sin(a - theta) * d) ** 2));
+      const end = { x: cue.pos.x + Math.cos(a) * along, y: cue.pos.y + Math.sin(a) * along };
+      if (!pathClear(balls, cue.pos, end, cue.radius, [cue.id, t.id, ...targets])) blocked++;
+    }
+    best = Math.min(best, blocked / 9);
+    if (best === 0) return 0;
+  }
+  return best;
 }
 
 /** A snooker player who can't win on the points left: they need the opponent to foul. */
@@ -875,7 +921,9 @@ function chooseShotWith(input: AiInput): AiShot {
   if (sk.level >= 3) refineSpin(input, sk, scored, () => now() - start > budget * 0.85);
   // Robustness: re-run the best few with errors and average. Snookered, every player looks at how
   // reliably each escape hits the ball on before choosing one.
-  const reruns = snookered ? Math.max(sk.robustness, 4) : sk.robustness;
+  // Laying a snooker, too: a snooker that only works when hit perfectly is no snooker.
+  const careful = snookered || needsSnookers(input);
+  const reruns = careful ? Math.max(sk.robustness, 4) : sk.robustness;
   if (reruns > 0) {
     // Tested with at least a Semi-pro's errors: the best players' own are too small to tell a pot
     // with room to spare from one that only drops if hit perfectly.
@@ -885,13 +933,29 @@ function chooseShotWith(input: AiInput): AiShot {
       powerSigma: Math.max(sk.powerSigma, 0.05),
       tipSigma: Math.max(sk.tipSigma, 0.02),
     };
-    const top = scored.slice(0, snookered ? 10 : sk.level >= 4 ? 8 : 5);
-    for (const entry of top) {
+    const n = careful ? 10 : sk.level >= 4 ? 8 : 5;
+    const tested = new Set<{ c: Candidate; s: number }>();
+    const late = () => now() - start > budget * (careful ? 1.6 : 1);
+    const retest = (entry: { c: Candidate; s: number }) => {
       let sum = entry.s;
       for (let k = 0; k < reruns; k++) sum += evaluate(input, entry.c, test, rng);
       entry.s = sum / (reruns + 1);
-      if (now() - start > budget * (snookered ? 1.6 : 1)) break;
+      tested.add(entry);
+    };
+    for (const entry of scored.slice(0, n)) {
+      retest(entry);
+      if (late()) break;
     }
+    // When the best few all turn out fragile, the next best (often a near copy of them) would win on
+    // its error-free score alone: keep testing until the best shot is one that has been tested, and
+    // never let an untested one outrank it.
+    for (let k = 0; k < 3 * n && !late(); k++) {
+      scored.sort((a, b) => b.s - a.s);
+      if (tested.has(scored[0]!)) break;
+      retest(scored[0]!);
+    }
+    const bestTested = Math.max(...[...tested].map((e) => e.s));
+    for (const e of scored) if (!tested.has(e) && e.s > bestTested) e.s = bestTested - 1;
   }
   // What it already tried from here and missed with is not tried again.
   if (failed.length) for (const e of scored) if (failed.some((f) => sameStroke(e.c.shot, f))) e.s -= 800;
@@ -928,7 +992,7 @@ function chooseShotWith(input: AiInput): AiShot {
     ...(pick.c.place ? { place: pick.c.place } : {}),
     // A "safety" that keeps the table (it pots something on the way) is really an attacking shot.
     label:
-      pick.s > 500 && pick.c.label.startsWith('play safe off')
+      pick.s > 900 && pick.c.label.startsWith('play safe off')
         ? `${pick.c.label.replace('play safe off', 'play off')} to pot a ball`
         : pick.c.label,
     score: pick.s,

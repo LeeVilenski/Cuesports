@@ -48,7 +48,9 @@
 4. **Robustness.** Stronger players re-run their best five (Semi-pro and up: eight) shots with errors
    applied and average, so they prefer shots that still work when slightly mis-hit. The re-runs use at
    least a Semi-pro's errors: the best players' own are too small to tell a pot with room to spare
-   from one that only drops when hit perfectly.
+   from one that only drops when hit perfectly. If the best few all turn out fragile, testing carries
+   on down the list until the best shot is one that has been tested: an untested shot never wins on
+   its error-free score alone.
    Position is worth less than making the pot, so a pot with good position never beats a safer pot by
    much when the risk is real.
 5. **Execution.** The chosen shot is played with the player's aim, power and spin errors, the aim
@@ -95,7 +97,11 @@ in the pocket before the camera moves on.
 
 - **Needing snookers.** When the points left can't make up the deficit, the AI counts the snookers it
   needs (4 a snooker while reds are up, else the ball on's value). It still pots balls that keep that
-  number the same, avoids ones that raise it, and values leaving the opponent snookered highly.
+  number the same, avoids ones that raise it, and lays snookers: a finer spread of soft contacts on
+  the ball on, each scored by how much of the ball on it leaves hidden (nine lines across it, edge to
+  edge, for the most visible ball on), so a full snooker scores best and one that still mostly hides
+  the ball when mis-hit beats one that only works perfectly. Every snooker-laying turn gets at least
+  four robustness re-runs over the best ten shots.
 - **Conceding.** On its turn it concedes the frame when it needs more snookers than it will play on
   for: Beginner and Amateur none, Club 1, Semi-pro 1 (2 in ranking events and majors), Pro 2 (3 in
   majors and the tour finals). Nobody plays on needing more than three.
