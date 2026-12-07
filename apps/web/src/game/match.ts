@@ -471,10 +471,13 @@ export class Match {
     this.reracked = true;
   }
 
-  /** The player at the table concedes the rack or frame. */
-  concede(): void {
+  /**
+   * A player concedes the rack or frame: by default the one at the table. Give the player when it
+   * is someone else (you, giving up from the menu while the computer is at the table).
+   */
+  concede(player = this.turn.player): void {
     if (this.rackResult || this.winner !== null) return;
-    const loser = this.turn.player;
+    const loser = player;
     this.message = `${this.config.players[loser]} concedes the ${this.unit}.`;
     this.notable = true;
     this.endRack({ winner: 1 - loser, reason: 'conceded' });

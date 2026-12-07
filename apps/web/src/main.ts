@@ -1782,7 +1782,16 @@ const menu: Menu = new Menu(
     onRestart: () => (match ? startMatch(match.config) : rerack()),
     onConcede: () => {
       if (!match || phase !== 'aim') return;
-      match.concede();
+      // Against the computer it's you giving up, whoever is at the table; between two people on
+      // one device, the player at the table.
+      const human = [0, 1].filter((p) => !match!.isAi(p));
+      match.concede(human.length === 1 ? human[0] : match.turn.player);
+      // The computer may be mid-thought: its shot is for a frame that's over.
+      aiTurnId++;
+      aiBusy = false;
+      aiLinedUp = false;
+      hud.setBusy(false);
+      syncCanReplay();
       saveMatch();
       syncTurn();
     },
