@@ -534,9 +534,13 @@ export function bankEvent(s: CareerState, e: TourEvent, result: EventResult): Ca
 }
 
 /** The rounds everyone won in your event, once you're out (or won it): the rest is played out. */
-export function finishYourEvent(run: CareerRun, e: CareerEvent, seed: number): EventResult {
+export function finishYourEvent(
+  run: CareerRun,
+  e: CareerEvent,
+  seed: number,
+): EventResult & { winners: string[][] } {
   const winners = playOut(run, rounds(e), seed);
-  return { reached: reachedAll(run, winners), byes: byesAll(run, winners) };
+  return { reached: reachedAll(run, winners), byes: byesAll(run, winners), winners };
 }
 
 /**

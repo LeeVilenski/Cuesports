@@ -77,7 +77,8 @@ export interface Foul {
     | 'wrong-ball-potted'
     | 'wrong-cue-ball'
     | 'no-nomination'
-    | 'three-misses';
+    | 'three-misses'
+    | 'push-stroke';
   message: string;
 }
 

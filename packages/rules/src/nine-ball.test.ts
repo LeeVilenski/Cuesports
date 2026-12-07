@@ -1,4 +1,4 @@
-import { cloneBall, type BallState, type PhysicsEvent, type ShotResult } from '@cuesports/physics';
+import { cloneBall, makeBall, type BallState, type PhysicsEvent, type ShotResult } from '@cuesports/physics';
 import { Rng } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
 import { NINE_BALL, type NineBallState } from './rotation';
@@ -258,5 +258,32 @@ describe('9-ball: push out', () => {
     expect(foul.turn.canPushOut).toBe(false);
     const later = R.judge(midRack().state, {}, balls, shot(balls, [strike, hit('1'), rail('1')]), opts);
     expect(later.turn.canPushOut).toBe(false);
+  });
+});
+
+describe('9-ball: cue ball frozen to a ball', () => {
+  const frozen = () => {
+    const r = table.balls.object.radius;
+    const balls = [
+      makeBall('cue', table.balls.cue, { x: 0, y: 0 }),
+      makeBall('1', table.balls.object, { x: 2 * r, y: 0 }),
+      makeBall('9', table.balls.object, { x: 0.8, y: 0.3 }),
+    ];
+    return {
+      balls,
+      state: { phase: 'play', shooter: 0, fouls: [0, 0], ballInHand: 'none' } as NineBallState,
+    };
+  };
+
+  it('may be shot straight into: that hits it', () => {
+    const { balls, state } = frozen();
+    const j = R.judge(state, {}, balls, shot(balls, [strike, hit('1', 0.001), rail('1')]), opts);
+    expect(j.fouls).toEqual([]);
+  });
+
+  it("doesn't count as hitting it when the cue ball plays away", () => {
+    const { balls, state } = frozen();
+    const j = R.judge(state, {}, balls, shot(balls, [strike, rail('cue')]), opts);
+    expect(j.fouls.map((f) => f.code)).toContain('no-contact');
   });
 });

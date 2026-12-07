@@ -1574,6 +1574,8 @@ export function playMatch(
   if (isTourEvent(e)) {
     const all = finishYourEvent(run, e, seed + 7);
     s = bankEvent(s, e, all);
+    // The bracket shows how the rest of it went, not just your part.
+    if (s.run) s = { ...s, run: { ...s.run, winners: all.winners } };
     const q = qschoolResult(s, e, reached);
     s = q.state;
     if (q.news) s = send(s, message(q.news.id, q.news.subject, q.news.body));

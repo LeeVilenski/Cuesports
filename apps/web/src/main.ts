@@ -133,6 +133,7 @@ import { loadProfile, profilePreset, saveProfile, type Profile } from './game/pr
 import { bestLabel, DRILLS, recordBest, type DrillId } from './game/drills';
 import {
   CHALLENGES,
+  weeklyDrill,
   judgeChallenge,
   loadStars,
   newRun,
@@ -174,6 +175,7 @@ import {
   lagWord,
   Match,
   type MatchConfig,
+  type MatchGame,
   type MatchSnapshot,
 } from './game/match';
 import { clearSaved, loadSaved, slotOf, storeSaved, type ResumeSlot } from './game/resume';
@@ -183,9 +185,11 @@ import {
   numberedOnTable,
   pocketName,
   theD,
+  touchingBalls,
   type ShotDeclaration,
   type OnePocketState,
   type SnookerState,
+  type Turn,
 } from '@cuesports/rules';
 
 // ---------------------------------------------------------------------------------------------
@@ -837,7 +841,9 @@ function syncTurn(): void {
         : t.ballInHand === 'anywhere'
           ? ' Ball in hand: drag the cue ball anywhere.'
           : '';
-  matchHud.say(match.notable ? match.message + hand : '', hand ? 5000 : 3500);
+  const touch = touchingNote(match, t);
+  const said = (match.notable ? match.message + hand : '') + touch;
+  matchHud.say(said.trim(), hand || touch ? 5000 : 3500);
   status(`${match.config.players[t.player]} to play`);
   window.setTimeout(maybeAiTurn, 400);
   if (match.rackResult && match.config.drill) showDrillResult(match);
@@ -1925,7 +1931,8 @@ const menu: Menu = new Menu(
     onTutorial: () => startTutorial(),
     onCareerTrain: (id) => {
       const t = TRAINING.find((x) => x.id === id);
-      const spec = t && CHALLENGES.find((c) => c.id === t.id);
+      // A new layout each week, harder the better you are at what the drill trains.
+      const spec = t && weeklyDrill(t, career);
       if (t && spec && career.trainingReady) startChallenge(spec, t);
     },
     onChallenge: (id) => {
@@ -2343,6 +2350,32 @@ function startChallenge(spec: ChallengeSpec, training?: Training): void {
   if (training) challenge.training = training;
   setupChallengeTable();
   matchHud.say(spec.goal, 5000);
+}
+
+/** Pocket games with a touching-ball (or frozen-ball) call: snooker and pool. */
+const TOUCH_GAMES = new Set<MatchGame>([
+  'snooker',
+  'nine-ball',
+  'ten-ball',
+  'english',
+  'chinese-8ball',
+  'straight-pool',
+  'one-pocket',
+]);
+
+/** The referee's call when the cue ball has come to rest touching a ball, or ''. */
+function touchingNote(m: Match, t: Turn): string {
+  if (m.rackResult || t.ballInHand !== 'none' || !TOUCH_GAMES.has(m.config.game)) return '';
+  const ids = touchingBalls(balls, t.cueBall ?? 'cue');
+  if (!ids.length) return '';
+  if (m.config.game === 'snooker') {
+    const name = (id: string) => id.replace(/\d+$/, '');
+    const on = ids.find((id) => t.targets.includes(id));
+    return on
+      ? ` Touching ball: the ${name(on)}. Play away from it without moving it; it counts as hit.`
+      : ` Touching ball: the ${name(ids[0]!)}. Play away from it without moving it.`;
+  }
+  return ` The cue ball is frozen to the ${ids[0]}. Shooting away from it doesn't count as hitting it.`;
 }
 
 /** Puts the balls back where the challenge starts (a new attempt). */

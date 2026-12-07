@@ -1,6 +1,6 @@
 import { layoutChoice, setLayout, type LayoutChoice } from './orient';
 import { SKILLS } from '@cuesports/ai';
-import { CHALLENGES, loadStars, starText } from '../game/challenges';
+import { CHALLENGES, loadStars, starText, weeklyDrill } from '../game/challenges';
 import {
   AGENT,
   booking,
@@ -82,7 +82,6 @@ import {
   BYE,
   breaksText,
   careerEvent,
-  EVENTS,
   isLocked,
   matchLevel,
   nextOpponent,
@@ -2046,11 +2045,20 @@ export class Menu {
       ),
     );
     body.append(...this.featsSection(s));
-    const titles = EVENTS.filter((e) => (s.best[e.id] ?? 0) >= rounds(e));
+    // Every title you've won, tour events included, the same one counted however often you win it.
+    const titles = new Map<string, number>();
+    for (const l of s.log) {
+      const t = l.champion ? careerEvent(l.event)?.title : undefined;
+      if (t) titles.set(t, (titles.get(t) ?? 0) + 1);
+    }
     body.append(h('h3', {}, 'Trophies'));
     body.append(
-      titles.length
-        ? h('div', { className: 'trophies' }, ...titles.map((e) => h('span', {}, icon('trophy'), e.title)))
+      titles.size
+        ? h(
+            'div',
+            { className: 'trophies' },
+            ...[...titles].map(([t, n]) => h('span', {}, icon('trophy'), n > 1 ? `${t} ×${n}` : t)),
+          )
         : h('p', { className: 'fine-print' }, 'None yet. Old Joe is working on it.'),
     );
     if (s.log.length) {
@@ -2208,7 +2216,7 @@ export class Menu {
     body.append(
       this.joeCard([
         s.trainingReady
-          ? 'One session before your next event. Pick what needs work. The better you do, the more you get out of it.'
+          ? 'One session before your next event. Pick what needs work. I set them up different every week, and the better you get, the harder I make them.'
           : "You've trained already. Play your next event and we'll go again after it.",
       ]),
     );
@@ -2222,7 +2230,7 @@ export class Menu {
     const tiles = h('div', { className: 'tiles' });
     const colours = ['blue', 'orange', 'green', 'red', 'purple', 'teal'];
     TRAINING.forEach((tr, i) => {
-      const c = CHALLENGES.find((x) => x.id === tr.id);
+      const c = weeklyDrill(tr, s);
       if (!c) return;
       const skills = tr.attrs.map((a) => ATTRS.find((x) => x.id === a)!.label).join(' + ');
       tiles.append(

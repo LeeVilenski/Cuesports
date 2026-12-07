@@ -214,6 +214,16 @@ describe('rankings and cards', () => {
     expect(hasCard(s, 'pool')).toBe(false);
   });
 
+  it('fills in the whole bracket once you are out of a tour event', () => {
+    const base = chooseTours(ready(), ['pool']);
+    const ch = tourEvent('pool', 1, 1, 'challenge');
+    let s = enterEvent(base, ch, 11);
+    s = playMatch(s, false, 41);
+    expect(s.run?.status).toBe('out');
+    expect(s.run?.winners).toHaveLength(ch.raceTo.length);
+    expect(s.run?.winners.at(-1)).toHaveLength(1);
+  });
+
   it('talks about your ranking and the events left at a tour event, not the phoning', () => {
     const base = chooseTours(ready(), ['pool']);
     const ch = tourEvent('pool', 1, 1, 'challenge');

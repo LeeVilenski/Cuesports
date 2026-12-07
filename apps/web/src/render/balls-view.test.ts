@@ -193,6 +193,39 @@ describe('a snooker pocket with ball runners', () => {
   });
 });
 
+describe('the referee clearing a full pocket', () => {
+  it('moves the first two balls out of a pocket whose runners are full, and none go missing', () => {
+    const R = T.balls.object.radius;
+    const floorZ = -WELL + R;
+    const runners = new Map(
+      [...rest].map(([id, c]) => [
+        id,
+        [
+          { x: c.x, y: c.y, z: floorZ },
+          { x: c.x, y: c.y - 0.12, z: floorZ - 0.006 },
+          { x: c.x + 0.4, y: c.y - 0.12, z: floorZ - 0.03 },
+        ],
+      ]),
+    );
+    const view = new BallsView();
+    view.setPockets(rest, WELL, outlines, runners);
+    const balls = [makeBall('cue', T.balls.cue, { x: 0.8, y: 0.3 })];
+    for (let k = 0; k < RUNNER_BALLS; k++) {
+      const b = makeBall(`r${k}`, T.balls.object, { x: 0, y: 0 });
+      balls.push({ ...b, state: 'pocketed', pocket: 'bottom-left' });
+    }
+    view.setBalls(balls);
+    const potted = (view as unknown as { potted: { id: string; pocket: string }[] }).potted;
+    expect(potted.filter((p) => p.pocket === 'bottom-left')).toHaveLength(RUNNER_BALLS - 2);
+    // The first two in are the ones moved, one to each of two other pockets.
+    const moved = potted.filter((p) => p.pocket !== 'bottom-left');
+    expect(moved.map((p) => p.id).sort()).toEqual(['r0', 'r1']);
+    expect(new Set(moved.map((p) => p.pocket)).size).toBe(2);
+    const meshes = (view as unknown as { balls: { id: string; mesh: Mesh }[] }).balls;
+    for (const m of meshes) expect(m.mesh.visible, m.id).toBe(true);
+  });
+});
+
 describe('colour-vision labels', () => {
   it('label the balls that only colour tells apart', async () => {
     const { ballLabel } = await import('./balls-view');

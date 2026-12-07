@@ -1,6 +1,6 @@
 import { cloneBall, makeBall, rackRows, type BallState, type ShotResult } from '@cuesports/physics';
 import { Rng, SNOOKER_12FT, type TableSpec, type Vec2 } from '@cuesports/shared';
-import { shotFacts } from './analysis';
+import { pushedTouchingBall, shotFacts, touchingBalls } from './analysis';
 import { spotFree, spotOf, theD } from './placement';
 import { isSnookered } from './snookered';
 import type { BallInHand, Foul, Judgement, Ruleset, ShotDeclaration, Turn } from './types';
@@ -30,7 +30,11 @@ import type { BallInHand, Foul, Judgement, Ruleset, ShotDeclaration, Turn } from
  *
  * - No miss is called when the offender needs snookers, before the stroke or once the penalty is added.
  *
- * Not yet: angled cue ball in the jaws (counts as snookered), the "push stroke" and "jump shot".
+ * - Touching ball: the cue ball touching a ball on may play away from it, and counts as having hit
+ *   it; one touching a ball not on still has to hit a ball on. Playing into the touching ball and
+ *   moving it (before the cue ball has been to a cushion) is a push stroke: a foul.
+ *
+ * Not yet: angled cue ball in the jaws (counts as snookered), other push strokes and "jump shot".
  */
 
 export const COLOURS = ['yellow', 'green', 'brown', 'blue', 'pink', 'black'] as const;
@@ -316,17 +320,19 @@ export function makeSnooker(table: TableSpec = SNOOKER_12FT): Ruleset<SnookerSta
         onValue = VALUE[state.on]!;
       }
       // A free ball counts as the ball on; its own value only matters for penalties.
-      const cue = before.find((b) => b.id === 'cue')!;
-      const touching = before.find(
-        (b) =>
-          b.id !== 'cue' &&
-          b.state !== 'pocketed' &&
-          onIds.includes(b.id) &&
-          Math.hypot(b.pos.x - cue.pos.x, b.pos.y - cue.pos.y) <= b.radius + cue.radius + 1e-4,
-      );
+      // Touching a ball on: playing away from it counts as hitting it.
+      const touching = touchingBalls(before).some((id) => onIds.includes(id));
 
       const add = (code: Foul['code'], message: string, value: number) =>
         fouls.push({ code, message, value });
+      // Touching ball: the striker must play away from it without moving it.
+      const pushed = pushedTouchingBall(before, result);
+      if (pushed)
+        add(
+          'push-stroke',
+          `push stroke: moved the touching ${pushed.replace(/\d+$/, '')}`,
+          ballValue(pushed),
+        );
       if (state.on === 'colour' && !nominated) add('no-nomination', 'no colour was nominated', 7);
       if (facts.cueScratch) add('scratch', 'in-off', onValue);
       if (!facts.firstContact) {

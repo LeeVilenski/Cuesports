@@ -211,6 +211,31 @@ export class BallsView {
       const id = result.ids[i]!;
       if (!this.potted.some((p) => p.id === id)) this.potted.push({ id, pocket: falls.get(i)!.pocket });
     }
+    this.tidyPockets();
+  }
+
+  /**
+   * The referee's job in snooker: once a pocket's runners are full, the two balls that went in
+   * first come out and go into the emptiest pockets, so there's always room (and none go missing).
+   * Returns how many balls were moved.
+   */
+  tidyPockets(): number {
+    let moved = 0;
+    for (const pocket of this.runners.keys()) {
+      const here = () => this.potted.filter((p) => p.pocket === pocket);
+      if (here().length < RUNNER_BALLS) continue;
+      for (const entry of here().slice(0, 2)) {
+        const count = (id: string) => this.potted.filter((p) => p.pocket === id).length;
+        const to = [...this.runners.keys()]
+          .filter((id) => id !== pocket)
+          .sort((a, b) => count(a) - count(b))[0];
+        if (!to || count(to) >= RUNNER_BALLS - 1) break;
+        this.potted.splice(this.potted.indexOf(entry), 1);
+        this.potted.push({ id: entry.id, pocket: to });
+        moved++;
+      }
+    }
+    return moved;
   }
 
   /** Shows balls at rest: on the table, or at the bottom of the pocket they went into. */
@@ -222,6 +247,7 @@ export class BallsView {
         this.potted.push({ id: s.id, pocket: s.pocket });
       }
     }
+    this.tidyPockets();
     for (const s of balls) {
       const b = this.balls.find((x) => x.id === s.id);
       if (!b) continue;
