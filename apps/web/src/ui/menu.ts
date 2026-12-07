@@ -2470,7 +2470,7 @@ export class Menu {
           { className: 'format-facts' },
           ...facts.flatMap((f) => [h('dt', {}, f.label), h('dd', {}, f.value)]),
         ),
-        isTourEvent(e) ? h('small', { className: 'bracket-note' }, formatLine(e)) : '',
+        isTourEvent(e) ? h('small', { className: 'bracket-note' }, formatLine(e, false)) : '',
         primer
           ? h('div', { className: 'primer' }, h('strong', {}, `New to ${gameName(e)}?`), h('p', {}, primer))
           : '',
