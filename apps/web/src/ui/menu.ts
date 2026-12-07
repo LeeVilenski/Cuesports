@@ -128,7 +128,13 @@ import { PRESETS } from '../render/figure';
 import { bestLabel, DRILLS, type DrillId } from '../game/drills';
 import { conditionsText, visitWord } from '../game/games';
 import { clearanceWord, featsOf, HUNDRED_GAMES } from '../game/career-feats';
-import { DEFAULT_MATCH, WINNER_BREAK_GAMES, winnerBreaks, type MatchConfig } from '../game/match';
+import {
+  DEFAULT_MATCH,
+  WINNER_BREAK_GAMES,
+  winnerBreaks,
+  type MatchConfig,
+  type MatchGame,
+} from '../game/match';
 import type { ResumeSlot } from '../game/resume';
 import { STRAIGHT_POOL } from '@cuesports/rules';
 import { reelOfHighlight, reelOfRack, type Highlight, type MatchRecord, type Reel } from '../game/record';
@@ -2525,7 +2531,7 @@ export class Menu {
           isTourEvent(e) && tourPlayer(o.id) && tourPlayer(o.id)!.home !== e.tour
             ? ` · from the ${tourDef(tourPlayer(o.id)!.home).name}`
             : ''
-        }`,
+        }${specialtyNote(e, tourPlayer(o.id)?.specialty)}`,
       ),
       ...(about.length ? [h('span', {}, about.join(' · '))] : []),
       h('span', {}, w + l ? `Head to head: you ${w}–${l}` : 'First meeting'),
@@ -3015,4 +3021,11 @@ export class Menu {
 function autoLabel(): string {
   const t = typeof document !== 'undefined' ? document.documentElement.dataset.tier : undefined;
   return t ? `Auto (${t[0]!.toUpperCase()}${t.slice(1)})` : 'Auto';
+}
+
+/** A tour specialist, on the walk-on card: at their own game, or happier at another. */
+function specialtyNote(e: CareerEvent, specialty: MatchGame | undefined): string {
+  if (!specialty || !isTourEvent(e)) return '';
+  const name = gameName({ ...e, game: specialty });
+  return specialty === e.game ? ` · ${name} specialist` : ` · happier at ${name}`;
 }

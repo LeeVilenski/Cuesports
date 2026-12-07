@@ -84,6 +84,11 @@ export interface TourPlayer extends Character {
   level: number;
   /** Tours they also play some events on. */
   sides: TourId[];
+  /**
+   * The game they're best at, on a tour of several (the 10-ball specialist on the pool tour, the
+   * three-cushion player on the billiards tour): stronger at it, weaker at the tour's others.
+   */
+  specialty?: MatchGame;
 }
 
 const FIRST = [
@@ -229,8 +234,40 @@ function makeRoster(): Omit<TourPlayer, keyof Character>[] {
   return out;
 }
 
+/** How much stronger a specialist is at their own game, and weaker at the tour's others. */
+export const SPECIALTY_EDGE = 0.4;
+export const SPECIALTY_COST = 0.3;
+
+/**
+ * About half the pros on a tour of several games are specialists in one of them (the hopefuls are
+ * still finding their game). Drawn from a stream of its own, after the roster, so the roster itself
+ * never changes.
+ */
+function specialtyOf(p: { id: string; home: TourId }): MatchGame | undefined {
+  const games = [...new Set(tourDef(p.home).games)];
+  if (games.length < 2 || Number(p.id.split('-').at(-1)) >= PROS) return undefined;
+  let h = 2166136261;
+  for (const c of `${p.id}:specialty`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const rng = new Rng(h >>> 0);
+  return rng.next() < 0.5 ? games[rng.int(games.length)] : undefined;
+}
+
 // Traits from each player's style (after the roster is drawn, so the draw itself never changes).
-export const TOUR_PLAYERS: TourPlayer[] = makeRoster().map((p) => ({ ...p, ...characterOf(p.id, p.style) }));
+export const TOUR_PLAYERS: TourPlayer[] = makeRoster().map((p) => {
+  const specialty = specialtyOf(p);
+  return { ...p, ...characterOf(p.id, p.style), ...(specialty ? { specialty } : {}) };
+});
+
+/**
+ * A player's level for one game: their level on the tour, up for a specialist at their own game and
+ * down at the tour's other games. Null if they don't play the tour.
+ */
+export function levelFor(p: TourPlayer, tour: TourId, game: MatchGame): number | null {
+  const l = levelOn(p, tour);
+  if (l === null || !p.specialty || p.home !== tour) return l;
+  const shift = p.specialty === game ? SPECIALTY_EDGE : -SPECIALTY_COST;
+  return Math.max(1, Math.min(7.5, Math.round((l + shift) * 10) / 10));
+}
 
 /** Names for other players (the circuit's locals), never one a tour player has. */
 export function freshNames(n: number, seed: number): string[] {

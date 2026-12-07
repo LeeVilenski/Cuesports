@@ -14,7 +14,7 @@ import {
   YOU,
   type CareerState,
 } from './career';
-import { CROSSOVER, HOPEFULS, levelOn, PROS, TOUR_PLAYERS, TOURS, tourField } from './roster';
+import { CROSSOVER, HOPEFULS, levelFor, levelOn, PROS, TOUR_PLAYERS, TOURS, tourField } from './roster';
 import { eligibility, weekEvents, WEEKS } from './season';
 import { kindsInWeek, MAJOR_WEEKS, tourEvent, tourEventById } from './tour-events';
 import {
@@ -354,5 +354,24 @@ describe("Joe's expectations", () => {
 
   it('keeps it simple when confidence is low', () => {
     expect(targetModel(onTour({ confidence: 20 }), rk).reasons.join(' ')).toMatch(/lost a bit of belief/);
+  });
+});
+
+describe('discipline specialists', () => {
+  it("are better at their own game and weaker at the tour's others", () => {
+    const pool = TOUR_PLAYERS.filter((p) => p.home === 'pool');
+    const specialists = pool.filter((p) => p.specialty);
+    expect(specialists.length).toBeGreaterThan(3);
+    expect(specialists.length).toBeLessThan(pool.length);
+    // A single-game tour has none.
+    expect(TOUR_PLAYERS.some((p) => p.home === 'snooker' && p.specialty)).toBe(false);
+    const p = specialists[0]!;
+    const other = TOURS.find((t) => t.id === 'pool')!.games.find((g) => g !== p.specialty)!;
+    expect(levelFor(p, 'pool', p.specialty!)!).toBeGreaterThan(levelFor(p, 'pool', other)!);
+    // The draw uses the level for the event's game.
+    const e = { ...tourEvent('pool', 1, 3, 'ranking'), game: p.specialty! };
+    const s = chooseTours(ready(), ['pool']);
+    const entrant = fieldFor(s, e, 1, true).find((x) => x.id === p.id);
+    if (entrant) expect(entrant.level).toBe(levelFor(p, 'pool', p.specialty!));
   });
 });
