@@ -101,6 +101,29 @@ export function bestPotEase(
   return best * cushionFactor(table, cue);
 }
 
+/**
+ * How hard a pot is to execute, as a multiple of a player's ordinary errors (1 = a routine pot).
+ * Straight, short pots are easier than the average shot; thin cuts, long pots, a cue ball tight on
+ * a cushion and a ball cut along the rail are all harder. A real player's aim is less reliable on
+ * those, beyond what the geometry alone makes of the same error.
+ */
+export function shotDifficulty(table: TableSpec, cue: BallState, target: BallState, line: PotLine): number {
+  const hl = table.playfield.length / 2;
+  const hw = table.playfield.width / 2;
+  const r = target.radius;
+  const cut = Math.min(1, line.cut / ((78 * Math.PI) / 180));
+  let f = 0.8 + 0.75 * cut ** 3 + 0.15 * Math.max(0, line.d1 + line.d2 - 1.2);
+  const gap = Math.min(hl - Math.abs(cue.pos.x), hw - Math.abs(cue.pos.y)) - cue.radius;
+  if (gap < 0.01) f += 0.35;
+  else if (gap < 0.04) f += 0.15;
+  // Along the rail: the object ball on a cushion, running down it to the pocket.
+  const dir = unit(sub(pocketAim(table.pockets.find((p) => p.id === line.pocket)!), target.pos));
+  const onSide = hw - Math.abs(target.pos.y) - r < 1.2 * r && Math.abs(dir.x) > 0.95;
+  const onEnd = hl - Math.abs(target.pos.x) - r < 1.2 * r && Math.abs(dir.y) > 0.95;
+  if ((onSide || onEnd) && line.cut > (25 * Math.PI) / 180) f += 0.3;
+  return f;
+}
+
 /** A cue ball on (or very near) a cushion is harder to cue: the bridge is awkward and spin is limited. */
 function cushionFactor(table: TableSpec, cue: BallState): number {
   const hl = table.playfield.length / 2;

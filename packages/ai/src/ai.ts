@@ -24,6 +24,7 @@ import {
   pathClear,
   positionValue,
   potEase,
+  shotDifficulty,
   potLine,
   sub,
   unit,
@@ -95,6 +96,8 @@ interface Candidate {
   label: string;
   /** How promising it looks before simulating (pots: how easy, first variants first). */
   prior?: number;
+  /** How hard it is to execute, as a multiple of the player's errors (pots; 1 otherwise). */
+  difficulty?: number;
 }
 
 /**
@@ -366,10 +369,12 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
         const aim = Math.atan2(l.ghost.y - spot.y, l.ghost.x - spot.x);
         const base = potSpeed(simTable, l);
         const ease = potEase(l);
+        const difficulty = shotDifficulty(rulesTable, cueHere, t, l);
         for (const [mi, m] of mult.entries())
           for (const [ti, tip] of tips.entries()) {
             cands.push({
-              prior: ease * (1 - 0.07 * (mi * tips.length + ti)),
+              prior: (ease / difficulty) * (1 - 0.07 * (mi * tips.length + ti)),
+              difficulty,
               shot: { ball: cueOf(input), aim, elevation: 0, tip, speed: clamp(base * m, MIN_CUE, MAX_CUE) },
               decl: declFor(input, t.id, p.id, false),
               ...(input.turn.ballInHand !== 'none' ? { place: spot } : {}),
@@ -658,7 +663,7 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
     cue.state = 'stationary';
     delete cue.pocket;
   }
-  const aimed = rng ? withErrors(c.shot, sk, rng) : c.shot;
+  const aimed = rng ? withErrors(c.shot, sk, rng, c.difficulty) : c.shot;
   // The cue rides up over a cushion or ball in the way, as it will in the game.
   const shot = { ...aimed, elevation: cueClearElevation(simTable, before, aimed) };
   const result = simulate(simTable, before, shot, { sampleRate: 0, maxTime: 40, dt: SEARCH_DT });
@@ -672,7 +677,11 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
   // Hitting a pot hard makes every error bigger and balls rattle in the jaws; good players avoid it.
   // (Breaks, plants and kicks need the pace.)
   const force = c.label.startsWith('pot') ? Math.max(0, c.shot.speed - 3.5) * 70 : 0;
-  return score(input, sk, j, beforePoints) - force;
+  // A thin cut or a ball cut down the rail is a riskier pot than its simulation shows: given the
+  // choice, a player takes the straightforward one, and the better the player the more they mind
+  // (their position play is what tempts them into the hard pot in the first place).
+  const risk = Math.max(0, (c.difficulty ?? 1) - 1) * 260 * (1 + 0.25 * sk.position);
+  return score(input, sk, j, beforePoints) - force - risk;
 }
 
 /**
@@ -704,16 +713,22 @@ function refineKicks(input: AiInput, sk: SkillProfile, scored: { c: Candidate; s
   scored.sort((a, b) => b.s - a.s);
 }
 
-/** Applies a player's errors to a shot. */
-export function withErrors(shot: ShotInput, sk: SkillProfile, rng: Rng): ShotInput {
-  const a = shot.tip.a + rng.gaussian() * sk.tipSigma;
-  const b = shot.tip.b + rng.gaussian() * sk.tipSigma;
+/** A normal error cut off at 2.2 standard deviations: players miss, but rarely wildly. */
+const error = (rng: Rng): number => clamp(rng.gaussian(), -2.2, 2.2);
+
+/**
+ * Applies a player's errors to a shot. `difficulty` scales the aim and pace errors (see
+ * shotDifficulty): a routine pot goes in more often than the average, a thin cut less.
+ */
+export function withErrors(shot: ShotInput, sk: SkillProfile, rng: Rng, difficulty = 1): ShotInput {
+  const a = shot.tip.a + error(rng) * sk.tipSigma;
+  const b = shot.tip.b + error(rng) * sk.tipSigma;
   const l = Math.hypot(a, b);
   const k = l > 0.5 ? 0.5 / l : 1;
   return {
     ...shot,
-    aim: shot.aim + (rng.gaussian() * sk.aimSigma * Math.PI) / 180,
-    speed: clamp(shot.speed * (1 + rng.gaussian() * sk.powerSigma), 0.2, MAX_CUE),
+    aim: shot.aim + (error(rng) * sk.aimSigma * difficulty * Math.PI) / 180,
+    speed: clamp(shot.speed * (1 + error(rng) * sk.powerSigma * Math.sqrt(difficulty)), 0.2, MAX_CUE),
     tip: { a: a * k, b: b * k },
   };
 }
@@ -907,7 +922,7 @@ function chooseShotWith(input: AiInput): AiShot {
     };
   }
   return {
-    shot: input.perfect ? pick.c.shot : withErrors(pick.c.shot, sk, rng),
+    shot: input.perfect ? pick.c.shot : withErrors(pick.c.shot, sk, rng, pick.c.difficulty),
     intended: pick.c.shot,
     decl: pick.c.decl,
     ...(pick.c.place ? { place: pick.c.place } : {}),

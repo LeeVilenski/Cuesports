@@ -7,6 +7,7 @@ import {
   RUSSIAN_PYRAMID,
   shotFacts,
   SNOOKER,
+  STRAIGHT_POOL,
   TEN_BALL,
   type Ruleset,
   type RotationState,
@@ -14,7 +15,8 @@ import {
 } from '@cuesports/rules';
 import { Rng } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
-import { chooseDecision, chooseShot, type AiInput } from './ai';
+import { chooseDecision, chooseShot, withErrors, type AiInput } from './ai';
+import { skill } from './skill';
 
 const nineTable = NINE_BALL.table;
 const spec = nineTable.balls.object;
@@ -423,5 +425,58 @@ describe('AI in Free pyramid', () => {
     expect(ai.shot.ball).not.toBe('pcue');
     const r = simulate(t, balls, ai.shot, { sampleRate: 0 });
     expect(r.events.some((e) => e.type === 'pocket')).toBe(true);
+  });
+});
+
+describe('AI shot difficulty', () => {
+  it('takes a straightforward pot rather than a cut down the rail', () => {
+    const T = STRAIGHT_POOL.table;
+    const hw = T.playfield.width / 2;
+    const r = T.balls.object.radius;
+    const balls = [
+      makeBall('cue', T.balls.cue, { x: 0.3, y: -0.1 }),
+      // Frozen to the top rail, a cut down it into the corner…
+      makeBall('3', T.balls.object, { x: 0.75, y: hw - r - 0.003 }),
+      // …or plain pots on the 5 and the 9.
+      makeBall('5', T.balls.object, { x: -0.6, y: -0.25 }),
+      makeBall('9', T.balls.object, { x: -0.9, y: 0.4 }),
+    ];
+    const f = STRAIGHT_POOL.newFrame(STRAIGHT_POOL.defaults, new Rng(1), 0);
+    for (const level of [3, 7])
+      for (const seed of [1, 2]) {
+        const ai = chooseShot({
+          ruleset: STRAIGHT_POOL as Ruleset<unknown, unknown>,
+          options: STRAIGHT_POOL.defaults,
+          state: { ...f.state, opening: false, inHand: false },
+          turn: { ...f.turn, ballInHand: 'none', isBreak: false, player: 0 },
+          balls,
+          me: 0,
+          level,
+          seed,
+          budgetMs: 1500,
+          now: () => 0,
+        });
+        expect(ai.label).toMatch(/^pot the (5|9)/);
+      }
+  });
+
+  it('keeps errors within bounds and makes hard shots less accurate', () => {
+    const sk = skill(4);
+    const base = { ball: 'cue', aim: 0, elevation: 0, tip: { a: 0, b: 0 }, speed: 3 };
+    const spread = (difficulty: number) => {
+      const rng = new Rng(7);
+      let worst = 0;
+      let sq = 0;
+      for (let i = 0; i < 2000; i++) {
+        const e = (withErrors(base, sk, rng, difficulty).aim * 180) / Math.PI;
+        worst = Math.max(worst, Math.abs(e));
+        sq += e * e;
+      }
+      return { worst, sd: Math.sqrt(sq / 2000) };
+    };
+    const easy = spread(0.8);
+    const hard = spread(1.6);
+    expect(easy.worst).toBeLessThanOrEqual(2.2 * sk.aimSigma * 0.8 + 1e-9);
+    expect(hard.sd).toBeGreaterThan(1.8 * easy.sd);
   });
 });

@@ -30,6 +30,14 @@
    counts as harder to play from. Hard shots (over 3.5 m/s) are penalised because errors grow with
    pace and fast balls rattle in the jaws.
 
+   Every pot has a **difficulty**, a multiple of the player's errors: 0.8 for a short straight pot,
+   rising with the cut (cubically, so a thin cut near the 78° limit adds 0.75), with the total
+   distance past 1.2 m, with a cue ball on or near a cushion (+0.35 / +0.15) and for a ball cut down
+   the rail into the pocket (+0.3). It ranks pots in the search, scales the errors in the robustness
+   re-runs and the shot actually played, and costs a pot its difficulty above 1 × 260 points (more for
+   stronger position players, who are the ones tempted into the hard pot). So a straightforward pot
+   is taken over a thin or rail cut that only looks better for position.
+
    The budget is time, so the order matters: from Club up, the likeliest pots are simulated first
    (each pot's plain version before its spin and pace variants), with every fourth slot for the best
    of the rest (safeties, kicks, plants). Weaker players search in a mixed order.
@@ -43,7 +51,9 @@
    from one that only drops when hit perfectly.
    Position is worth less than making the pot, so a pot with good position never beats a safer pot by
    much when the risk is real.
-5. **Execution.** The chosen shot is played with the player's aim, power and spin errors.
+5. **Execution.** The chosen shot is played with the player's aim, power and spin errors, the aim
+   error scaled by the pot's difficulty and the pace error by its square root. Errors are normal but
+   cut off at 2.2 standard deviations: players miss, and miss the hard ones more, but rarely wildly.
 
 The AI calls 10-ball shots, nominates snooker colours and free balls, and answers decisions: push-out
 replies and 10-ball options (play if there is a reasonable pot), snooker after a foul (play on with a
