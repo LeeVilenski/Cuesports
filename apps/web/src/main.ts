@@ -69,7 +69,7 @@ import { buildTableView, WELL_DEPTH, type TableView } from './render/table-view'
 import { Hud } from './ui/hud';
 import { MatchHud, type CallChoice, type RailSegment, type ResultDetail } from './ui/match-hud';
 import { Menu } from './ui/menu';
-import { ReplayBar } from './ui/replay-bar';
+import { ReplayBar, type ReplayCam } from './ui/replay-bar';
 import { EditorBar } from './ui/editor-bar';
 import {
   ballsLabel,
@@ -456,6 +456,10 @@ let replaying = false;
 let viewer: { reel: Reel; i: number; auto: boolean } | null = null;
 /** Replays play at this speed (1 real time, less for slow motion). */
 let replaySpeed = 1;
+/** The camera saved shots are watched from (the replay bar's camera button). */
+let replayCam: ReplayCam = 'cinematic';
+/** Bumped whenever a watched shot is cut short, so its simulation arriving late is dropped. */
+let viewToken = 0;
 /**
  * The match left to watch its shots again (the Replay button), to go back to exactly as it was:
  * the match itself, the camera, and the career XP earned in it so far.
@@ -1196,7 +1200,13 @@ function startPlayback(): void {
   phase = 'playing';
   cueView.group.visible = false;
   // Reduced motion: the camera stays where it is, replays included.
-  const camMode: ShotCameraMode = calm ? 'stay' : replaying ? 'cinematic' : shotCamMode;
+  const camMode: ShotCameraMode = calm
+    ? 'stay'
+    : viewer && replayCam !== 'top'
+      ? replayCam
+      : replaying
+        ? 'cinematic'
+        : shotCamMode;
   rig.overview = camMode === 'overview' && rig.mode === 'aim';
   shotCam = rig.mode === 'aim' ? new ShotCamera(playing, game.table, camMode, shot.aim) : null;
   if (haptics) navigator.vibrate?.(12);
@@ -1859,7 +1869,8 @@ const menu: Menu = new Menu(
         rig.orbit.autoRotateSpeed = 0.35;
       } else {
         rig.orbit.autoRotate = false;
-        rig.setMode(playCamera);
+        // Watching saved shots: the replay bar's camera, not the one used to play.
+        rig.setMode(viewer ? (replayCam === 'top' ? 'top' : 'aim') : playCamera);
         hud.setCamera(playCamera);
         rig.snap();
       }
@@ -2511,6 +2522,8 @@ function watch(reel: Reel, fromMatch = false, start = 0, paused: typeof pausedMa
   buildPlayers();
   app.classList.add('viewing');
   replayBar.show(reel.title, paused !== null);
+  replayBar.setCamera(replayCam);
+  rig.setMode(replayCam === 'top' ? 'top' : 'aim');
   viewShot(Math.min(start, reel.shots.length - 1), start > 0);
 }
 /** Watching was started from a finished rack, so closing goes home rather than to Replays. */
@@ -2525,9 +2538,12 @@ function describeShot(s: ShotRecord, players: [string, string], label?: string):
 
 /** Sets up saved shot i, and plays it if asked. */
 function viewShot(i: number, play: boolean): void {
-  if (!viewer || phase !== 'aim') return;
+  if (!viewer) return;
   const s = viewer.reel.shots[i];
   if (!s) return;
+  // Stepping or playing again doesn't wait for the shot on screen to finish.
+  stopViewedShot();
+  window.clearTimeout(autoNext);
   viewer.i = i;
   balls = expandBalls(s.before, viewer.reel.specs);
   ballsView.setBalls(balls);
@@ -2545,6 +2561,7 @@ function viewShot(i: number, play: boolean): void {
   dirty = true;
   if (!play) return;
   const v = viewer;
+  const token = viewToken;
   replaying = true;
   pending = null;
   hud.setBusy(true);
@@ -2553,8 +2570,40 @@ function viewShot(i: number, play: boolean): void {
   pull = 0.5;
   cueView.group.visible = true;
   void sim.run(simTable, balls.map(cloneBall), structuredClone(s.shot)).then((r) => {
-    if (viewer === v) pending = r;
+    if (viewer === v && viewToken === token) pending = r;
   });
+}
+
+/** Cuts short the saved shot on screen (if one is playing), leaving the table to be set again. */
+function stopViewedShot(): void {
+  viewToken++;
+  if (phase === 'aim') return;
+  playing = null;
+  pending = null;
+  shotCam = null;
+  rig.shotView = null;
+  rig.overview = false;
+  replaying = false;
+  phase = 'aim';
+  cueView.group.visible = true;
+  hud.setBusy(false);
+}
+
+/** The next shot of "Play all", waiting its turn. */
+let autoNext = 0;
+
+/** Watches from another camera, straight away if a shot is playing. */
+function setReplayCam(cam: ReplayCam): void {
+  replayCam = cam;
+  rig.setMode(cam === 'top' ? 'top' : 'aim');
+  rig.shotView = null;
+  rig.overview = cam === 'overview' && phase === 'playing';
+  shotCam =
+    phase === 'playing' && playing && cam !== 'top'
+      ? new ShotCamera(playing, game.table, cam, shot.aim)
+      : null;
+  if (cam !== 'top' && phase !== 'playing') rig.snap();
+  dirty = true;
 }
 
 function afterViewedShot(): void {
@@ -2564,7 +2613,7 @@ function afterViewedShot(): void {
   replayShooter = s.player;
   const more = v.i < v.reel.shots.length - 1;
   replayBar.setShot(v.i, v.reel.shots.length, describeShot(s, v.reel.players, v.reel.labels?.[v.i]), false);
-  if (v.auto && more) window.setTimeout(() => viewer === v && viewShot(v.i + 1, true), 900);
+  if (v.auto && more) autoNext = window.setTimeout(() => viewer === v && viewShot(v.i + 1, true), 900);
   else if (v.auto) {
     v.auto = false;
     replayBar.setAuto(false);
@@ -2572,7 +2621,13 @@ function afterViewedShot(): void {
 }
 
 const replayBar = new ReplayBar({
-  onStep: (d) => viewer && viewShot(viewer.i + d, false),
+  onStep: (d) => {
+    if (!viewer) return;
+    // Stepping by hand stops "Play all".
+    viewer.auto = false;
+    replayBar.setAuto(false);
+    viewShot(viewer.i + d, false);
+  },
   onPlay: () => viewer && viewShot(viewer.i, true),
   onAuto: (on) => {
     if (!viewer) return;
@@ -2583,6 +2638,7 @@ const replayBar = new ReplayBar({
   onSpeed: (speed) => {
     replaySpeed = speed;
   },
+  onCamera: setReplayCam,
   onClose: () => {
     if (pausedMatch) {
       // A shot still rolling stops where it is: the match picks up between shots.
@@ -2590,6 +2646,8 @@ const replayBar = new ReplayBar({
       return;
     }
     const home = viewerFromMatch;
+    // The replay camera was only for watching.
+    rig.setMode('aim');
     quitToHome();
     menu.open(home ? 'home' : 'replays');
   },

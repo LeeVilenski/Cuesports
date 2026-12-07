@@ -371,6 +371,19 @@ test('Replay in a match steps through every shot so far, in slow motion, and goe
   await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 30_000 });
   await page.getByRole('button', { name: 'Previous shot' }).click();
   await expect(bar).toContainText('Shot 1 of 2');
+  // A shot that is playing can be cut short: play it, then step on without waiting.
+  await page.getByRole('button', { name: 'Play this shot' }).click();
+  await page.waitForFunction(() => window.__cuesports.state().phase !== 'aim', null, { timeout: 30_000 });
+  // The camera can change mid-shot.
+  const cam = page.getByRole('button', { name: /^Camera/ });
+  await expect(cam).toHaveText('Cinematic');
+  await cam.click();
+  await expect(cam).toHaveText('Follow');
+  await page.getByRole('button', { name: 'Next shot' }).click();
+  await expect(bar).toContainText('Shot 2 of 2');
+  await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 5_000 });
+  await page.getByRole('button', { name: 'Previous shot' }).click();
+  await expect(bar).toContainText('Shot 1 of 2');
   await page.getByRole('button', { name: /^Speed/ }).click();
   await expect(page.getByRole('button', { name: /^Speed/ })).toHaveText('½×');
   await page.getByRole('button', { name: 'Back to game' }).click();

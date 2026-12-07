@@ -2021,6 +2021,9 @@ body {
   align-items: center;
   gap: 6px;
 }
+.replay-buttons .chip {
+  white-space: nowrap;
+}
 .replay-bar .flip svg {
   transform: scaleX(-1);
 }
