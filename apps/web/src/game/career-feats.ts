@@ -130,7 +130,13 @@ export function clearanceWord(game: MatchGame): { one: string; many: string; did
 export function recordFeats(
   f0: CareerFeats,
   m: MatchFeats,
-): { feats: CareerFeats; news: FeatNews[]; lines: string[] } {
+): {
+  feats: CareerFeats;
+  news: FeatNews[];
+  lines: string[];
+  /** A new best break (or run) in this game, and Joe's line about it, among `lines`. */
+  best?: { score: number; line: string };
+} {
   const f: CareerFeats = {
     ...f0,
     best: { ...f0.best },
@@ -141,6 +147,7 @@ export function recordFeats(
   };
   const news: FeatNews[] = [];
   const lines: string[] = [];
+  let best: { score: number; line: string } | undefined;
   const g = m.game;
   const word = visitWord(g);
   const top = Math.max(0, ...m.breaks);
@@ -185,7 +192,8 @@ export function recordFeats(
           subject: `New high ${word} at ${m.name}: ${top}`,
           body: `${top}. That's your best ${word} at ${m.name}, past the ${prev} you had. Small steps, kid, but they add up.`,
         });
-      lines.push(`A ${top} ${word}: your best yet at ${m.name}.`);
+      best = { score: top, line: `A ${top} ${word}: your best yet at ${m.name}.` };
+      lines.push(best.line);
     }
   }
   if (HUNDRED_GAMES.has(g)) {
@@ -295,7 +303,7 @@ export function recordFeats(
       subject: `${m.careerWins} career wins`,
       body: `That was match win number ${m.careerWins}. ${m.careerWins >= 100 ? 'Triple figures. Not many get there.' : 'I remember the first one. You were shaking.'}`,
     });
-  return { feats: f, news, lines };
+  return { feats: f, news, lines, ...(best ? { best } : {}) };
 }
 
 /** The highest count milestone crossed going from `was` to `now`, if any (1 counts). */

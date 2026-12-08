@@ -394,33 +394,61 @@ export class MatchHud {
 
   /** Shows the current call (or hides the chip when the shot needs no call). */
   showCall(call: CallChoice, manual: boolean, label: (pocket: string) => string, visible: boolean): void {
-    this.callBtn.hidden = !visible;
-    if (!visible) return;
-    this.callBtn.textContent =
-      call === 'safety'
-        ? 'Call: safety'
-        : call
-          ? `Call: ${call.ball} → ${label(call.pocket)}${manual ? '' : ' (auto)'}`
-          : 'Call a shot';
-    this.callBtn.classList.toggle('on', manual);
+    if (!this.tag(visible)) return;
+    if (call === 'safety') this.fillTag('Call', manual, null, 'safety');
+    else if (call) this.fillTag('Call', manual, call.ball, `→ ${label(call.pocket)}`, false, call.ball);
+    else this.fillTag('Call', manual, null, 'a shot', true);
   }
 
   /** Shows the nominated ball (snooker) on the call chip. */
   showNomination(ball: string | null, manual: boolean, visible: boolean): void {
-    this.callBtn.hidden = !visible;
-    if (!visible) return;
-    this.callBtn.textContent = ball
-      ? `Nominate: ${ballWord(ball)}${manual ? '' : ' (auto)'}`
-      : 'Nominate a ball';
-    this.callBtn.classList.toggle('on', manual);
+    if (!this.tag(visible)) return;
+    if (ball) this.fillTag('Nominate', manual, ball, ballWord(ball));
+    else this.fillTag('Nominate', manual, null, 'a ball', true);
   }
 
   /** Shows the ball the player will strike (Free pyramid: any ball may be chosen). */
   showCueBall(label: string, visible: boolean): void {
-    this.callBtn.hidden = !visible;
-    if (!visible) return;
-    this.callBtn.textContent = `Cue ball: ${label}`;
+    if (!this.tag(visible)) return;
+    this.fillTag('Cue ball', true, null, label);
     this.callBtn.classList.remove('on');
+  }
+
+  /** Shows or hides the call tag; true when it shows. */
+  private tag(visible: boolean): boolean {
+    this.callBtn.hidden = !visible;
+    return visible;
+  }
+
+  /**
+   * The call tag, styled like a caption under the scoreboard: what kind of call, the ball, and where.
+   * Its text reads as one line ("Call: 10 → top-right corner (auto)") for screen readers and tests,
+   * though the ball itself is only drawn.
+   */
+  private fillTag(
+    kind: string,
+    manual: boolean,
+    ball: string | null,
+    value: string,
+    ask = false,
+    /** Words for the drawn ball, for screen readers (and tests): the number on a pool ball. */
+    said = '',
+  ): void {
+    const dot = ball ? this.ballDot(ball, 'call-ball') : null;
+    if (dot) {
+      dot.dataset.n = dot.textContent ?? '';
+      dot.textContent = '';
+      dot.ariaHidden = 'true';
+    }
+    this.callBtn.replaceChildren(
+      h('span', { className: 'call-k' }, `${kind}:`),
+      ' ',
+      ...(dot ? [dot] : []),
+      ...(said ? [h('span', { className: 'sr-only' }, `${said} `)] : []),
+      h('span', { className: `call-v${ask ? ' ask' : ''}` }, value),
+      ...(manual || ask ? [] : [h('span', { className: 'call-auto' }, ' (auto)')]),
+    );
+    this.callBtn.classList.toggle('on', manual);
   }
 
   /**

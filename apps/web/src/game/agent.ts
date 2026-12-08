@@ -506,11 +506,11 @@ export function preTalk(
     isTourEvent(e) && e.kind !== 'challenge' && e.kind !== 'qschool'
       ? drawTalk(state, e, run)
       : t && e.field
-        ? `${t.name}'s the top seed. ${t.style}. Different section, so you won't meet.`
+        ? `${t.name}'s the top seed. ${t.style}, that one. Different section, so you won't meet.`
         : t
           ? pick(rng, [
-              `${t.name}'s the top seed, in the other half. ${t.style}.`,
-              `Watch out for ${t.name}. Top seed. If you're both still standing at the end, it's you and them.`,
+              `${t.name}'s the top seed, in the other half. ${t.style}, that one.`,
+              `Watch out for ${t.name}, the top seed. ${t.style}, that one. If you're both still standing at the end, it's you and them.`,
             ])
           : '';
   const want = targetText(e, target);
@@ -538,7 +538,9 @@ export function preTalk(
       }[e.kind]
     : null;
   const nick = state.nickname ? [`Go on, ${state.nickname}. Show them why they call you that.`] : [];
-  return [opener, gameAbout(e)[0], field, ...(tour ? [tour] : []), ask, ...nick].filter(Boolean);
+  // Two paragraphs, as he'd say it: the event and the draw, then what he wants from you.
+  const para = (parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' ');
+  return [para([opener, gameAbout(e)[0], field, tour]), para([ask, ...nick])].filter(Boolean);
 }
 
 /** What kind of event it is, in Joe's words. */
@@ -570,7 +572,7 @@ function drawTalk(state: CareerState, e: TourEvent, run?: CareerRun): string {
   const seeded = hasCard(state, e.tour) && r <= f.seeds;
   const top = run ? topSeed(run) : null;
   const t = top && opponent(top.id);
-  const watch = t ? ` ${t.name}'s the top seed. ${t.style}.` : '';
+  const watch = t ? ` ${t.name}'s the top seed. ${t.style}, that one.` : '';
   if (start > 0) return `You're seeded ${ordinal(r)}: no qualifying for you.${watch}`;
   if (e.qualifying) return `You're in qualifying: the tour hall first, then the venue.${watch}`;
   if (seeded) return `You're seeded ${ordinal(r)}, so the big names are in other parts of the draw.${watch}`;
@@ -627,36 +629,36 @@ export function betweenRounds(state: CareerState, seed: number, stat?: string): 
                 "That'll do. Don't celebrate, there's more to play.",
                 'Tidy. Get a drink of water and sit down.',
               ]);
-  const next =
-    opp.id === topSeed(run)?.id
-      ? `${o.name} next, in the ${roundName(e, run.round).toLowerCase()}. Top seed. ${o.style}. This is the one.`
-      : pick(rng, [
-          `${o.name} in the ${roundName(e, run.round).toLowerCase()}. ${o.style}.`,
-          `Next up, ${o.name}. ${o.style}.`,
-          `It's ${o.name} in the ${roundName(e, run.round).toLowerCase()}. ${o.style}, so be ready for it.`,
-        ]);
+  // The next match, the way he'd say it across a table: who, what they're like, how they look,
+  // and how you've done against them, in one breath, naming them once.
+  const round = roundName(e, run.round).toLowerCase();
+  const top = opp.id === topSeed(run)?.id;
+  const intro = pick(rng, [
+    `${o.name} next, in the ${round}.`,
+    `It's ${o.name} in the ${round}.`,
+    `Next up, ${o.name}, in the ${round}.`,
+  ]);
   const { form } = matchLevel(state, run, opp);
   const word = formWord(form);
-  const day = word
-    ? [
-        form > 0
-          ? `Word is ${o.name}'s ${word} this week. Make them earn it.`
-          : `${o.name} looks ${word} today. Get on top early.`,
-      ]
-    : [];
+  const style = `${o.style}, that one`;
+  const about =
+    word && form > 0
+      ? `${style}, and ${word} this week, so make them earn it.`
+      : word
+        ? `${style}, though they've looked ${word} lately. Get on top of them early.`
+        : pick(rng, [`${style}.`, `${style}, so be ready for it.`]);
   const [w, l] = state.h2h[opp.id] ?? [0, 0];
   const history = isRival(state, opp.id)
-    ? [`Your rival. ${o.name} has beaten you ${l} time${l === 1 ? '' : 's'} to your ${w}. Not today.`]
+    ? `And it's your rival: they've beaten you ${l} time${l === 1 ? '' : 's'} to your ${w}. Not today.`
     : w + l >= 2
-      ? [
-          w > l
-            ? `You've had the better of ${o.name} before: ${w}-${l}. They'll remember that.`
-            : w < l
-              ? `${o.name} leads you ${l}-${w}. Time to start evening that up.`
-              : `You and ${o.name} are ${w}-${l}. Somebody's going ahead today.`,
-        ]
-      : [];
-  return [stat ? `${won} ${stat}` : won, next, ...day, ...history];
+      ? w > l
+        ? `You've had the better of them before, ${w}-${l}, and they'll remember it.`
+        : w < l
+          ? `They lead you ${l}-${w}, mind. Time to start evening that up.`
+          : `You're ${w}-${l} with them. Somebody's going ahead today.`
+      : '';
+  const seed1 = top ? 'Top seed, too. This is the one.' : '';
+  return [[won, stat].filter(Boolean).join(' '), [intro, about, history, seed1].filter(Boolean).join(' ')];
 }
 
 /** Titles won in a row, counting back from the most recent event. */
@@ -844,9 +846,14 @@ export function debrief(
 }
 
 /** A short comment on how you played, from the last match's figures. */
-export function statLine(won: boolean, f: MatchFigures): string {
+export function statLine(won: boolean, f: MatchFigures, bestAt?: string): string {
   // Carom games have no pockets: a run is counted in points, and nobody pots anything.
   const big = f.carom ? (f.game === 'three-cushion' ? 4 : 25) : 50;
+  // A new personal best: said once, here, rather than again in Joe's book of feats.
+  if (bestAt)
+    return f.best >= big
+      ? `That ${f.best} ${f.word} was the real deal, and your best yet at ${bestAt}.`
+      : `And a ${f.best} ${f.word}: your best yet at ${bestAt}.`;
   if (f.best >= big) return `That ${f.best} ${f.word} was the real deal.`;
   if (f.potPct !== null && f.potPct >= 75) return `Potting ${f.potPct}%. Lovely.`;
   if (f.fouls >= 4) return `${f.fouls} fouls, though. You can't give tables away like that.`;
@@ -1415,7 +1422,7 @@ export function playMatch(
   const run = s.run!;
   const champion = run.status === 'won';
   s = develop(s, e.game, won, champion, play ?? { xp: {}, deciders: 0 });
-  const stat = figures ? statLine(won, figures) : '';
+  let stat = figures ? statLine(won, figures) : '';
   // Breaks, clearances, whitewashes and winning runs: Joe keeps the book.
   let featLines: string[] = [];
   if (figures) {
@@ -1433,10 +1440,15 @@ export function playMatch(
     s = { ...s, feats: fx.feats };
     for (const n of fx.news) s = send(s, message(n.id, n.subject, n.body));
     featLines = fx.lines;
+    // A new best break is the stat worth talking about: one sentence, not the same news twice.
+    if (fx.best && fx.best.score === figures.best) {
+      stat = statLine(won, figures, gameName(e));
+      featLines = featLines.filter((l) => l !== fx.best!.line);
+    }
   }
-  const withFeats = (talk: string[]) => [...talk.slice(0, 1), ...featLines, ...talk.slice(1)];
-  if (run.status === 'playing')
-    return { ...s, run: { ...run, talk: withFeats(betweenRounds(s, seed, stat)) } };
+  // What he makes of how you played, in the same breath as the result.
+  const told = [stat, ...featLines].filter(Boolean).join(' ');
+  if (run.status === 'playing') return { ...s, run: { ...run, talk: betweenRounds(s, seed, told) } };
 
   s = { ...s, player: rust(s.player, e.game), trainingReady: true };
   const reached0 = run.status === 'won' ? rounds(e) : run.round;
@@ -1467,21 +1479,19 @@ export function playMatch(
     ],
     run: {
       ...run,
-      debrief: withFeats([
-        ...debrief(
-          before,
-          e,
-          reached,
-          target,
-          champion,
-          seed,
-          stat,
-          { by: opp.id, topSeed: !!before.run && opp.id === topSeed(before.run)?.id },
-          money.gross
-            ? `£${money.gross} in prize money. My cut's £${money.cut}, so £${money.net} for you.`
-            : undefined,
-        ),
-      ]),
+      debrief: debrief(
+        before,
+        e,
+        reached,
+        target,
+        champion,
+        seed,
+        told,
+        { by: opp.id, topSeed: !!before.run && opp.id === topSeed(before.run)?.id },
+        money.gross
+          ? `£${money.gross} in prize money. My cut's £${money.cut}, so £${money.net} for you.`
+          : undefined,
+      ),
     },
   };
 
