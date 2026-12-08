@@ -448,6 +448,9 @@ test('saves a match, shows its stats and replays its shots', async ({ page }) =>
   await page.evaluate(() => window.__cuesports.lag(0));
   await page.getByRole('button', { name: /^Start/ }).click();
   await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
+  // Two shots in one rack. A rack won on the shot (a golden break, say) brings up its result:
+  // play on into the next rack and start counting again.
+  let rack = 1;
   for (let i = 0; i < 2; i++) {
     await page.evaluate(() => window.__cuesports.shoot(0.8));
     await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, {
@@ -457,6 +460,12 @@ test('saves a match, shows its stats and replays its shots', async ({ page }) =>
     await page.waitForFunction(() => window.__cuesports.state().phase === 'aim', null, { timeout: 30_000 });
     // A decision or ball in hand may follow a foul; the test hook shoots from wherever the cue ball is.
     await page.waitForTimeout(300);
+    if (await page.evaluate(() => !!window.__cuesports.state().match?.rackResult)) {
+      await page.getByRole('button', { name: 'Next rack' }).click();
+      await page.waitForFunction(() => !window.__cuesports.state().match?.rackResult);
+      rack++;
+      i = -1;
+    }
   }
 
   // Keep the last shot, then leave.
@@ -473,7 +482,7 @@ test('saves a match, shows its stats and replays its shots', async ({ page }) =>
   await page.getByRole('button', { name: /^Replays/ }).click();
   await expect(page.locator('.saved-row')).toHaveCount(2);
   await page.locator('.saved-row.match .saved-main').click();
-  await page.getByRole('button', { name: /^Rack 1/ }).click();
+  await page.getByRole('button', { name: new RegExp(`^Rack ${rack}\\b`) }).click();
   await expect(page.locator('.replay-bar')).toBeVisible();
   await expect(page.locator('.replay-bar')).toContainText('Shot 1 of 2');
   await page.getByRole('button', { name: 'Play this shot' }).click();
