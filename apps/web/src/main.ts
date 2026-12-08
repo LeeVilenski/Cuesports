@@ -101,7 +101,6 @@ import { defaultTarget, shotFeats, snookered, termsFor, type Spot } from './game
 import { layoutSeed, positionRing, type PositionRing } from './game/position-ring';
 import {
   applyTuning,
-  ATTRS,
   PRESSURE_BALL,
   runXp,
   shotTuning,
@@ -1135,6 +1134,8 @@ function careerTuning(): ShotTuning | null {
 
 /** The table as the players see it, for choosing the bridge (set in placePlayers). */
 let tableFrame: TableFrame | null = null;
+/** The bridge the last shot situation found: by hand, the rest or the spider (for the shot tag). */
+let restTool: 'hand' | 'rest' | 'spider' = 'hand';
 
 /**
  * What kind of shot this is, for the career guide: a money ball (Composure), the cue ball on the
@@ -1156,10 +1157,11 @@ function shotSituation(): ShotSituation {
   const others = balls
     .filter((b) => b !== cue && b.state !== 'pocketed')
     .map((b) => ({ x: b.pos.x, y: b.pos.y }));
-  const rest = tableFrame
+  restTool = tableFrame
     ? chooseTool({ ball: { x: cue.pos.x, y: cue.pos.y }, R, shot: cleared, gap: 0.015, others }, tableFrame)
-        .tool !== 'hand'
-    : false;
+        .tool
+    : 'hand';
+  const rest = restTool !== 'hand';
   // A training drill sets its own pressure; a career match has the score's.
   const drill = challenge?.training ? challenge.spec.pressure : undefined;
   const pr = drill
@@ -1175,16 +1177,14 @@ function shotSituation(): ShotSituation {
   };
 }
 
-/** The badge for a hard shot: what it is, and which skill is setting your lines. */
-function situationBadge(t: ShotTuning, sit: ShotSituation): string | null {
+/** The tag for a hard shot, in a word or two: "money ball", "rest", "spider · cushion". */
+function situationBadge(sit: ShotSituation): string | null {
   const kinds = [
-    (sit.pressure ?? 0) >= PRESSURE_BALL ? (sit.pressureKind ?? 'Pressure') : '',
-    sit.rest ? 'On the rest' : '',
-    sit.cushion ? 'Off the cushion' : '',
+    (sit.pressure ?? 0) >= PRESSURE_BALL ? (sit.pressureKind ?? 'Pressure').toLowerCase() : '',
+    sit.rest ? (restTool === 'spider' ? 'spider' : 'rest') : '',
+    sit.cushion ? 'cushion' : '',
   ].filter(Boolean);
-  if (!kinds.length) return null;
-  const by = ATTRS.find((a) => a.id === t.lines)?.label ?? '';
-  return `${kinds.join(' · ')}${t.lines !== 'vision' ? ` · lines: ${by}` : ''}`;
+  return kinds.length ? kinds.join(' · ') : null;
 }
 
 /**
@@ -2983,7 +2983,7 @@ function updatePickBar(): void {
   if (!picking) return matchHud.showPickBar(null);
   const cancel = { label: 'Cancel', run: () => endPick() };
   const auto = {
-    label: 'Auto from aim',
+    label: 'Auto',
     run: () => {
       if (picking?.kind === 'nominate') manualNominate = null;
       else manualCall = null;
@@ -2991,12 +2991,12 @@ function updatePickBar(): void {
     },
   };
   if (picking.kind === 'nominate') {
-    matchHud.showPickBar('Tap the ball you are nominating.', [auto, cancel]);
+    matchHud.showPickBar('Tap a ball', [auto, cancel]);
     return;
   }
   // Choosing the cue ball needs no panel over the table: the chip says what to do.
   if (picking.kind === 'cue') return matchHud.showPickBar(null);
-  const text = picking.ball ? `Ball ${picking.ball}: now tap the pocket.` : 'Tap the ball you are calling.';
+  const text = picking.ball ? `${picking.ball}: tap a pocket` : 'Tap a ball';
   const actions = [{ label: 'Safety', run: () => ((manualCall = 'safety'), endPick()) }, auto, cancel];
   if (picking.ball && picking.candidates.length > 1)
     actions.unshift({
@@ -3565,7 +3565,7 @@ function frame(now: number): void {
   const tuning = phase === 'aim' ? careerTuning() : null;
   const sit = tuning ? shotSituation() : {};
   matchHud.setPressure(
-    tuning ? situationBadge(tuning, sit) : null,
+    tuning ? situationBadge(sit) : null,
     sit.pressure ?? 0,
     (sit.pressure ?? 0) >= PRESSURE_BALL,
   );
