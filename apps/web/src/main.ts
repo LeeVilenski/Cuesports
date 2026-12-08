@@ -743,7 +743,7 @@ function openMatch(m: Match, staged?: { opened: boolean }): void {
   loadRack();
   if (opened) {
     const label = ROOMS.find((r) => r.id === roomWant?.id)?.label ?? 'This room';
-    matchHud.say(`${label} unlocked: you can now choose it for free play.`, 5000);
+    matchHud.say(`${label}: you can now choose it for free play.`, 5000, 'Room unlocked');
   }
 }
 
@@ -842,7 +842,8 @@ function syncTurn(): void {
   // Rulings flash up and fade: the foul and what it gives, not instructions the buttons already show.
   const flash = turnFlash(match, t);
   if (flash) matchHud.flash(flash.title, flash.detail, flash.kind);
-  else if (match.config.drill && match.notable && !match.rackResult) matchHud.say(match.message, 3500);
+  else if (match.config.drill && match.notable && !match.rackResult)
+    matchHud.say(match.message, 3500, 'Drill');
   status(`${match.config.players[t.player]} to play`);
   window.setTimeout(maybeAiTurn, 400);
   if (match.rackResult && match.config.drill) showDrillResult(match);
@@ -1502,7 +1503,7 @@ function maybeAiTurn(): void {
       seed: input.seed,
     });
     const label = t.decision.choices.find((c) => c.id === choice)?.label ?? choice;
-    matchHud.say(`${m.config.players[t.player]}: ${m.names(label)}`);
+    matchHud.say(m.config.players[t.player]!, 2600, m.names(label));
     const decide = () => {
       if (stale()) return;
       // Wait for the player to finish watching their shot again.
@@ -1659,7 +1660,7 @@ function watchMatch(m: Match): void {
   if (phase !== 'aim' || m.rackResult) return;
   const reel = reelOfMatch(m.record);
   if (!reel.shots.length) {
-    matchHud.say('No shots to watch yet.');
+    matchHud.say('No shots to watch yet.', 2600, 'No replay');
     return;
   }
   saveMatch();
@@ -1695,11 +1696,11 @@ function backToMatch(): void {
 function undo(): void {
   if (viewer) return;
   if (challenge) {
-    matchHud.say('No undo in a challenge: that would be too easy.');
+    matchHud.say('Not in a challenge: that would be too easy.', 2600, 'No undo');
     return;
   }
   if (match) {
-    matchHud.say('Undo is only available in practice.');
+    matchHud.say('Undo is only available in practice.', 2600, 'No undo');
     return;
   }
   if (!last || phase !== 'aim') return;
@@ -1760,12 +1761,12 @@ const hud = new Hud({
   onPlaceToggle: (on) => {
     if (challenge) {
       hud.setPlacing(false);
-      matchHud.say('The balls stay where they are in a challenge.');
+      matchHud.say('The balls stay where they are in a challenge.', 2600, 'No moving');
       return;
     }
     if (match && match.turn.ballInHand === 'none') {
       hud.setPlacing(false);
-      matchHud.say('You can only move the cue ball when you have ball in hand.');
+      matchHud.say('You can only move the cue ball when you have ball in hand.', 3000, 'No ball in hand');
       return;
     }
     placing = on;
@@ -2348,7 +2349,7 @@ function startChallenge(spec: ChallengeSpec, training?: Training): void {
   challenge = { spec, run: newRun(), next: training ? null : (CHALLENGES[i + 1] ?? null), sheet: null };
   if (training) challenge.training = training;
   setupChallengeTable();
-  matchHud.say(spec.goal, 5000);
+  matchHud.say(spec.goal, 5000, training ? 'Training' : 'Challenge');
 }
 
 /** Pocket games with a touching-ball (or frozen-ball) call: snooker and pool. */
@@ -2444,11 +2445,11 @@ function challengeShot(result: ShotResult): void {
   const v = judgeChallenge(c.spec, c.run, result);
   if (v.status === 'continue') {
     status(challengeStatus(c.spec, c.run));
-    matchHud.say(v.message);
+    matchHud.say(v.message, 3000);
     return;
   }
   if (v.status === 'retry') {
-    matchHud.say(v.message, 2500);
+    matchHud.say(v.message, 2500, 'Try again');
     window.setTimeout(() => challenge === c && phase === 'aim' && setupChallengeTable(), 1200);
     return;
   }
@@ -2533,13 +2534,14 @@ function setUpLag(): void {
   status(`Lag for the break · ${name}`);
   if (!lagAi(L.lagger)) {
     matchHud.say(
-      `${name}, lag for the break: send your ball to the far cushion and back. The one that stops nearer this end breaks.`,
+      `${name}: send your ball to the far cushion and back. The one that stops nearer this end breaks.`,
       7000,
+      'Lag for the break',
     );
     hud.setBusy(false);
     return;
   }
-  matchHud.say(`${name} lags.`, 2500);
+  matchHud.say(`${name} lags.`, 2500, 'Lag');
   aiBusy = true;
   hud.setBusy(true);
   const id = ++aiTurnId;
@@ -2560,8 +2562,9 @@ function afterLag(result: ShotResult): void {
   L.lags[L.lagger] = o;
   const name = L.config.players[L.lagger];
   matchHud.say(
-    o.ok ? `${name}: ${Math.round(o.distance * 100)} cm off the cushion.` : `${name}'s ball ${o.fault}.`,
+    o.ok ? `${Math.round(o.distance * 100)} cm off the cushion.` : `The ball ${o.fault}.`,
     3000,
+    name,
   );
   const ball = balls.find((b) => b.id === 'cue');
   if (L.lagger === 0) {
@@ -2574,13 +2577,13 @@ function afterLag(result: ShotResult): void {
   const first = L.lags[0]!;
   const winner = lagWinner(first, o);
   if (winner === null) {
-    matchHud.say(`${!first.ok && !o.ok ? 'Neither lag counts' : 'Dead level'}: lag again.`, 3500);
+    matchHud.say('Lag again.', 3500, !first.ok && !o.ok ? 'Neither lag counts' : 'Dead level');
     L.lags = [null, null];
     L.lagger = 0;
     window.setTimeout(() => lagging === L && phase === 'aim' && setUpLag(), 2400);
     return;
   }
-  matchHud.say(`${L.config.players[winner]} wins the lag and breaks.`, 3500);
+  matchHud.say(`${L.config.players[winner]} breaks.`, 3500, `${L.config.players[winner]} wins the lag`);
   window.setTimeout(() => {
     if (lagging !== L) return;
     openMatch(new Match({ ...L.config, firstBreak: winner }, (Math.random() * 1e9) | 0, L.cloth), {
@@ -2631,7 +2634,7 @@ const coach = new Coach({
   onSkip: () => {
     markTutorialSeen('skipped');
     endChallenge();
-    matchHud.say('The tutorial is in How to play whenever you want it.', 3000);
+    matchHud.say('It is in How to play whenever you want it.', 3000, 'Tutorial skipped');
   },
   onPractice: () => endChallenge(),
   onHome: () => {
@@ -2781,8 +2784,8 @@ function saveHighlight(): void {
   void store
     .then((st) => st.putHighlight(h))
     .then(
-      () => (match ? matchHud.say('Shot saved to Replays.') : status('shot saved to Replays')),
-      () => matchHud.say('The shot could not be saved.'),
+      () => (match ? matchHud.say('Shot saved to Replays.', 2600, 'Saved') : status('shot saved to Replays')),
+      () => matchHud.say('The shot could not be saved.', 2600, 'Not saved'),
     );
 }
 

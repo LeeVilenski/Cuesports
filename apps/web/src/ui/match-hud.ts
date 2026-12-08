@@ -135,7 +135,6 @@ export class MatchHud {
   readonly root = h('div', { className: 'match-hud' });
   /** The scoreboard; the game places it in the top bar. */
   readonly board = h('div', { className: 'scoreboard', hidden: true });
-  private toast = h('div', { className: 'toast', role: 'status', hidden: true, title: 'Tap to hide' });
   private pushBtn = h(
     'button',
     { className: 'chip push cap', hidden: true, ariaPressed: 'false' },
@@ -157,7 +156,6 @@ export class MatchHud {
   /** A ruling, flashed big in the middle of the screen for a moment: "Foul · ball in hand". */
   private flashEl = h('div', { className: 'flash', role: 'status', hidden: true });
   private flashTimer = 0;
-  private toastTimer = 0;
   private pushOn = false;
 
   constructor(private cb: MatchHudCallbacks) {
@@ -166,14 +164,13 @@ export class MatchHud {
       this.showPush();
       cb.onPushOut(this.pushOn);
     });
-    this.toast.addEventListener('click', () => (this.toast.hidden = true));
     window.addEventListener('resize', () => this.markWrap());
     // Shot messages sit just below the scoreboard, however tall it is.
     // The ball rail rides on the names' line when it fits; the board styles itself for either.
     new ResizeObserver(() => {
       document.documentElement.style.setProperty('--board-h', `${this.boardRow.offsetHeight}px`);
     }).observe(this.boardRow);
-    this.root.append(this.xpPop, this.toast, this.flashEl, this.decision, this.result, this.picker);
+    this.root.append(this.xpPop, this.flashEl, this.decision, this.result, this.picker);
   }
 
   /** Career: a badge for a hard shot (a money ball, the rest, the cushion), or null to hide it. */
@@ -493,26 +490,35 @@ export class MatchHud {
     return this.pushOn && !this.pushBtn.hidden;
   }
 
-  /** Flashes a ruling up for a moment; it lets taps through and fades on its own. */
-  flash(title: string, detail = '', kind: 'foul' | 'info' = 'info'): void {
+  /**
+   * Flashes a message up in the middle of the screen for a moment: a heading (a ruling, say "Foul ·
+   * ball in hand") over a line of detail. It lets taps through and fades on its own.
+   */
+  flash(title: string, detail = '', kind: 'foul' | 'info' = 'info', ms?: number): void {
     const el = this.flashEl;
     el.className = `flash ${kind}`;
-    el.replaceChildren(h('strong', {}, title), ...(detail ? [h('span', {}, detail)] : []));
+    el.replaceChildren(
+      ...(title ? [h('strong', {}, title)] : []),
+      ...(detail ? [h('span', {}, detail)] : []),
+    );
     el.hidden = false;
     // Restart the animation each time.
     void el.offsetWidth;
-    const ms = detail.length > 60 ? 3600 : 2600;
-    el.style.setProperty('--flash-ms', `${ms}ms`);
+    const time = ms ?? (detail.length > 60 ? 3600 : 2600);
+    el.style.setProperty('--flash-ms', `${time}ms`);
     el.classList.add('show');
     window.clearTimeout(this.flashTimer);
-    this.flashTimer = window.setTimeout(() => (el.hidden = true), ms);
+    this.flashTimer = window.setTimeout(() => (el.hidden = true), time);
   }
 
-  say(text: string, ms = 3500): void {
-    this.toast.textContent = text;
-    this.toast.hidden = !text;
-    window.clearTimeout(this.toastTimer);
-    if (text) this.toastTimer = window.setTimeout(() => (this.toast.hidden = true), ms);
+  /** A message without a ruling: flashed like one, under a short heading if there is one. Empty clears it. */
+  say(text: string, ms = 3500, title = ''): void {
+    if (!text) {
+      window.clearTimeout(this.flashTimer);
+      this.flashEl.hidden = true;
+      return;
+    }
+    this.flash(title, text, 'info', ms);
   }
 
   showDecision(prompt: string | null, choices: { id: string; label: string }[] = []): void {
@@ -569,7 +575,7 @@ export class MatchHud {
     document.body.classList.toggle('result-open', title !== null);
     this.result.classList.toggle('full', title !== null && typeof detail !== 'string');
     if (title === null) return;
-    // The sheet says it all: no need for the same line in the toast above.
+    // The sheet says it all: no need for the same line flashed over it.
     this.say('');
     const d = typeof detail === 'string' ? null : detail;
     const body = d ? this.resultBody(d) : [h('p', {}, detail as string)];
