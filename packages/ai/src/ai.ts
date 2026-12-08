@@ -90,6 +90,12 @@ export interface AiShot {
   considered: number;
 }
 
+/** What a shot means to do: the ball to drop, and the balls it moves (null: any). */
+interface Plan {
+  pot: string;
+  moves: readonly string[] | null;
+}
+
 interface Candidate {
   shot: ShotInput;
   decl: ShotDeclaration;
@@ -99,6 +105,8 @@ interface Candidate {
   prior?: number;
   /** How hard it is to execute, as a multiple of the player's errors (pots; 1 otherwise). */
   difficulty?: number;
+  /** Pots and plants: the ball meant to drop, and the balls the plan moves (the rest should not). */
+  plan?: Plan;
 }
 
 /**
@@ -426,6 +434,7 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
               decl: declFor(input, t.id, p.id, false),
               ...(input.turn.ballInHand !== 'none' ? { place: spot } : {}),
               label: `pot the ${ballName(t.id)} in the ${describePocket(p.id)}`,
+              plan: { pot: t.id, moves: [t.id] },
             });
           }
       }
@@ -470,6 +479,7 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
                 decl: declFor(input, b.id, p.id, false),
                 ...(input.turn.ballInHand !== 'none' ? { place: spot } : {}),
                 label: `plant the ${ballName(a.id)} into the ${ballName(b.id)} (${describePocket(p.id)})`,
+                plan: { pot: b.id, moves: [a.id, b.id] },
               });
             }
           }
@@ -519,6 +529,7 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
               decl: declFor(input, t.id, null, true),
               ...(input.turn.ballInHand !== 'none' ? { place: spot } : {}),
               label: `kick off the cushion at the ${ballName(t.id)}`,
+              plan: SAFE_PLAN,
             });
           }
         }
@@ -535,6 +546,7 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
         decl: declFor(input, c.target.id, null, true),
         place: c.place,
         label: `play safe off the ${ballName(c.target.id)}`,
+        plan: SAFE_PLAN,
       });
 
   // Safeties: soft contacts across the ball on (and any shot that hits it, as a fallback).
@@ -562,6 +574,7 @@ function generate(input: AiInput, sk: SkillProfile): Candidate[] {
             decl: declFor(input, t.id, null, true),
             ...(input.turn.ballInHand !== 'none' ? { place: spot } : {}),
             label: `play safe off the ${ballName(t.id)}`,
+            plan: SAFE_PLAN,
           });
         }
     }
@@ -825,7 +838,34 @@ function evaluate(input: AiInput, c: Candidate, sk: SkillProfile, rng: Rng | nul
   // choice, a player takes the straightforward one, and the better the player the more they mind
   // (their position play is what tempts them into the hard pot in the first place).
   const risk = Math.max(0, (c.difficulty ?? 1) - 1) * 260 * (1 + 0.25 * sk.position);
-  return score(input, sk, j, beforePoints) - force - risk - breakLeave;
+  return (
+    score(input, sk, j, beforePoints) - force - risk - breakLeave - (c.plan ? luck(c.plan, before, j) : 0)
+  );
+}
+
+/** Safeties and kicks: nothing is meant to drop, and the balls may go where they go. */
+const SAFE_PLAN = { pot: '', moves: null } as const;
+
+/**
+ * Penalty for a pot or plant that only works by luck. The search's error-free shot into a pack
+ * drops something somewhere often enough, but a ball that wasn't the one aimed at is a fluke: no
+ * player plans for it, and with the smallest error it is a miss with the pack spread for the
+ * opponent. Knocking a few balls about is part of a pot (a cannon into the reds); scattering the
+ * pack is not.
+ */
+function luck(plan: Plan, before: readonly BallState[], j: Judgement<unknown>): number {
+  let s = 0;
+  // Scored as roughly what it would be without the ball dropping: the table handed over.
+  if (j.potted.length && !j.potted.includes(plan.pot)) s += 1150;
+  if (!plan.moves) return s;
+  let moved = 0;
+  for (const b of j.balls) {
+    if (plan.moves.includes(b.id) || b.id === 'cue' || b.id === j.turn.cueBall) continue;
+    const o = before.find((x) => x.id === b.id);
+    if (!o || o.state === 'pocketed') continue;
+    if (b.state === 'pocketed' || Math.hypot(b.pos.x - o.pos.x, b.pos.y - o.pos.y) > 0.05) moved++;
+  }
+  return s + 45 * Math.max(0, moved - 3);
 }
 
 /**

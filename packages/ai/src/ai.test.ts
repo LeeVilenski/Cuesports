@@ -231,6 +231,52 @@ describe('AI in snooker', () => {
     }
   });
 
+  it('does not blast the pack open for a fluke from behind it', { timeout: 120000 }, () => {
+    // The pack still tight, one red loose on the baulk cushion, the cue ball behind the pack by the
+    // black: the shot is a safety (or the loose red), not a smash into the reds hoping one drops.
+    for (const seed of [1, 2, 3]) {
+      const frame = SNOOKER.newFrame(SNOOKER.defaults, new Rng(seed), 1);
+      const black = frame.balls.find((b) => b.id === 'black')!;
+      const reds = frame.balls.filter((b) => b.id.startsWith('red'));
+      const back = Math.max(...reds.map((r) => r.pos.x));
+      const loose = reds[0]!;
+      const balls = frame.balls.map((b) => {
+        if (b.id === 'cue') return { ...b, pos: { x: (back + black.pos.x) / 2 + 0.03, y: 0.12 } };
+        if (b.id === loose.id) return { ...b, pos: { x: -1.65, y: 0.7 } };
+        return b;
+      });
+      const state = { ...(frame.state as SnookerState), phase: 'play' as const, shooter: 1 };
+      const input: AiInput = {
+        ruleset: SNOOKER as Ruleset<unknown, unknown>,
+        options: SNOOKER.defaults,
+        state,
+        turn: {
+          ...frame.turn,
+          player: 1,
+          ballInHand: 'none',
+          isBreak: false,
+          targets: reds.map((r) => r.id),
+        },
+        balls,
+        me: 1,
+        level: 6,
+        seed,
+        now: () => 0,
+      };
+      const ai = chooseShot(input);
+      const r = simulate(SNOOKER.table, balls, ai.intended, { sampleRate: 0 });
+      const moved = r.final.filter((b) => {
+        const o = balls.find((x) => x.id === b.id)!;
+        return (
+          b.id.startsWith('red') &&
+          b.id !== loose.id &&
+          Math.hypot(b.pos.x - o.pos.x, b.pos.y - o.pos.y) > 0.05
+        );
+      });
+      expect(moved.length, `${seed}: ${ai.label}`).toBeLessThanOrEqual(5);
+    }
+  });
+
   it('nominates the colour it plays at', () => {
     const t = SNOOKER.table;
     const balls = [

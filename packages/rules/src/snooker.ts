@@ -28,7 +28,7 @@ import type { BallInHand, Foul, Judgement, Ruleset, ShotDeclaration, Turn } from
  *   (it adds to the break); the frame ends after that shot, or at once if the player due to play is the
  *   one who can't catch up.
  *
- * - No miss is called when the offender needs snookers, before the stroke or once the penalty is added.
+ * - No miss is called when either player needs snookers, before the stroke or once the penalty is added.
  *
  * - Touching ball: the cue ball touching a ball on may play away from it, and counts as having hit
  *   it; one touching a ball not on still has to hit a ball on. Playing into the touching ball and
@@ -367,10 +367,11 @@ export function makeSnooker(table: TableSpec = SNOOKER_12FT): Ruleset<SnookerSta
 
         const failedToHit = fouls.some((f) => f.code === 'no-contact' || f.code === 'wrong-ball-first');
         const wasSnookered = isSnookered(before, 'cue', onIds);
-        // No miss is called if the offender needed snookers, before the stroke or after the penalty:
-        // hitting the ball on can't help them, so the safety was a fair attempt to lay a snooker.
+        // No miss is called if either player needed snookers, before the stroke or after the
+        // penalty: the referee takes it that both are trying to hit the ball on (the offender can't
+        // win by hitting it; the opponent is playing for the penalties already).
         const behind = (pts: readonly number[], left: number) =>
-          (pts[other(shooter)] ?? 0) - (pts[shooter] ?? 0) > left;
+          Math.abs((pts[other(shooter)] ?? 0) - (pts[shooter] ?? 0)) > left;
         const neededSnookers =
           behind(state.scores, pointsRemaining(state, before)) ||
           behind(scores, pointsRemaining({ ...state, on: 'red' }, balls));
