@@ -147,11 +147,14 @@ export class MatchHud {
   private decision = h('div', { className: 'sheet decision-sheet', hidden: true });
   private result = h('div', { className: 'sheet result-sheet', hidden: true });
   private pressure = h('div', { className: 'pressure-badge cap', hidden: true, ariaLive: 'polite' });
+  /** What kind of shot it is (career): the rest, the spider, off the cushion. */
+  private shotTag = h('div', { className: 'shot-tag cap', hidden: true });
   /** Captions under the scoreboard, off the cloth: the pressure ball, the call, push out. */
   private captions = h(
     'div',
     { className: 'captions' },
     this.pressure,
+    this.shotTag,
     this.callBtn,
     this.picker,
     this.pushBtn,
@@ -181,18 +184,28 @@ export class MatchHud {
   }
 
   /** Career: a badge for a hard shot (a money ball, the rest, the cushion), or null to hide it. */
-  setPressure(label: string | null, level = 0, heart = true): void {
+  setPressure(label: string | null, level = 0): void {
     this.pressure.hidden = !label;
     if (!label) return;
-    this.pressure.classList.toggle('calm', !heart);
-    if (this.pressure.dataset.label !== `${heart}${label}`) {
-      this.pressure.dataset.label = `${heart}${label}`;
+    if (this.pressure.dataset.label !== label) {
+      this.pressure.dataset.label = label;
       this.pressure.replaceChildren(
-        h('span', { className: 'call-k', ariaHidden: heart ? 'true' : 'false' }, heart ? '♥' : 'Shot:'),
+        h('span', { className: 'call-k', ariaHidden: 'true' }, '♥'),
         h('span', { className: 'call-v' }, label),
       );
     }
     this.pressure.style.setProperty('--beat', `${Math.max(0.45, 1.1 - level * 0.6)}s`);
+  }
+
+  /** The kind of shot, in a word: "rest", "spider", "cushion"; null hides it. */
+  setShot(label: string | null): void {
+    this.shotTag.hidden = !label;
+    if (!label || this.shotTag.dataset.label === label) return;
+    this.shotTag.dataset.label = label;
+    this.shotTag.replaceChildren(
+      h('span', { className: 'call-k' }, 'Shot:'),
+      h('span', { className: 'call-v' }, label),
+    );
   }
 
   /** Shows the scoreboard for the current turn, or hides it (practice). */

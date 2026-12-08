@@ -469,6 +469,7 @@ input {
 }
 
 .captions .pressure-badge,
+.captions .shot-tag,
 .captions .push {
   flex-shrink: 0;
 }
@@ -483,17 +484,6 @@ input {
   color: #fff;
   font-size: 12px;
   animation: heartbeat var(--beat, 1s) ease-in-out infinite;
-}
-
-.captions .pressure-badge.calm {
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.captions .pressure-badge.calm .call-k {
-  background: rgba(255, 255, 255, 0.08);
-  color: #aab3c2;
-  font-size: 10px;
-  animation: none;
 }
 
 .captions .pressure-badge .call-v {
@@ -3435,7 +3425,8 @@ body.result-open .hud .fine,
 body.result-open #app .hud .spin-mini,
 body.result-open .hud .actions,
 body.result-open .hud .spin-sheet,
-body.result-open .match-hud .pressure-badge,
+body.result-open .captions .pressure-badge,
+body.result-open .captions .shot-tag,
 body.result-open .match-hud .xp-pop {
   display: none;
 }
@@ -4248,7 +4239,7 @@ body.result-open .match-hud .xp-pop {
   width: min(1180px, 100%);
 }
 
-.captions .pressure-badge.calm .call-v {
+.captions .shot-tag .call-v {
   font: 600 12px/1 var(--font);
   letter-spacing: 0;
   text-transform: none;

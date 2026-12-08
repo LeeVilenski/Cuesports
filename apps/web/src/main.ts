@@ -1177,14 +1177,10 @@ function shotSituation(): ShotSituation {
   };
 }
 
-/** The tag for a hard shot, in a word or two: "money ball", "rest", "spider · cushion". */
-function situationBadge(sit: ShotSituation): string | null {
-  const kinds = [
-    (sit.pressure ?? 0) >= PRESSURE_BALL ? (sit.pressureKind ?? 'Pressure').toLowerCase() : '',
-    sit.rest ? (restTool === 'spider' ? 'spider' : 'rest') : '',
-    sit.cushion ? 'cushion' : '',
-  ].filter(Boolean);
-  return kinds.length ? kinds.join(' · ') : null;
+/** The tag for an awkward shot, in a word: "rest", "spider", "cushion" (null for none). */
+function shotBadge(sit: ShotSituation): string | null {
+  const kinds = [sit.rest ? (restTool === 'spider' ? 'spider' : 'rest') : '', sit.cushion ? 'cushion' : ''];
+  return kinds.filter(Boolean).join(' · ') || null;
 }
 
 /**
@@ -3564,11 +3560,10 @@ function frame(now: number): void {
   updatePlayers(dt, cue);
   const tuning = phase === 'aim' ? careerTuning() : null;
   const sit = tuning ? shotSituation() : {};
-  matchHud.setPressure(
-    tuning ? situationBadge(sit) : null,
-    sit.pressure ?? 0,
-    (sit.pressure ?? 0) >= PRESSURE_BALL,
-  );
+  // The heart and why (money ball, frame ball, closing out); the kind of shot in its own tag.
+  const pressured = tuning && (sit.pressure ?? 0) >= PRESSURE_BALL;
+  matchHud.setPressure(pressured ? (sit.pressureKind ?? 'Pressure') : null, sit.pressure ?? 0);
+  matchHud.setShot(tuning ? shotBadge(sit) : null);
   const swayed = shot;
   // In the career Touch decides how much of the squirt from side the guide allows for.
   const squirtShare = tuning ? tuning.squirt : guideSquirt ? 1 : 0;
