@@ -636,10 +636,14 @@ test('Free pyramid: after the break the player taps any ball to make it the cue 
   await expect(chip).toHaveText('Cue ball: tap a ball');
   if (process.env.SHOT_DIR)
     await page.screenshot({ path: `${process.env.SHOT_DIR}/${test.info().project.name}.png` });
-  // Tap a white ball (well clear of the others where possible).
+  // Tap a white ball (well clear of the others where possible) that isn't under a button.
   const target = await page.evaluate(() => {
     const s = window.__cuesports.state();
-    const up = s.balls.filter((b) => b.state !== 'pocketed' && b.id !== s.shot.ball);
+    const open = (b: (typeof s.balls)[number]) => {
+      const p = window.__cuesports.screenOf(b.pos.x, b.pos.y);
+      return document.elementFromPoint(p.x, p.y)?.tagName === 'CANVAS';
+    };
+    const up = s.balls.filter((b) => b.state !== 'pocketed' && b.id !== s.shot.ball && open(b));
     const gap = (b: (typeof up)[number]) =>
       Math.min(
         ...s.balls

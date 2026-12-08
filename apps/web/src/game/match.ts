@@ -180,6 +180,8 @@ export interface MatchSnapshot {
   balls: BallState[];
   message: string;
   notable: boolean;
+  /** The last shot's fouls (missing in saves made before it was kept). */
+  fouls?: Foul[];
   rackResult: { winner: number; reason: string } | null;
   record: MatchRecord;
   rng: [number, number, number, number];
@@ -209,7 +211,7 @@ export class Match {
    * out, a new or finished rack). Routine results ("potted the 8 and plays again") are not shown.
    */
   notable = true;
-  /** The fouls in the last shot, for the flash on screen (not saved with the match). */
+  /** The fouls in the last shot, for the flash on screen. */
   fouls: Foul[] = [];
   /** Set when a rack or frame ends: who won it and why. */
   rackResult: { winner: number; reason: string } | null = null;
@@ -290,6 +292,7 @@ export class Match {
       balls: this.balls,
       message: this.message,
       notable: this.notable,
+      fouls: this.fouls,
       rackResult: this.rackResult,
       record: this.record,
       rng: this.rng.state(),
@@ -308,6 +311,7 @@ export class Match {
     m.balls = c.balls;
     m.message = c.message;
     m.notable = c.notable;
+    m.fouls = c.fouls ?? [];
     m.rackResult = c.rackResult;
     m.rng = Rng.fromState(c.rng);
     Object.assign(m.record, c.record);
