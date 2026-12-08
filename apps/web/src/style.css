@@ -3915,26 +3915,75 @@ body.result-open .match-hud .xp-pop {
   color: var(--yellow);
 }
 
-/* The toss for the break: a coin that spins and lands on its face. */
-.toss {
+/* The toss for the break: a broadcast card, a gold coin that spins over its shadow and lands. */
+.sheet.toss {
+  width: min(calc(92 * var(--vw)), 420px);
+  padding: 0 0 18px;
   text-align: center;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 3px solid var(--accent);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(246, 189, 22, 0.12), transparent 60%),
+    linear-gradient(180deg, rgba(24, 29, 40, 0.97), rgba(9, 12, 19, 0.97));
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
 }
 
-.toss .row {
-  justify-content: center;
-  gap: 8px;
+.toss-head {
+  padding: 12px 16px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-.toss-line {
-  min-height: 2.6em;
-  margin: 10px 0;
+.toss-head small {
+  display: block;
+  font: 700 11px/1.2 var(--font-display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #8d96a6;
+}
+
+.toss-head small .calling {
+  color: var(--accent);
+}
+
+.toss-head h2 {
+  margin: 4px 0 0;
+  font: italic 800 24px/1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.coin-stage {
+  position: relative;
+  height: 150px;
+  display: grid;
+  place-items: center;
+  perspective: 600px;
+}
+
+.coin-shadow {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  width: 84px;
+  height: 14px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), transparent 70%);
+}
+
+.coin-stage.spin .coin-shadow {
+  animation: coin-shadow 1.3s cubic-bezier(0.2, 0.6, 0.3, 1) forwards;
 }
 
 .coin {
   position: relative;
-  width: 64px;
-  height: 64px;
-  margin: 4px auto;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto;
   transform-style: preserve-3d;
   transition: transform 0.4s ease-out;
 }
@@ -3945,16 +3994,46 @@ body.result-open .match-hud .xp-pop {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  font-weight: 700;
-  font-size: 24px;
-  color: #5a4210;
-  background: radial-gradient(circle at 35% 30%, #fff3b8, #d9a93a 60%, #a8781c);
-  box-shadow: inset 0 0 0 4px rgba(120, 84, 20, 0.5);
+  font: 800 40px/1 var(--font-display);
+  color: #6b4a0e;
+  text-shadow:
+    0 1px 0 rgba(255, 240, 190, 0.75),
+    0 -1px 0 rgba(80, 50, 0, 0.35);
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55) 0 8%, transparent 26%),
+    radial-gradient(circle at 50% 50%, #f6d36a 0 52%, #d9a93a 70%, #a8781c 100%);
+  box-shadow:
+    inset 0 0 0 4px #b8862a,
+    inset 0 0 0 6px rgba(255, 228, 150, 0.6),
+    inset 0 -8px 14px rgba(90, 60, 0, 0.3),
+    0 8px 22px rgba(0, 0, 0, 0.45);
   backface-visibility: hidden;
 }
 
+/* A milled rim and a ring of dots, as on a real coin. */
+.coin .face::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  border: 2px dotted rgba(110, 74, 10, 0.5);
+}
+
 .coin .tails {
-  transform: rotateY(180deg);
+  /* The coin flips end over end (about X), so the back face is turned the same way. */
+  transform: rotateX(180deg);
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.5) 0 8%, transparent 26%),
+    radial-gradient(circle at 50% 50%, #eecb62 0 52%, #cf9e32 70%, #9c6e17 100%);
+}
+
+.coin.landed .face {
+  box-shadow:
+    inset 0 0 0 4px #b8862a,
+    inset 0 0 0 6px rgba(255, 228, 150, 0.6),
+    inset 0 -8px 14px rgba(90, 60, 0, 0.3),
+    0 0 28px rgba(246, 189, 22, 0.55),
+    0 8px 22px rgba(0, 0, 0, 0.45);
 }
 
 .coin.spin.heads {
@@ -3967,31 +4046,110 @@ body.result-open .match-hud .xp-pop {
 
 @keyframes coin-heads {
   from {
-    transform: translateY(0) rotateY(0);
+    transform: translateY(0) rotateX(0);
   }
   45% {
-    transform: translateY(-40px) rotateY(1080deg);
+    transform: translateY(-46px) rotateX(1080deg);
   }
   to {
-    transform: translateY(0) rotateY(2160deg);
+    transform: translateY(0) rotateX(2160deg);
   }
 }
 
 @keyframes coin-tails {
   from {
-    transform: translateY(0) rotateY(0);
+    transform: translateY(0) rotateX(0);
   }
   45% {
-    transform: translateY(-40px) rotateY(1080deg);
+    transform: translateY(-46px) rotateX(1080deg);
   }
   to {
-    transform: translateY(0) rotateY(2340deg);
+    transform: translateY(0) rotateX(2340deg);
   }
+}
+
+@keyframes coin-shadow {
+  45% {
+    scale: 0.55;
+    opacity: 0.5;
+  }
+  to {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+.toss-line {
+  min-height: 1.6em;
+  margin: 0 16px 14px;
+  font-size: 15px;
+  color: #dfe4ec;
+}
+
+.toss-result {
+  font: italic 800 26px/1 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.toss .row {
+  justify-content: center;
+  gap: 10px;
+  /* Holds its height while the coin is in the air, so the card doesn't jump. */
+  min-height: 50px;
+  padding: 0 16px;
+}
+
+.toss-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 132px;
+  min-height: 50px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  color: #fff;
+  font: 700 19px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    translate 0.15s;
+}
+
+.toss-btn:hover,
+.toss-btn:focus-visible {
+  border-color: var(--accent);
+  translate: 0 -1px;
+}
+
+.toss-btn.primary {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #ffd34d, #f0b515);
+  color: #1a1407;
+}
+
+.mini-coin {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font: 800 13px/1 var(--font-display);
+  color: #6b4a0e;
+  background: radial-gradient(circle at 50% 50%, #f6d36a 0 52%, #d9a93a 75%, #a8781c 100%);
+  box-shadow: inset 0 0 0 2px #b8862a;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .coin.spin.heads,
-  .coin.spin.tails {
+  .coin.spin.tails,
+  .coin-stage.spin .coin-shadow {
     animation-duration: 0.01s;
   }
 }
