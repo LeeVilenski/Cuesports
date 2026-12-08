@@ -229,6 +229,12 @@ export class MatchHud {
     this.board.dataset.game = game;
     this.board.style.setProperty('--sb-accent', look.accent);
     this.board.style.setProperty('--sb-ink', look.ink);
+    // The captions and flashes wear the same colours as the board.
+    for (const el of [this.boardRow, this.root]) {
+      el.dataset.look = look.family;
+      el.style.setProperty('--sb-accent', look.accent);
+      el.style.setProperty('--sb-ink', look.ink);
+    }
 
     const badge = h('div', { className: 'badge', ariaHidden: 'true' });
     const bb = h(
