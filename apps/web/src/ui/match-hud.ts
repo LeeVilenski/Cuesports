@@ -143,12 +143,19 @@ export class MatchHud {
     h('span', { className: 'call-v' }, 'off'),
   );
   private callBtn = h('button', { className: 'chip call cap', hidden: true, ariaLabel: 'Called shot' });
-  private picker = h('div', { className: 'pick-bar', hidden: true });
+  private picker = h('div', { className: 'pick-bar cap', hidden: true });
   private decision = h('div', { className: 'sheet decision-sheet', hidden: true });
   private result = h('div', { className: 'sheet result-sheet', hidden: true });
   private pressure = h('div', { className: 'pressure-badge cap', hidden: true, ariaLive: 'polite' });
   /** Captions under the scoreboard, off the cloth: the pressure ball, the call, push out. */
-  private captions = h('div', { className: 'captions' }, this.pressure, this.callBtn, this.pushBtn);
+  private captions = h(
+    'div',
+    { className: 'captions' },
+    this.pressure,
+    this.callBtn,
+    this.picker,
+    this.pushBtn,
+  );
   /** The scoreboard with the captions beside it, or under it when there isn't room: the top bar. */
   readonly boardRow = h('div', { className: 'board-row' }, this.board, this.captions);
   /** Career: the XP a shot just earned, popping up beside the table. */
@@ -170,7 +177,7 @@ export class MatchHud {
     new ResizeObserver(() => {
       document.documentElement.style.setProperty('--board-h', `${this.boardRow.offsetHeight}px`);
     }).observe(this.boardRow);
-    this.root.append(this.xpPop, this.flashEl, this.decision, this.result, this.picker);
+    this.root.append(this.xpPop, this.flashEl, this.decision, this.result);
   }
 
   /** Career: a badge for a hard shot (a money ball, the rest, the cushion), or null to hide it. */
@@ -181,7 +188,7 @@ export class MatchHud {
     if (this.pressure.dataset.label !== `${heart}${label}`) {
       this.pressure.dataset.label = `${heart}${label}`;
       this.pressure.replaceChildren(
-        h('span', { className: 'call-k', ariaHidden: 'true' }, heart ? '♥' : '•'),
+        h('span', { className: 'call-k', ariaHidden: heart ? 'true' : 'false' }, heart ? '♥' : 'Shot:'),
         h('span', { className: 'call-v' }, label),
       );
     }
@@ -417,8 +424,8 @@ export class MatchHud {
   /** Shows the nominated ball (snooker) on the call chip. */
   showNomination(ball: string | null, manual: boolean, visible: boolean): void {
     if (!this.tag(visible)) return;
-    if (ball) this.fillTag('Nominate', manual, ball, ballWord(ball));
-    else this.fillTag('Nominate', manual, null, 'a ball', true);
+    if (ball) this.fillTag('Nom', manual, ball, ballWord(ball));
+    else this.fillTag('Nom', manual, null, 'a ball', true);
   }
 
   /** Shows the ball the player will strike (Free pyramid: any ball may be chosen). */
@@ -460,7 +467,6 @@ export class MatchHud {
       ...(dot ? [dot] : []),
       ...(said ? [h('span', { className: 'sr-only' }, said)] : []),
       ...(value ? [h('span', { className: `call-v${ask ? ' ask' : ''}` }, value)] : []),
-      ...(manual || ask ? [] : [h('span', { className: 'call-auto' }, ' (auto)')]),
     );
     this.callBtn.classList.toggle('on', manual);
   }
@@ -472,13 +478,11 @@ export class MatchHud {
   showPickBar(text: string | null, actions: { label: string; run: () => void }[] = []): void {
     this.picker.hidden = text === null;
     if (text === null) return;
+    // A caption like the call's: what to tap, then the way out.
     this.picker.replaceChildren(
-      h('p', { className: 'help' }, text),
-      h(
-        'div',
-        { className: 'row wrap' },
-        ...actions.map((a) => h('button', { className: 'chip', onclick: a.run }, a.label)),
-      ),
+      h('span', { className: 'call-k' }, 'Pick:'),
+      h('span', { className: 'call-v ask' }, text),
+      ...actions.map((a) => h('button', { className: 'pick-act', onclick: a.run }, a.label)),
     );
   }
 
