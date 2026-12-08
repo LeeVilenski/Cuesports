@@ -4097,3 +4097,11 @@ body.result-open .match-hud .xp-pop {
     }
   }
 }
+
+/* Career screens have a lot to show: in landscape they take the whole width, not a column. */
+.menu:is([data-screen='career'], [data-screen='event']) {
+  justify-content: center;
+}
+.menu:is([data-screen='career'], [data-screen='event']) .sub {
+  width: min(1180px, 100%);
+}
