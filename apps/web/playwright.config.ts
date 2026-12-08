@@ -1,4 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
+import { shardGrep } from './e2e/shards';
+
+// CI splits the tests across runners by their time there (see e2e/shards.ts): E2E_SHARD of E2E_SHARDS.
+const shard = Number(process.env.E2E_SHARD);
+const shards = Number(process.env.E2E_SHARDS);
+const grep = (project: string) => {
+  const g = shardGrep(project, shard, shards);
+  return g ? { grep: g } : {};
+};
 
 export default defineConfig({
   testDir: './e2e',
@@ -18,7 +27,11 @@ export default defineConfig({
     timeout: 120_000,
   },
   projects: [
-    { name: 'landscape', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } } },
-    { name: 'phone-portrait', use: { ...devices['Pixel 7'] } },
+    {
+      name: 'landscape',
+      ...grep('landscape'),
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } },
+    },
+    { name: 'phone-portrait', ...grep('phone-portrait'), use: { ...devices['Pixel 7'] } },
   ],
 });

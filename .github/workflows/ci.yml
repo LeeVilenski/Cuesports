@@ -30,7 +30,7 @@ jobs:
   # The browser tests render the table in software WebGL, which is CPU-bound, so they are split
   # across several runners that work at the same time, one test at a time on each.
   e2e-shard:
-    name: e2e (${{ matrix.shard }}/6)
+    name: e2e (${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Chromium and its system libraries come ready in Playwright's image, so no shard spends minutes
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -50,7 +50,11 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm e2e --shard=${{ matrix.shard }}/6
+      # Tests are split by their time on a runner (apps/web/e2e/shards.ts), not by count.
+      - run: pnpm e2e
+        env:
+          E2E_SHARD: ${{ matrix.shard }}
+          E2E_SHARDS: 8
       # What the page showed when a test failed, to download from the run.
       - if: failure()
         uses: actions/upload-artifact@v4
