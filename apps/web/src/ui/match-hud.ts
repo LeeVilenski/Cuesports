@@ -150,8 +150,13 @@ export class MatchHud {
   private pressure = h('div', { className: 'pressure-badge cap', hidden: true, ariaLive: 'polite' });
   /** Captions under the scoreboard, off the cloth: the pressure ball, the call, push out. */
   private captions = h('div', { className: 'captions' }, this.pressure, this.callBtn, this.pushBtn);
+  /** The scoreboard with the captions beside it, or under it when there isn't room: the top bar. */
+  readonly boardRow = h('div', { className: 'board-row' }, this.board, this.captions);
   /** Career: the XP a shot just earned, popping up beside the table. */
   private xpPop = h('div', { className: 'xp-pop', ariaLive: 'polite' });
+  /** A ruling, flashed big in the middle of the screen for a moment: "Foul · ball in hand". */
+  private flashEl = h('div', { className: 'flash', role: 'status', hidden: true });
+  private flashTimer = 0;
   private toastTimer = 0;
   private pushOn = false;
 
@@ -166,9 +171,9 @@ export class MatchHud {
     // Shot messages sit just below the scoreboard, however tall it is.
     // The ball rail rides on the names' line when it fits; the board styles itself for either.
     new ResizeObserver(() => {
-      document.documentElement.style.setProperty('--board-h', `${this.board.offsetHeight}px`);
-    }).observe(this.board);
-    this.root.append(this.xpPop, this.captions, this.toast, this.decision, this.result, this.picker);
+      document.documentElement.style.setProperty('--board-h', `${this.boardRow.offsetHeight}px`);
+    }).observe(this.boardRow);
+    this.root.append(this.xpPop, this.toast, this.flashEl, this.decision, this.result, this.picker);
   }
 
   /** Career: a badge for a hard shot (a money ball, the rest, the cushion), or null to hide it. */
@@ -404,10 +409,11 @@ export class MatchHud {
   }
 
   /** Shows the current call (or hides the chip when the shot needs no call). */
-  showCall(call: CallChoice, manual: boolean, label: (pocket: string) => string, visible: boolean): void {
+  showCall(call: CallChoice, manual: boolean, visible: boolean): void {
     if (!this.tag(visible)) return;
     if (call === 'safety') this.fillTag('Call', manual, null, 'safety');
-    else if (call) this.fillTag('Call', manual, call.ball, `→ ${label(call.pocket)}`, false, call.ball);
+    // The pocket glows on the table: the tag names only the ball.
+    else if (call) this.fillTag('Call', manual, call.ball, '', false, call.ball);
     else this.fillTag('Call', manual, null, 'a shot', true);
   }
 
@@ -433,7 +439,7 @@ export class MatchHud {
 
   /**
    * The call tag, styled like a caption under the scoreboard: what kind of call, the ball, and where.
-   * Its text reads as one line ("Call: 10 → top-right corner (auto)") for screen readers and tests,
+   * Its text reads as one line ("Call: 10 (auto)") for screen readers and tests,
    * though the ball itself is only drawn.
    */
   private fillTag(
@@ -455,8 +461,8 @@ export class MatchHud {
       h('span', { className: 'call-k' }, `${kind}:`),
       ' ',
       ...(dot ? [dot] : []),
-      ...(said ? [h('span', { className: 'sr-only' }, `${said} `)] : []),
-      h('span', { className: `call-v${ask ? ' ask' : ''}` }, value),
+      ...(said ? [h('span', { className: 'sr-only' }, said)] : []),
+      ...(value ? [h('span', { className: `call-v${ask ? ' ask' : ''}` }, value)] : []),
       ...(manual || ask ? [] : [h('span', { className: 'call-auto' }, ' (auto)')]),
     );
     this.callBtn.classList.toggle('on', manual);
@@ -485,6 +491,21 @@ export class MatchHud {
 
   get pushOut(): boolean {
     return this.pushOn && !this.pushBtn.hidden;
+  }
+
+  /** Flashes a ruling up for a moment; it lets taps through and fades on its own. */
+  flash(title: string, detail = '', kind: 'foul' | 'info' = 'info'): void {
+    const el = this.flashEl;
+    el.className = `flash ${kind}`;
+    el.replaceChildren(h('strong', {}, title), ...(detail ? [h('span', {}, detail)] : []));
+    el.hidden = false;
+    // Restart the animation each time.
+    void el.offsetWidth;
+    const ms = detail.length > 60 ? 3600 : 2600;
+    el.style.setProperty('--flash-ms', `${ms}ms`);
+    el.classList.add('show');
+    window.clearTimeout(this.flashTimer);
+    this.flashTimer = window.setTimeout(() => (el.hidden = true), ms);
   }
 
   say(text: string, ms = 3500): void {

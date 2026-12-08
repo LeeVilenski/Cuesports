@@ -442,15 +442,30 @@ input {
 
 /* Captions hung under the scoreboard, on the top rail and off the cloth: the pressure ball, the
    call, push out. Each is a dark tag with a small label; yellow once the player has set it. */
+.board-row {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.board-row > .scoreboard {
+  margin-inline: 0;
+}
+
 .captions {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  top: calc(10px + var(--board-h, 34px) + var(--safe-t));
   display: flex;
   gap: 6px;
-  max-width: calc(92 * var(--vw));
-  pointer-events: none;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.captions:not(:has(> :not([hidden]))) {
+  display: none;
 }
 
 .captions .cap {
@@ -1171,13 +1186,6 @@ input {
 
 :where(.h500) .toast {
   top: calc(max(46px, 12px + var(--board-h, 0px)) + var(--safe-t));
-}
-
-/* Shot messages drop below the captions while any shows. */
-:has(> .captions > :not([hidden])) > .toast {
-  top: calc(44px + var(--board-h, 34px) + var(--safe-t));
-  /* Lower down it can reach the cloth: taps go through to the table, and it fades on its own. */
-  pointer-events: none;
 }
 
 :where(.h500) .power {
@@ -4053,4 +4061,79 @@ body.result-open .match-hud .xp-pop {
 .menu .event-top .joe p {
   font-size: 14px;
   line-height: 1.4;
+}
+
+/* A ruling flashed in the middle of the screen: big, brief, and gone without a tap. */
+.flash {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: min(calc(86 * var(--vw)), 520px);
+  padding: 10px 22px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 3px solid var(--accent);
+  background: linear-gradient(180deg, rgba(24, 29, 40, 0.92), rgba(9, 12, 19, 0.92));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  color: #eef1f6;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+}
+.flash[hidden] {
+  display: none;
+}
+.flash.foul {
+  border-top-color: #e5484d;
+}
+.flash strong {
+  font: 800 22px/1.1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.flash.foul strong {
+  color: #ff8a8d;
+}
+.flash span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #c3cad6;
+}
+.flash.show {
+  animation: flash-in-out var(--flash-ms, 2.6s) ease both;
+}
+@keyframes flash-in-out {
+  0% {
+    opacity: 0;
+    scale: 0.92;
+  }
+  8%,
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash.show {
+    animation-name: flash-fade;
+  }
+  @keyframes flash-fade {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    8%,
+    80% {
+      opacity: 1;
+    }
+  }
 }

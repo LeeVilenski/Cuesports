@@ -96,7 +96,8 @@ test('the game turns only when asked, and touches still land where they should',
   await practice(page);
   await page.waitForFunction(() => window.__cuesports?.state().phase === 'aim');
   const before = await page.evaluate(() => document.documentElement.className);
-  // Turned the other way from the screen: the game gives itself a quarter turn.
+  // Turned the other way from the screen, from the menu: the game gives itself a quarter turn.
+  await page.getByRole('button', { name: 'Menu' }).click();
   await page.getByRole('button', { name: /^Turn to / }).click();
   await expect(page.locator('#app')).toHaveClass(/turned/);
   expect(await page.evaluate(() => document.documentElement.className)).not.toBe(before);
@@ -199,18 +200,14 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   const start = await page.evaluate(() => window.__cuesports.state().match!);
   expect(start.turn).toMatchObject({ player: 0, isBreak: true, ballInHand: 'behind-head-string' });
 
-  // The toast hides itself after a few seconds, which a busy CI machine can outlast before the check
-  // below, so note the moment it shows instead.
+  // A ruling flashes up and hides itself after a few seconds, which a busy CI machine can outlast
+  // before the check below, so note the moment it shows instead.
   await page.evaluate(() => {
-    const toast = document.querySelector<HTMLElement>('.toast')!;
-    const log: string[] = [];
-    (window as unknown as { toastLog: string[] }).toastLog = log;
+    const flash = document.querySelector<HTMLElement>('.flash')!;
     const seen = new MutationObserver(() => {
-      log.push(`${Math.round(performance.now())}ms hidden=${toast.hidden} ${toast.textContent}`);
-      if (toast.hidden || !toast.textContent || toast.dataset.shown) return;
-      toast.dataset.shown = '1';
+      if (!flash.hidden && flash.textContent) flash.dataset.shown = flash.textContent;
     });
-    seen.observe(toast, { attributeFilter: ['hidden'], childList: true, characterData: true, subtree: true });
+    seen.observe(flash, { attributeFilter: ['hidden'], childList: true, subtree: true });
   });
   await page.evaluate(() => window.__cuesports.shoot(0.9));
   await page.waitForFunction(() => window.__cuesports.state().phase === 'playing', null, { timeout: 30_000 });
@@ -219,19 +216,15 @@ test('plays a 9-ball match: setup, break, then the rules decide whose turn it is
   const after = await page.evaluate(() => window.__cuesports.state().match!);
   expect(after.turn.isBreak).toBe(false);
   expect(after.message).not.toMatch(/\{p\d\}/);
-  // A rack won on the break (a golden break) puts its message on the result sheet instead, which
-  // clears the toast in the same moment.
-  const shown = await page.evaluate(() =>
-    document.querySelector<HTMLElement>('.result-sheet')!.hidden
-      ? document.querySelector<HTMLElement>('.toast')!.dataset.shown
-      : '1',
-  );
-  expect(
-    shown,
-    `toast after the break (message "${after.message}"): ${await page.evaluate(() =>
-      (window as unknown as { toastLog: string[] }).toastLog.join(' | '),
-    )}`,
-  ).toBe('1');
+  // A foul on the break flashes up; a fair break says nothing (the push-out caption speaks for
+  // itself), and a rack won on the break has the result sheet instead.
+  const fouled = await page.evaluate(() => {
+    const m = window.__cuesports.state().match!;
+    return !m.rackResult && m.fouls.length > 0;
+  });
+  const shown = await page.evaluate(() => document.querySelector<HTMLElement>('.flash')!.dataset.shown ?? '');
+  if (fouled) expect(shown).toMatch(/^Foul/);
+  else expect(shown).toBe('');
   expect(errors).toEqual([]);
 });
 

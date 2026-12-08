@@ -183,7 +183,6 @@ import {
   canPlaceCueBall,
   headStringX,
   numberedOnTable,
-  pocketName,
   theD,
   touchingBalls,
   type ShotDeclaration,
@@ -207,10 +206,7 @@ function loadTierChoice(): TierChoice {
 
 const app = document.getElementById('app')!;
 // Portrait or landscape as the player chose, not as the phone happens to be tilted.
-initLayout(app, () => {
-  resize();
-  hud.syncRotate();
-});
+initLayout(app, () => resize());
 const tierChoice = loadTierChoice();
 const tier = resolveTier(tierChoice);
 const tierParams = TIERS[tier];
@@ -370,8 +366,8 @@ const cueView = new CueView();
 const guideView = new GuideView();
 world.add(ballsView.group, cueView.group, guideView.group);
 
-/** One-pocket: a soft glow on the pocket of the player at the table. */
-const pocketGlow = (() => {
+/** A soft glow on a pocket: one-pocket's pocket for the player at the table, or the called pocket. */
+const makePocketGlow = () => {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
@@ -394,8 +390,20 @@ const pocketGlow = (() => {
   m.renderOrder = 2;
   m.visible = false;
   return m;
-})();
-world.add(pocketGlow);
+};
+const pocketGlow = makePocketGlow();
+/** The pocket the shot is called for: lit on the table, so the call tag only names the ball. */
+const callGlow = makePocketGlow();
+world.add(pocketGlow, callGlow);
+
+/** Lights the called pocket, or hides the glow (null). */
+function showCallGlow(pocket: string | null): void {
+  const p = pocket ? game.table.pockets.find((q) => q.id === pocket) : undefined;
+  callGlow.visible = !!p;
+  if (!p) return;
+  callGlow.position.set(p.position.x, p.position.y, 0.002);
+  callGlow.scale.setScalar(p.mouthWidth * 1.4);
+}
 
 function showPocketGlow(): void {
   const st = match?.config.game === 'one-pocket' ? (match.state as OnePocketState) : null;
@@ -581,7 +589,7 @@ function setGame(def: GameDef): void {
   matchHud.showDecision(null);
   matchHud.showResult(null);
   // Practice has no calls or nominations: clear any chip left over from a match.
-  matchHud.showCall(null, false, (p) => p, false);
+  matchHud.showCall(null, false, false);
   setTable(def);
   pocketGlow.visible = false;
   rerack();
@@ -831,19 +839,10 @@ function syncTurn(): void {
   const target = balls.find((b) => b.id === startingTarget(t.targets));
   const cue = cueBall();
   if (target && cue) shot.aim = Math.atan2(target.pos.y - cue.pos.y, target.pos.x - cue.pos.x);
-  const hand =
-    t.ballInHand === 'behind-head-string'
-      ? match.config.game === 'english'
-        ? ' Ball in hand in baulk: drag the cue ball.'
-        : ' Ball in hand behind the head string: drag the cue ball.'
-      : t.ballInHand === 'in-d'
-        ? ' Ball in hand in the D: drag the cue ball.'
-        : t.ballInHand === 'anywhere'
-          ? ' Ball in hand: drag the cue ball anywhere.'
-          : '';
-  const touch = touchingNote(match, t);
-  const said = (match.notable ? match.message + hand : '') + touch;
-  matchHud.say(said.trim(), hand || touch ? 5000 : 3500);
+  // Rulings flash up and fade: the foul and what it gives, not instructions the buttons already show.
+  const flash = turnFlash(match, t);
+  if (flash) matchHud.flash(flash.title, flash.detail, flash.kind);
+  else if (match.config.drill && match.notable && !match.rackResult) matchHud.say(match.message, 3500);
   status(`${match.config.players[t.player]} to play`);
   window.setTimeout(maybeAiTurn, 400);
   if (match.rackResult && match.config.drill) showDrillResult(match);
@@ -2364,6 +2363,37 @@ const TOUCH_GAMES = new Set<MatchGame>([
 ]);
 
 /** The referee's call when the cue ball has come to rest touching a ball, or ''. */
+/**
+ * What flashes up after a shot: a foul and what it gives (ball in hand, a free ball), a re-rack, a
+ * new rack, or a touching ball. Null for the rest: a frame's end has its own sheet, and the call,
+ * push out and the cue-ball button speak for themselves.
+ */
+function turnFlash(m: Match, t: Turn): { title: string; detail: string; kind: 'foul' | 'info' } | null {
+  if (m.rackResult) return null;
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+  if (m.fouls.length) {
+    const gives = [
+      ...(/Foul and a miss/.test(m.message) ? ['miss'] : []),
+      ...(t.ballInHand !== 'none' ? ['ball in hand'] : []),
+      ...(t.freeBall ? ['free ball'] : []),
+    ];
+    return { title: ['Foul', ...gives].join(' · '), detail: `${cap(m.fouls[0]!.message)}.`, kind: 'foul' };
+  }
+  if (m.reracked) return { title: 'Re-rack', detail: m.message, kind: 'info' };
+  if (t.isBreak && !m.config.drill && m.notable) {
+    const detail = m.message.replace(/(Rack|Frame|Game) \d+: /, '');
+    return { title: `${cap(m.unit)} ${m.rack}`, detail, kind: 'info' };
+  }
+  const touch = touchingNote(m, t).trim();
+  if (touch) {
+    const [title, ...rest] = touch.split(': ');
+    return rest.length
+      ? { title: title!, detail: cap(rest.join(': ')), kind: 'info' }
+      : { title: 'Frozen ball', detail: touch, kind: 'info' };
+  }
+  return null;
+}
+
 function touchingNote(m: Match, t: Turn): string {
   if (m.rackResult || t.ballInHand !== 'none' || !TOUCH_GAMES.has(m.config.game)) return '';
   const ids = touchingBalls(balls, t.cueBall ?? 'cue');
@@ -2914,7 +2944,7 @@ function quitToHome(): void {
   maybeUpdate();
 }
 // The scoreboard lives in the top bar, next to the menu button.
-hud.placeInTop(matchHud.board);
+hud.placeInTop(matchHud.boardRow);
 // ---------------------------------------------------------------------------------------------
 // Calling a shot / nominating a ball by tapping the table in the top-down view
 
@@ -3582,9 +3612,12 @@ function frame(now: number): void {
       matchHud.showNomination(manualNominate ?? autoNominate, manualNominate !== null, free);
     } else {
       const needsCall = match.turn.mustCall && !matchHud.pushOut && free;
-      matchHud.showCall(manualCall ?? autoCall, manualCall !== null, pocketName, needsCall);
+      const call = manualCall ?? autoCall;
+      matchHud.showCall(call, manualCall !== null, needsCall);
+      showCallGlow(needsCall && call && call !== 'safety' ? call.pocket : null);
     }
   }
+  if (phase !== 'aim' || !match) showCallGlow(null);
 
   // What hangs over the table hides once the camera rises past it.
   if (room && tableView && room.update(rig.camera.position.y - tableView.floorZ, rig.mode === 'top'))
@@ -3768,6 +3801,7 @@ void navigator.storage?.persist?.().catch(() => false);
           score: match.score,
           turn: match.turn,
           message: match.message,
+          fouls: match.fouls,
           rack: match.rack,
           rackResult: match.rackResult,
         }

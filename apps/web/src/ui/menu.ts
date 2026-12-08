@@ -1,4 +1,4 @@
-import { layoutChoice, setLayout, type LayoutChoice } from './orient';
+import { currentLayout, layoutChoice, setLayout, toggleLayout, type LayoutChoice } from './orient';
 import { SKILLS } from '@cuesports/ai';
 import { CHALLENGES, loadStars, starText, weeklyDrill } from '../game/challenges';
 import {
@@ -2834,6 +2834,14 @@ export class Menu {
               done(() => this.cb.onSaveHighlight()),
             )
           : '',
+        // Portrait or landscape: here rather than on the table, where it took room from the scoreboard.
+        this.tile(
+          'green',
+          'rotate',
+          currentLayout() === 'portrait' ? 'Turn to landscape' : 'Turn to portrait',
+          'Turn the game',
+          done(() => toggleLayout()),
+        ),
         this.tile('purple', 'settings', 'Settings', '', () => this.go('settings')),
         this.tile('navy', 'home', 'Home', '', () => {
           this.cb.onQuit();

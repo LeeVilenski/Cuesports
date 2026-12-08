@@ -26,6 +26,7 @@ import {
   pointsRemaining,
   SNOOKER,
   TEN_BALL,
+  type Foul,
   type Judgement,
   type RotationOptions,
   type Ruleset,
@@ -208,6 +209,8 @@ export class Match {
    * out, a new or finished rack). Routine results ("potted the 8 and plays again") are not shown.
    */
   notable = true;
+  /** The fouls in the last shot, for the flash on screen (not saved with the match). */
+  fouls: Foul[] = [];
   /** Set when a rack or frame ends: who won it and why. */
   rackResult: { winner: number; reason: string } | null = null;
   /** Set when the match is over. */
@@ -415,6 +418,7 @@ export class Match {
         : '';
     this.message = lag + what;
     this.notable = true;
+    this.fouls = [];
   }
 
   /** The rack or frame being played, in the record. */
@@ -515,6 +519,7 @@ export class Match {
     this.turn = j.turn;
     this.balls = j.balls;
     this.message = this.names(j.message);
+    this.fouls = j.fouls;
     const t = j.turn;
     this.notable =
       j.fouls.length > 0 ||
