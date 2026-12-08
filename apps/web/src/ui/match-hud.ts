@@ -136,12 +136,20 @@ export class MatchHud {
   /** The scoreboard; the game places it in the top bar. */
   readonly board = h('div', { className: 'scoreboard', hidden: true });
   private toast = h('div', { className: 'toast', role: 'status', hidden: true, title: 'Tap to hide' });
-  private pushBtn = h('button', { className: 'chip push', hidden: true }, 'Push out');
-  private callBtn = h('button', { className: 'chip call', hidden: true, ariaLabel: 'Called shot' });
+  private pushBtn = h(
+    'button',
+    { className: 'chip push cap', hidden: true, ariaPressed: 'false' },
+    h('span', { className: 'call-k' }, 'Push out:'),
+    ' ',
+    h('span', { className: 'call-v' }, 'off'),
+  );
+  private callBtn = h('button', { className: 'chip call cap', hidden: true, ariaLabel: 'Called shot' });
   private picker = h('div', { className: 'pick-bar', hidden: true });
   private decision = h('div', { className: 'sheet decision-sheet', hidden: true });
   private result = h('div', { className: 'sheet result-sheet', hidden: true });
-  private pressure = h('div', { className: 'pressure-badge', hidden: true, ariaLive: 'polite' });
+  private pressure = h('div', { className: 'pressure-badge cap', hidden: true, ariaLive: 'polite' });
+  /** Captions under the scoreboard, off the cloth: the pressure ball, the call, push out. */
+  private captions = h('div', { className: 'captions' }, this.pressure, this.callBtn, this.pushBtn);
   /** Career: the XP a shot just earned, popping up beside the table. */
   private xpPop = h('div', { className: 'xp-pop', ariaLive: 'polite' });
   private toastTimer = 0;
@@ -150,7 +158,7 @@ export class MatchHud {
   constructor(private cb: MatchHudCallbacks) {
     this.pushBtn.addEventListener('click', () => {
       this.pushOn = !this.pushOn;
-      this.pushBtn.classList.toggle('on', this.pushOn);
+      this.showPush();
       cb.onPushOut(this.pushOn);
     });
     this.toast.addEventListener('click', () => (this.toast.hidden = true));
@@ -160,16 +168,7 @@ export class MatchHud {
     new ResizeObserver(() => {
       document.documentElement.style.setProperty('--board-h', `${this.board.offsetHeight}px`);
     }).observe(this.board);
-    this.root.append(
-      this.xpPop,
-      this.pressure,
-      this.toast,
-      this.pushBtn,
-      this.callBtn,
-      this.decision,
-      this.result,
-      this.picker,
-    );
+    this.root.append(this.xpPop, this.captions, this.toast, this.decision, this.result, this.picker);
   }
 
   /** Career: a badge for a hard shot (a money ball, the rest, the cushion), or null to hide it. */
@@ -177,7 +176,13 @@ export class MatchHud {
     this.pressure.hidden = !label;
     if (!label) return;
     this.pressure.classList.toggle('calm', !heart);
-    if (this.pressure.textContent !== label) this.pressure.textContent = label;
+    if (this.pressure.dataset.label !== `${heart}${label}`) {
+      this.pressure.dataset.label = `${heart}${label}`;
+      this.pressure.replaceChildren(
+        h('span', { className: 'call-k', ariaHidden: 'true' }, heart ? '♥' : '•'),
+        h('span', { className: 'call-v' }, label),
+      );
+    }
     this.pressure.style.setProperty('--beat', `${Math.max(0.45, 1.1 - level * 0.6)}s`);
   }
 
@@ -388,8 +393,14 @@ export class MatchHud {
     this.pushBtn.hidden = !can;
     if (!can && this.pushOn) {
       this.pushOn = false;
-      this.pushBtn.classList.remove('on');
+      this.showPush();
     }
+  }
+
+  private showPush(): void {
+    this.pushBtn.classList.toggle('on', this.pushOn);
+    this.pushBtn.ariaPressed = String(this.pushOn);
+    this.pushBtn.lastElementChild!.textContent = this.pushOn ? 'on' : 'off';
   }
 
   /** Shows the current call (or hides the chip when the shot needs no call). */

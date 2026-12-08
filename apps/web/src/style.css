@@ -406,42 +406,6 @@ input {
   display: none;
 }
 
-/* Career: a pressure ball. The beat quickens with the pressure. */
-.pressure-badge {
-  position: absolute;
-  bottom: calc(100px + var(--safe-b));
-  left: 50%;
-  translate: -50% 0;
-  padding: 4px 12px 4px 28px;
-  border-radius: 999px;
-  background: rgba(150, 24, 30, 0.85);
-  color: #fff;
-  font: 700 13px var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  pointer-events: none;
-}
-.pressure-badge::before {
-  content: '♥';
-  position: absolute;
-  left: 11px;
-  animation: heartbeat var(--beat, 1s) ease-in-out infinite;
-}
-.pressure-badge[hidden] {
-  display: none;
-}
-.pressure-badge.calm {
-  background: rgba(30, 60, 110, 0.85);
-  padding-left: 12px;
-}
-.pressure-badge.calm::before {
-  content: none;
-}
-/* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
-:where(.o-portrait) .pressure-badge {
-  bottom: calc(152px + var(--safe-b));
-}
-
 @keyframes heartbeat {
   0%,
   60%,
@@ -453,18 +417,12 @@ input {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pressure-badge::before {
+  .pressure-badge .call-k {
     animation: none;
   }
 }
 
-.chip.push {
-  position: absolute;
-  right: calc(76px + var(--safe-r));
-  bottom: calc(10px + var(--safe-b));
-}
-
-.chip.push[hidden] {
+.captions .cap[hidden] {
   display: none;
 }
 
@@ -477,28 +435,30 @@ input {
 }
 
 /* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
-:where(.o-portrait) .chip.push {
-  bottom: calc(64px + var(--safe-b));
-  right: calc(80px + var(--safe-r));
-}
-
 .chip:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-/* The call: a caption hung under the scoreboard, on the top rail and off the cloth. A yellow edge
-   once the player has picked it themselves; dimmer while it follows the aim. */
-.chip.call {
+/* Captions hung under the scoreboard, on the top rail and off the cloth: the pressure ball, the
+   call, push out. Each is a dark tag with a small label; yellow once the player has set it. */
+.captions {
   position: absolute;
   left: 50%;
   translate: -50% 0;
   top: calc(10px + var(--board-h, 34px) + var(--safe-t));
+  display: flex;
+  gap: 6px;
+  max-width: calc(92 * var(--vw));
+  pointer-events: none;
+}
+
+.captions .cap {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   min-height: 26px;
-  max-width: min(calc(80 * var(--vw)), 420px);
   padding: 0 10px 0 0;
   overflow: hidden;
   white-space: nowrap;
@@ -506,11 +466,45 @@ input {
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: linear-gradient(180deg, rgba(24, 29, 40, 0.94), rgba(9, 12, 19, 0.94));
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  backdrop-filter: none;
   font: 600 12px/1 var(--font);
   color: #eef1f6;
+  pointer-events: auto;
 }
 
-.chip.call .call-k {
+.captions .pressure-badge,
+.captions .push {
+  flex-shrink: 0;
+}
+
+.captions .pressure-badge {
+  pointer-events: none;
+  border-color: rgba(230, 70, 70, 0.6);
+}
+
+.captions .pressure-badge .call-k {
+  background: rgba(190, 30, 38, 0.9);
+  color: #fff;
+  font-size: 12px;
+  animation: heartbeat var(--beat, 1s) ease-in-out infinite;
+}
+
+.captions .pressure-badge.calm {
+  border-color: rgba(90, 140, 220, 0.6);
+}
+
+.captions .pressure-badge.calm .call-k {
+  background: rgba(40, 80, 150, 0.9);
+  animation: none;
+}
+
+.captions .pressure-badge .call-v {
+  font: 700 12px/1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cap .call-k {
   align-self: stretch;
   display: grid;
   place-items: center;
@@ -522,17 +516,17 @@ input {
   text-transform: uppercase;
 }
 
-.chip.call .call-v {
+.cap .call-v {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.chip.call .call-v.ask {
+.cap .call-v.ask {
   color: #aab3c2;
   font-style: italic;
 }
 
-.chip.call .call-auto {
+.cap .call-auto {
   padding: 2px 5px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.08);
@@ -542,13 +536,13 @@ input {
   text-transform: uppercase;
 }
 
-.chip.call.on {
+.captions .cap.on {
   border-color: var(--accent);
   color: #fff;
   font-weight: 700;
 }
 
-.chip.call.on .call-k {
+.cap.on .call-k {
   background: var(--accent);
   color: #1a1407;
 }
@@ -571,10 +565,6 @@ input {
 
 .chip.call .call-ball::after {
   content: attr(data-n);
-}
-
-.chip.call[hidden] {
-  display: none;
 }
 
 .sheet .row.wrap {
@@ -1114,7 +1104,11 @@ input {
   padding: 4px 10px;
   font-size: 12px;
   line-height: 1.35;
-  background: rgba(14, 20, 17, 0.78);
+  background: linear-gradient(180deg, rgba(24, 29, 40, 0.9), rgba(9, 12, 19, 0.9));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  color: #eef1f6;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -1179,9 +1173,11 @@ input {
   top: calc(max(46px, 12px + var(--board-h, 0px)) + var(--safe-t));
 }
 
-/* Shot messages drop below the call tag while it shows. */
-:has(> .chip.call:not([hidden])) > .toast {
+/* Shot messages drop below the captions while any shows. */
+:has(> .captions > :not([hidden])) > .toast {
   top: calc(44px + var(--board-h, 34px) + var(--safe-t));
+  /* Lower down it can reach the cloth: taps go through to the table, and it fades on its own. */
+  pointer-events: none;
 }
 
 :where(.h500) .power {
