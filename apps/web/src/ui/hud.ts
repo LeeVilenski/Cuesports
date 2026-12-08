@@ -1,6 +1,6 @@
 import type { CameraMode } from '../render/cameras';
 import { h, iconButton } from './kit';
-import { appRect, currentLayout, toApp, toggleLayout } from './orient';
+import { appRect, toApp } from './orient';
 
 /** Holding the camera button this long (ms) goes to the free view. */
 const HOLD_FOR_FREE_MS = 450;
@@ -60,16 +60,6 @@ export class Hud {
   private elevInput = h('input', { type: 'range', min: '0', max: '60', step: '0.5', value: '0' });
   private elevOut = h('output', {}, '0°');
   private placeBtn = iconButton('hand', 'Move cue ball', () => undefined);
-  /** Portrait ⇄ landscape: the only thing that turns the game (tilting the phone doesn't). */
-  private rotateBtn = iconButton(
-    'rotate',
-    'Turn to landscape',
-    () => {
-      toggleLayout();
-      this.syncRotate();
-    },
-    'rotate-btn',
-  );
   private replayBtn: HTMLButtonElement;
   private undoBtn: HTMLButtonElement;
   private tip = { a: 0, b: 0 };
@@ -119,7 +109,6 @@ export class Hud {
       { className: 'top' },
       iconButton('menu', 'Menu', () => cb.onMenu()),
       this.status,
-      this.rotateBtn,
       this.camButton,
     );
 
@@ -318,7 +307,6 @@ export class Hud {
     const actions = h('div', { className: 'actions' }, this.placeBtn, this.undoBtn, this.replayBtn);
 
     this.root.append(top, power, fine, this.spinMini, actions, this.spinPanel);
-    this.syncRotate();
     this.powerMark.style.setProperty('--p', String(this.lastPower));
     this.drawSpin();
   }
@@ -342,13 +330,6 @@ export class Hud {
       if (!r.width || !r.height) return false;
       return x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin;
     });
-  }
-
-  /** Names the rotate button for the layout it turns to. */
-  syncRotate(): void {
-    const label = currentLayout() === 'portrait' ? 'Turn to landscape' : 'Turn to portrait';
-    this.rotateBtn.ariaLabel = label;
-    this.rotateBtn.title = label;
   }
 
   get power(): number {

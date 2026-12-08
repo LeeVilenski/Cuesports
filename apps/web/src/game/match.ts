@@ -26,6 +26,7 @@ import {
   pointsRemaining,
   SNOOKER,
   TEN_BALL,
+  type Foul,
   type Judgement,
   type RotationOptions,
   type Ruleset,
@@ -179,6 +180,8 @@ export interface MatchSnapshot {
   balls: BallState[];
   message: string;
   notable: boolean;
+  /** The last shot's fouls (missing in saves made before it was kept). */
+  fouls?: Foul[];
   rackResult: { winner: number; reason: string } | null;
   record: MatchRecord;
   rng: [number, number, number, number];
@@ -208,6 +211,8 @@ export class Match {
    * out, a new or finished rack). Routine results ("potted the 8 and plays again") are not shown.
    */
   notable = true;
+  /** The fouls in the last shot, for the flash on screen. */
+  fouls: Foul[] = [];
   /** Set when a rack or frame ends: who won it and why. */
   rackResult: { winner: number; reason: string } | null = null;
   /** Set when the match is over. */
@@ -287,6 +292,7 @@ export class Match {
       balls: this.balls,
       message: this.message,
       notable: this.notable,
+      fouls: this.fouls,
       rackResult: this.rackResult,
       record: this.record,
       rng: this.rng.state(),
@@ -305,6 +311,7 @@ export class Match {
     m.balls = c.balls;
     m.message = c.message;
     m.notable = c.notable;
+    m.fouls = c.fouls ?? [];
     m.rackResult = c.rackResult;
     m.rng = Rng.fromState(c.rng);
     Object.assign(m.record, c.record);
@@ -415,6 +422,7 @@ export class Match {
         : '';
     this.message = lag + what;
     this.notable = true;
+    this.fouls = [];
   }
 
   /** The rack or frame being played, in the record. */
@@ -515,6 +523,7 @@ export class Match {
     this.turn = j.turn;
     this.balls = j.balls;
     this.message = this.names(j.message);
+    this.fouls = j.fouls;
     const t = j.turn;
     this.notable =
       j.fouls.length > 0 ||

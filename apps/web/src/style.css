@@ -387,61 +387,6 @@ input {
   pointer-events: none;
 }
 
-.toast {
-  position: absolute;
-  top: calc(104px + var(--safe-t));
-  left: 50%;
-  translate: -50% 0;
-  max-width: min(calc(90 * var(--vw)), 520px);
-  background: rgba(14, 20, 17, 0.9);
-  border: 1px solid var(--glass-line);
-  border-radius: 10px;
-  padding: 8px 14px;
-  font-size: 14px;
-  text-align: center;
-  pointer-events: none;
-}
-
-.toast[hidden] {
-  display: none;
-}
-
-/* Career: a pressure ball. The beat quickens with the pressure. */
-.pressure-badge {
-  position: absolute;
-  bottom: calc(100px + var(--safe-b));
-  left: 50%;
-  translate: -50% 0;
-  padding: 4px 12px 4px 28px;
-  border-radius: 999px;
-  background: rgba(150, 24, 30, 0.85);
-  color: #fff;
-  font: 700 13px var(--font-display);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  pointer-events: none;
-}
-.pressure-badge::before {
-  content: '♥';
-  position: absolute;
-  left: 11px;
-  animation: heartbeat var(--beat, 1s) ease-in-out infinite;
-}
-.pressure-badge[hidden] {
-  display: none;
-}
-.pressure-badge.calm {
-  background: rgba(30, 60, 110, 0.85);
-  padding-left: 12px;
-}
-.pressure-badge.calm::before {
-  content: none;
-}
-/* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
-:where(.o-portrait) .pressure-badge {
-  bottom: calc(152px + var(--safe-b));
-}
-
 @keyframes heartbeat {
   0%,
   60%,
@@ -453,18 +398,12 @@ input {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pressure-badge::before {
+  .pressure-badge .call-k {
     animation: none;
   }
 }
 
-.chip.push {
-  position: absolute;
-  right: calc(76px + var(--safe-r));
-  bottom: calc(10px + var(--safe-b));
-}
-
-.chip.push[hidden] {
+.captions .cap[hidden] {
   display: none;
 }
 
@@ -477,29 +416,151 @@ input {
 }
 
 /* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
-:where(.o-portrait) .chip.push {
-  bottom: calc(64px + var(--safe-b));
-  right: calc(80px + var(--safe-r));
-}
-
 .chip:disabled {
   opacity: 0.4;
   cursor: default;
 }
 
-.chip.call {
-  position: absolute;
-  left: 50%;
-  translate: -50% 0;
-  bottom: calc(62px + var(--safe-b));
-  max-width: calc(70 * var(--vw));
+/* Captions hung under the scoreboard, on the top rail and off the cloth: the pressure ball, the
+   call, push out. Each is a dark tag with a small label; yellow once the player has set it. */
+.board-row {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.board-row > .scoreboard {
+  margin-inline: 0;
+}
+
+.captions {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.captions:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.captions .cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 26px;
+  padding: 0 10px 0 0;
+  overflow: hidden;
   white-space: nowrap;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(24, 29, 40, 0.94), rgba(9, 12, 19, 0.94));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  backdrop-filter: none;
+  font: 600 12px/1 var(--font);
+  color: #eef1f6;
+  pointer-events: auto;
+}
+
+.captions .pressure-badge,
+.captions .push {
+  flex-shrink: 0;
+}
+
+.captions .pressure-badge {
+  pointer-events: none;
+  border-color: rgba(230, 70, 70, 0.6);
+}
+
+.captions .pressure-badge .call-k {
+  background: rgba(190, 30, 38, 0.9);
+  color: #fff;
+  font-size: 12px;
+  animation: heartbeat var(--beat, 1s) ease-in-out infinite;
+}
+
+.captions .pressure-badge.calm {
+  border-color: rgba(90, 140, 220, 0.6);
+}
+
+.captions .pressure-badge.calm .call-k {
+  background: rgba(40, 80, 150, 0.9);
+  animation: none;
+}
+
+.captions .pressure-badge .call-v {
+  font: 700 12px/1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cap .call-k {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  padding: 0 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #aab3c2;
+  font: 800 10px/1 var(--font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cap .call-v {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.chip.call[hidden] {
-  display: none;
+.cap .call-v.ask {
+  color: #aab3c2;
+  font-style: italic;
+}
+
+.cap .call-auto {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #8d96a6;
+  font: 700 9px/1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.captions .cap.on {
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 700;
+}
+
+.cap.on .call-k {
+  background: var(--accent);
+  color: #1a1407;
+}
+
+/* The ball: drawn like the scoreboard's, a little bigger, its number from data-n (not text). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.chip.call .rb.call-ball {
+  width: 17px;
+  height: 17px;
+  font-size: 8px;
+}
+
+.chip.call .call-ball::after {
+  content: attr(data-n);
 }
 
 .sheet .row.wrap {
@@ -508,9 +569,6 @@ input {
 }
 
 /* (orientation: portrait), of the game's own shape (orient.ts), not the screen's. */
-:where(.o-portrait) .chip.call {
-  bottom: calc(112px + var(--safe-b));
-}
 
 /* ---------------------------------------------------------------------------------------------
    Less intrusive match HUD (playtest: the scoreboard and sheets covered too much of the table).
@@ -816,7 +874,8 @@ input {
 }
 
 /* Balls: on the rail, in notes, as the ball on. Potted balls fade to grey. */
-.scoreboard .rb {
+.scoreboard .rb,
+.chip.call .rb {
   display: inline-grid;
   flex: 0 0 auto;
   place-items: center;
@@ -836,14 +895,16 @@ input {
     transform 0.35s;
 }
 
-.scoreboard .rb.stripe {
+.scoreboard .rb.stripe,
+.chip.call .rb.stripe {
   background:
     radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.5) 0 7%, transparent 24%),
     radial-gradient(circle, #fff 0 42%, transparent 44%),
     linear-gradient(#f7f3e8 0 20%, var(--c) 20% 80%, #f7f3e8 80%);
 }
 
-.scoreboard .rb.plain {
+.scoreboard .rb.plain,
+.chip.call .rb.plain {
   background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.55) 0 8%, transparent 28%), var(--c);
 }
 
@@ -1031,19 +1092,6 @@ input {
   font-size: 8px;
 }
 
-/* Shot messages: one small note under the top bar that fades; tap to hide. */
-.toast {
-  /* Below the top bar, or below the scoreboard when it is taller (the ball rail, stacked names). */
-  top: calc(max(52px, 14px + var(--board-h, 0px)) + var(--safe-t));
-  max-width: min(calc(70 * var(--vw)), 460px);
-  padding: 4px 10px;
-  font-size: 12px;
-  line-height: 1.35;
-  background: rgba(14, 20, 17, 0.78);
-  pointer-events: auto;
-  cursor: pointer;
-}
-
 /* Decisions and results: a slim bar at the bottom, so the table stays visible. */
 .decision-sheet,
 .result-sheet {
@@ -1098,10 +1146,6 @@ input {
 
 :where(.h500) .top {
   top: calc(6px + var(--safe-t));
-}
-
-:where(.h500) .toast {
-  top: calc(max(46px, 12px + var(--board-h, 0px)) + var(--safe-t));
 }
 
 :where(.h500) .power {
@@ -1805,7 +1849,7 @@ body {
   background: rgba(255, 255, 255, 0.35);
 }
 
-.toast {
+.flash {
   font-family: var(--font);
 }
 
@@ -3949,5 +3993,107 @@ body.result-open .match-hud .xp-pop {
   .coin.spin.heads,
   .coin.spin.tails {
     animation-duration: 0.01s;
+  }
+}
+
+/* An event between matches: the match card and Joe, side by side where the panel is wide enough. */
+.menu .sub.event .scroll {
+  container-type: inline-size;
+}
+.menu .event-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.menu .event-top:empty {
+  display: none;
+}
+@container (min-width: 520px) {
+  .menu .event-top:has(> .walk-on) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: start;
+  }
+  .menu .event-top:has(> .walk-on) > :not(.walk-on, .joe) {
+    grid-column: 1 / -1;
+  }
+}
+.menu .event-top .joe p {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* A ruling flashed in the middle of the screen: big, brief, and gone without a tap. */
+.flash {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: min(calc(86 * var(--vw)), 520px);
+  padding: 10px 22px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 3px solid var(--accent);
+  background: linear-gradient(180deg, rgba(24, 29, 40, 0.92), rgba(9, 12, 19, 0.92));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  color: #eef1f6;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+}
+.flash[hidden] {
+  display: none;
+}
+.flash.foul {
+  border-top-color: #e5484d;
+}
+.flash strong {
+  font: 800 22px/1.1 var(--font-display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.flash.foul strong {
+  color: #ff8a8d;
+}
+.flash span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #c3cad6;
+}
+.flash.show {
+  animation: flash-in-out var(--flash-ms, 2.6s) ease both;
+}
+@keyframes flash-in-out {
+  0% {
+    opacity: 0;
+    scale: 0.92;
+  }
+  8%,
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash.show {
+    animation-name: flash-fade;
+  }
+  @keyframes flash-fade {
+    0%,
+    100% {
+      opacity: 0;
+    }
+    8%,
+    80% {
+      opacity: 1;
+    }
   }
 }

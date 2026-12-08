@@ -1,4 +1,4 @@
-import { layoutChoice, setLayout, type LayoutChoice } from './orient';
+import { currentLayout, layoutChoice, setLayout, toggleLayout, type LayoutChoice } from './orient';
 import { SKILLS } from '@cuesports/ai';
 import { CHALLENGES, loadStars, starText, weeklyDrill } from '../game/challenges';
 import {
@@ -2429,9 +2429,14 @@ export class Menu {
       h(
         'div',
         { className: 'scroll' },
-        joe,
-        status,
-        opp && run.status === 'playing' ? this.walkOn(e, opp) : '',
+        // The match first, then Joe on it: side by side where there's room, so neither needs a scroll.
+        h(
+          'div',
+          { className: 'event-top' },
+          opp && run.status === 'playing' ? this.walkOn(e, opp) : '',
+          status,
+          joe,
+        ),
         h('small', { className: 'bracket-note' }, `${isTourEvent(e) ? `${formatLine(e)} ` : ''}${prizeNote}`),
         path.childElementCount ? path : '',
         bracket,
@@ -2522,10 +2527,7 @@ export class Menu {
     // What they're like, and how they look today.
     const word = formWord(matchLevel(s, run, opp).form);
     const traits = traitWords(o.traits);
-    const about = [
-      ...traits.map((t) => t[0]!.toUpperCase() + t.slice(1)),
-      ...(word ? [`${word} today`] : []),
-    ];
+    const about = [...traits, ...(word ? [`${word} today`] : [])];
     return h(
       'div',
       { className: `walk-on${top || rival ? ' rival-card' : ''}` },
@@ -2535,16 +2537,25 @@ export class Menu {
       h(
         'span',
         {},
-        `${o.style} · ${level}${top ? ' · top seed' : ''}${rival ? ' · your rival' : ''}${
-          isTourEvent(e) && tourPlayer(o.id) && tourPlayer(o.id)!.home !== e.tour
-            ? ` · from the ${tourDef(tourPlayer(o.id)!.home).name}`
-            : ''
-        }${specialtyNote(e, tourPlayer(o.id)?.specialty)}`,
+        [
+          `${o.style} · ${level}${top ? ' · top seed' : ''}${rival ? ' · your rival' : ''}${
+            isTourEvent(e) && tourPlayer(o.id) && tourPlayer(o.id)!.home !== e.tour
+              ? ` · from the ${tourDef(tourPlayer(o.id)!.home).name}`
+              : ''
+          }${specialtyNote(e, tourPlayer(o.id)?.specialty)}`,
+          ...about.map((a) => a[0]!.toLowerCase() + a.slice(1)),
+        ].join(' · '),
       ),
-      ...(about.length ? [h('span', {}, about.join(' · '))] : []),
-      h('span', {}, w + l ? `Head to head: you ${w}–${l}` : 'First meeting'),
-      h('span', {}, `Your ${gameName(e)}: familiarity ${s.player.familiarity[e.game] ?? 0}`),
-      h('span', {}, `Table: ${conditionsText(eventConditions(e, s.season)).toLowerCase()}`),
+      // The numbers in one line: the record, your feel for the game, the table.
+      h(
+        'span',
+        { className: 'walk-facts' },
+        [
+          w + l ? `Head to head ${w}–${l}` : 'First meeting',
+          `familiarity ${s.player.familiarity[e.game] ?? 0}`,
+          `table ${conditionsText(eventConditions(e, s.season)).toLowerCase()}`,
+        ].join(' · '),
+      ),
       h('em', {}, stake + this.stakeMoney(e, run)),
     );
   }
@@ -2823,6 +2834,14 @@ export class Menu {
               done(() => this.cb.onSaveHighlight()),
             )
           : '',
+        // Portrait or landscape: here rather than on the table, where it took room from the scoreboard.
+        this.tile(
+          'green',
+          'rotate',
+          currentLayout() === 'portrait' ? 'Turn to landscape' : 'Turn to portrait',
+          'Turn the game',
+          done(() => toggleLayout()),
+        ),
         this.tile('purple', 'settings', 'Settings', '', () => this.go('settings')),
         this.tile('navy', 'home', 'Home', '', () => {
           this.cb.onQuit();

@@ -183,7 +183,6 @@ import {
   canPlaceCueBall,
   headStringX,
   numberedOnTable,
-  pocketName,
   theD,
   touchingBalls,
   type ShotDeclaration,
@@ -207,10 +206,7 @@ function loadTierChoice(): TierChoice {
 
 const app = document.getElementById('app')!;
 // Portrait or landscape as the player chose, not as the phone happens to be tilted.
-initLayout(app, () => {
-  resize();
-  hud.syncRotate();
-});
+initLayout(app, () => resize());
 const tierChoice = loadTierChoice();
 const tier = resolveTier(tierChoice);
 const tierParams = TIERS[tier];
@@ -370,8 +366,8 @@ const cueView = new CueView();
 const guideView = new GuideView();
 world.add(ballsView.group, cueView.group, guideView.group);
 
-/** One-pocket: a soft glow on the pocket of the player at the table. */
-const pocketGlow = (() => {
+/** A soft glow on a pocket: one-pocket's pocket for the player at the table, or the called pocket. */
+const makePocketGlow = () => {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d')!;
@@ -394,8 +390,20 @@ const pocketGlow = (() => {
   m.renderOrder = 2;
   m.visible = false;
   return m;
-})();
-world.add(pocketGlow);
+};
+const pocketGlow = makePocketGlow();
+/** The pocket the shot is called for: lit on the table, so the call tag only names the ball. */
+const callGlow = makePocketGlow();
+world.add(pocketGlow, callGlow);
+
+/** Lights the called pocket, or hides the glow (null). */
+function showCallGlow(pocket: string | null): void {
+  const p = pocket ? game.table.pockets.find((q) => q.id === pocket) : undefined;
+  callGlow.visible = !!p;
+  if (!p) return;
+  callGlow.position.set(p.position.x, p.position.y, 0.002);
+  callGlow.scale.setScalar(p.mouthWidth * 1.4);
+}
 
 function showPocketGlow(): void {
   const st = match?.config.game === 'one-pocket' ? (match.state as OnePocketState) : null;
@@ -581,7 +589,7 @@ function setGame(def: GameDef): void {
   matchHud.showDecision(null);
   matchHud.showResult(null);
   // Practice has no calls or nominations: clear any chip left over from a match.
-  matchHud.showCall(null, false, (p) => p, false);
+  matchHud.showCall(null, false, false);
   setTable(def);
   pocketGlow.visible = false;
   rerack();
@@ -735,7 +743,7 @@ function openMatch(m: Match, staged?: { opened: boolean }): void {
   loadRack();
   if (opened) {
     const label = ROOMS.find((r) => r.id === roomWant?.id)?.label ?? 'This room';
-    matchHud.say(`${label} unlocked: you can now choose it for free play.`, 5000);
+    matchHud.say(`${label}: you can now choose it for free play.`, 5000, 'Room unlocked');
   }
 }
 
@@ -831,19 +839,11 @@ function syncTurn(): void {
   const target = balls.find((b) => b.id === startingTarget(t.targets));
   const cue = cueBall();
   if (target && cue) shot.aim = Math.atan2(target.pos.y - cue.pos.y, target.pos.x - cue.pos.x);
-  const hand =
-    t.ballInHand === 'behind-head-string'
-      ? match.config.game === 'english'
-        ? ' Ball in hand in baulk: drag the cue ball.'
-        : ' Ball in hand behind the head string: drag the cue ball.'
-      : t.ballInHand === 'in-d'
-        ? ' Ball in hand in the D: drag the cue ball.'
-        : t.ballInHand === 'anywhere'
-          ? ' Ball in hand: drag the cue ball anywhere.'
-          : '';
-  const touch = touchingNote(match, t);
-  const said = (match.notable ? match.message + hand : '') + touch;
-  matchHud.say(said.trim(), hand || touch ? 5000 : 3500);
+  // Rulings flash up and fade: the foul and what it gives, not instructions the buttons already show.
+  const flash = turnFlash(match, t);
+  if (flash) matchHud.flash(flash.title, flash.detail, flash.kind);
+  else if (match.config.drill && match.notable && !match.rackResult)
+    matchHud.say(match.message, 3500, 'Drill');
   status(`${match.config.players[t.player]} to play`);
   window.setTimeout(maybeAiTurn, 400);
   if (match.rackResult && match.config.drill) showDrillResult(match);
@@ -1503,7 +1503,7 @@ function maybeAiTurn(): void {
       seed: input.seed,
     });
     const label = t.decision.choices.find((c) => c.id === choice)?.label ?? choice;
-    matchHud.say(`${m.config.players[t.player]}: ${m.names(label)}`);
+    matchHud.say(m.config.players[t.player]!, 2600, m.names(label));
     const decide = () => {
       if (stale()) return;
       // Wait for the player to finish watching their shot again.
@@ -1660,7 +1660,7 @@ function watchMatch(m: Match): void {
   if (phase !== 'aim' || m.rackResult) return;
   const reel = reelOfMatch(m.record);
   if (!reel.shots.length) {
-    matchHud.say('No shots to watch yet.');
+    matchHud.say('No shots to watch yet.', 2600, 'No replay');
     return;
   }
   saveMatch();
@@ -1696,11 +1696,11 @@ function backToMatch(): void {
 function undo(): void {
   if (viewer) return;
   if (challenge) {
-    matchHud.say('No undo in a challenge: that would be too easy.');
+    matchHud.say('Not in a challenge: that would be too easy.', 2600, 'No undo');
     return;
   }
   if (match) {
-    matchHud.say('Undo is only available in practice.');
+    matchHud.say('Undo is only available in practice.', 2600, 'No undo');
     return;
   }
   if (!last || phase !== 'aim') return;
@@ -1761,12 +1761,12 @@ const hud = new Hud({
   onPlaceToggle: (on) => {
     if (challenge) {
       hud.setPlacing(false);
-      matchHud.say('The balls stay where they are in a challenge.');
+      matchHud.say('The balls stay where they are in a challenge.', 2600, 'No moving');
       return;
     }
     if (match && match.turn.ballInHand === 'none') {
       hud.setPlacing(false);
-      matchHud.say('You can only move the cue ball when you have ball in hand.');
+      matchHud.say('You can only move the cue ball when you have ball in hand.', 3000, 'No ball in hand');
       return;
     }
     placing = on;
@@ -2349,7 +2349,7 @@ function startChallenge(spec: ChallengeSpec, training?: Training): void {
   challenge = { spec, run: newRun(), next: training ? null : (CHALLENGES[i + 1] ?? null), sheet: null };
   if (training) challenge.training = training;
   setupChallengeTable();
-  matchHud.say(spec.goal, 5000);
+  matchHud.say(spec.goal, 5000, training ? 'Training' : 'Challenge');
 }
 
 /** Pocket games with a touching-ball (or frozen-ball) call: snooker and pool. */
@@ -2364,6 +2364,37 @@ const TOUCH_GAMES = new Set<MatchGame>([
 ]);
 
 /** The referee's call when the cue ball has come to rest touching a ball, or ''. */
+/**
+ * What flashes up after a shot: a foul and what it gives (ball in hand, a free ball), a re-rack, a
+ * new rack, or a touching ball. Null for the rest: a frame's end has its own sheet, and the call,
+ * push out and the cue-ball button speak for themselves.
+ */
+function turnFlash(m: Match, t: Turn): { title: string; detail: string; kind: 'foul' | 'info' } | null {
+  if (m.rackResult) return null;
+  const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+  if (m.fouls.length) {
+    const gives = [
+      ...(/Foul and a miss/.test(m.message) ? ['miss'] : []),
+      ...(t.ballInHand !== 'none' ? ['ball in hand'] : []),
+      ...(t.freeBall ? ['free ball'] : []),
+    ];
+    return { title: ['Foul', ...gives].join(' · '), detail: `${cap(m.fouls[0]!.message)}.`, kind: 'foul' };
+  }
+  if (m.reracked) return { title: 'Re-rack', detail: m.message, kind: 'info' };
+  if (t.isBreak && !m.config.drill && m.notable) {
+    const detail = m.message.replace(/(Rack|Frame|Game) \d+: /, '');
+    return { title: `${cap(m.unit)} ${m.rack}`, detail, kind: 'info' };
+  }
+  const touch = touchingNote(m, t).trim();
+  if (touch) {
+    const [title, ...rest] = touch.split(': ');
+    return rest.length
+      ? { title: title!, detail: cap(rest.join(': ')), kind: 'info' }
+      : { title: 'Frozen ball', detail: touch, kind: 'info' };
+  }
+  return null;
+}
+
 function touchingNote(m: Match, t: Turn): string {
   if (m.rackResult || t.ballInHand !== 'none' || !TOUCH_GAMES.has(m.config.game)) return '';
   const ids = touchingBalls(balls, t.cueBall ?? 'cue');
@@ -2414,11 +2445,11 @@ function challengeShot(result: ShotResult): void {
   const v = judgeChallenge(c.spec, c.run, result);
   if (v.status === 'continue') {
     status(challengeStatus(c.spec, c.run));
-    matchHud.say(v.message);
+    matchHud.say(v.message, 3000);
     return;
   }
   if (v.status === 'retry') {
-    matchHud.say(v.message, 2500);
+    matchHud.say(v.message, 2500, 'Try again');
     window.setTimeout(() => challenge === c && phase === 'aim' && setupChallengeTable(), 1200);
     return;
   }
@@ -2503,13 +2534,14 @@ function setUpLag(): void {
   status(`Lag for the break · ${name}`);
   if (!lagAi(L.lagger)) {
     matchHud.say(
-      `${name}, lag for the break: send your ball to the far cushion and back. The one that stops nearer this end breaks.`,
+      `${name}: send your ball to the far cushion and back. The one that stops nearer this end breaks.`,
       7000,
+      'Lag for the break',
     );
     hud.setBusy(false);
     return;
   }
-  matchHud.say(`${name} lags.`, 2500);
+  matchHud.say(`${name} lags.`, 2500, 'Lag');
   aiBusy = true;
   hud.setBusy(true);
   const id = ++aiTurnId;
@@ -2530,8 +2562,9 @@ function afterLag(result: ShotResult): void {
   L.lags[L.lagger] = o;
   const name = L.config.players[L.lagger];
   matchHud.say(
-    o.ok ? `${name}: ${Math.round(o.distance * 100)} cm off the cushion.` : `${name}'s ball ${o.fault}.`,
+    o.ok ? `${Math.round(o.distance * 100)} cm off the cushion.` : `The ball ${o.fault}.`,
     3000,
+    name,
   );
   const ball = balls.find((b) => b.id === 'cue');
   if (L.lagger === 0) {
@@ -2544,13 +2577,13 @@ function afterLag(result: ShotResult): void {
   const first = L.lags[0]!;
   const winner = lagWinner(first, o);
   if (winner === null) {
-    matchHud.say(`${!first.ok && !o.ok ? 'Neither lag counts' : 'Dead level'}: lag again.`, 3500);
+    matchHud.say('Lag again.', 3500, !first.ok && !o.ok ? 'Neither lag counts' : 'Dead level');
     L.lags = [null, null];
     L.lagger = 0;
     window.setTimeout(() => lagging === L && phase === 'aim' && setUpLag(), 2400);
     return;
   }
-  matchHud.say(`${L.config.players[winner]} wins the lag and breaks.`, 3500);
+  matchHud.say(`${L.config.players[winner]} breaks.`, 3500, `${L.config.players[winner]} wins the lag`);
   window.setTimeout(() => {
     if (lagging !== L) return;
     openMatch(new Match({ ...L.config, firstBreak: winner }, (Math.random() * 1e9) | 0, L.cloth), {
@@ -2601,7 +2634,7 @@ const coach = new Coach({
   onSkip: () => {
     markTutorialSeen('skipped');
     endChallenge();
-    matchHud.say('The tutorial is in How to play whenever you want it.', 3000);
+    matchHud.say('It is in How to play whenever you want it.', 3000, 'Tutorial skipped');
   },
   onPractice: () => endChallenge(),
   onHome: () => {
@@ -2751,8 +2784,8 @@ function saveHighlight(): void {
   void store
     .then((st) => st.putHighlight(h))
     .then(
-      () => (match ? matchHud.say('Shot saved to Replays.') : status('shot saved to Replays')),
-      () => matchHud.say('The shot could not be saved.'),
+      () => (match ? matchHud.say('Shot saved to Replays.', 2600, 'Saved') : status('shot saved to Replays')),
+      () => matchHud.say('The shot could not be saved.', 2600, 'Not saved'),
     );
 }
 
@@ -2914,7 +2947,7 @@ function quitToHome(): void {
   maybeUpdate();
 }
 // The scoreboard lives in the top bar, next to the menu button.
-hud.placeInTop(matchHud.board);
+hud.placeInTop(matchHud.boardRow);
 // ---------------------------------------------------------------------------------------------
 // Calling a shot / nominating a ball by tapping the table in the top-down view
 
@@ -3582,9 +3615,12 @@ function frame(now: number): void {
       matchHud.showNomination(manualNominate ?? autoNominate, manualNominate !== null, free);
     } else {
       const needsCall = match.turn.mustCall && !matchHud.pushOut && free;
-      matchHud.showCall(manualCall ?? autoCall, manualCall !== null, pocketName, needsCall);
+      const call = manualCall ?? autoCall;
+      matchHud.showCall(call, manualCall !== null, needsCall);
+      showCallGlow(needsCall && call && call !== 'safety' ? call.pocket : null);
     }
   }
+  if (phase !== 'aim' || !match) showCallGlow(null);
 
   // What hangs over the table hides once the camera rises past it.
   if (room && tableView && room.update(rig.camera.position.y - tableView.floorZ, rig.mode === 'top'))
@@ -3768,6 +3804,7 @@ void navigator.storage?.persist?.().catch(() => false);
           score: match.score,
           turn: match.turn,
           message: match.message,
+          fouls: match.fouls,
           rack: match.rack,
           rackResult: match.rackResult,
         }

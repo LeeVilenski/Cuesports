@@ -135,41 +135,42 @@ export class MatchHud {
   readonly root = h('div', { className: 'match-hud' });
   /** The scoreboard; the game places it in the top bar. */
   readonly board = h('div', { className: 'scoreboard', hidden: true });
-  private toast = h('div', { className: 'toast', role: 'status', hidden: true, title: 'Tap to hide' });
-  private pushBtn = h('button', { className: 'chip push', hidden: true }, 'Push out');
-  private callBtn = h('button', { className: 'chip call', hidden: true, ariaLabel: 'Called shot' });
+  private pushBtn = h(
+    'button',
+    { className: 'chip push cap', hidden: true, ariaPressed: 'false' },
+    h('span', { className: 'call-k' }, 'Push out:'),
+    ' ',
+    h('span', { className: 'call-v' }, 'off'),
+  );
+  private callBtn = h('button', { className: 'chip call cap', hidden: true, ariaLabel: 'Called shot' });
   private picker = h('div', { className: 'pick-bar', hidden: true });
   private decision = h('div', { className: 'sheet decision-sheet', hidden: true });
   private result = h('div', { className: 'sheet result-sheet', hidden: true });
-  private pressure = h('div', { className: 'pressure-badge', hidden: true, ariaLive: 'polite' });
+  private pressure = h('div', { className: 'pressure-badge cap', hidden: true, ariaLive: 'polite' });
+  /** Captions under the scoreboard, off the cloth: the pressure ball, the call, push out. */
+  private captions = h('div', { className: 'captions' }, this.pressure, this.callBtn, this.pushBtn);
+  /** The scoreboard with the captions beside it, or under it when there isn't room: the top bar. */
+  readonly boardRow = h('div', { className: 'board-row' }, this.board, this.captions);
   /** Career: the XP a shot just earned, popping up beside the table. */
   private xpPop = h('div', { className: 'xp-pop', ariaLive: 'polite' });
-  private toastTimer = 0;
+  /** A ruling, flashed big in the middle of the screen for a moment: "Foul · ball in hand". */
+  private flashEl = h('div', { className: 'flash', role: 'status', hidden: true });
+  private flashTimer = 0;
   private pushOn = false;
 
   constructor(private cb: MatchHudCallbacks) {
     this.pushBtn.addEventListener('click', () => {
       this.pushOn = !this.pushOn;
-      this.pushBtn.classList.toggle('on', this.pushOn);
+      this.showPush();
       cb.onPushOut(this.pushOn);
     });
-    this.toast.addEventListener('click', () => (this.toast.hidden = true));
     window.addEventListener('resize', () => this.markWrap());
     // Shot messages sit just below the scoreboard, however tall it is.
     // The ball rail rides on the names' line when it fits; the board styles itself for either.
     new ResizeObserver(() => {
-      document.documentElement.style.setProperty('--board-h', `${this.board.offsetHeight}px`);
-    }).observe(this.board);
-    this.root.append(
-      this.xpPop,
-      this.pressure,
-      this.toast,
-      this.pushBtn,
-      this.callBtn,
-      this.decision,
-      this.result,
-      this.picker,
-    );
+      document.documentElement.style.setProperty('--board-h', `${this.boardRow.offsetHeight}px`);
+    }).observe(this.boardRow);
+    this.root.append(this.xpPop, this.flashEl, this.decision, this.result, this.picker);
   }
 
   /** Career: a badge for a hard shot (a money ball, the rest, the cushion), or null to hide it. */
@@ -177,7 +178,13 @@ export class MatchHud {
     this.pressure.hidden = !label;
     if (!label) return;
     this.pressure.classList.toggle('calm', !heart);
-    if (this.pressure.textContent !== label) this.pressure.textContent = label;
+    if (this.pressure.dataset.label !== `${heart}${label}`) {
+      this.pressure.dataset.label = `${heart}${label}`;
+      this.pressure.replaceChildren(
+        h('span', { className: 'call-k', ariaHidden: 'true' }, heart ? '♥' : '•'),
+        h('span', { className: 'call-v' }, label),
+      );
+    }
     this.pressure.style.setProperty('--beat', `${Math.max(0.45, 1.1 - level * 0.6)}s`);
   }
 
@@ -388,39 +395,74 @@ export class MatchHud {
     this.pushBtn.hidden = !can;
     if (!can && this.pushOn) {
       this.pushOn = false;
-      this.pushBtn.classList.remove('on');
+      this.showPush();
     }
   }
 
+  private showPush(): void {
+    this.pushBtn.classList.toggle('on', this.pushOn);
+    this.pushBtn.ariaPressed = String(this.pushOn);
+    this.pushBtn.lastElementChild!.textContent = this.pushOn ? 'on' : 'off';
+  }
+
   /** Shows the current call (or hides the chip when the shot needs no call). */
-  showCall(call: CallChoice, manual: boolean, label: (pocket: string) => string, visible: boolean): void {
-    this.callBtn.hidden = !visible;
-    if (!visible) return;
-    this.callBtn.textContent =
-      call === 'safety'
-        ? 'Call: safety'
-        : call
-          ? `Call: ${call.ball} → ${label(call.pocket)}${manual ? '' : ' (auto)'}`
-          : 'Call a shot';
-    this.callBtn.classList.toggle('on', manual);
+  showCall(call: CallChoice, manual: boolean, visible: boolean): void {
+    if (!this.tag(visible)) return;
+    if (call === 'safety') this.fillTag('Call', manual, null, 'safety');
+    // The pocket glows on the table: the tag names only the ball.
+    else if (call) this.fillTag('Call', manual, call.ball, '', false, call.ball);
+    else this.fillTag('Call', manual, null, 'a shot', true);
   }
 
   /** Shows the nominated ball (snooker) on the call chip. */
   showNomination(ball: string | null, manual: boolean, visible: boolean): void {
-    this.callBtn.hidden = !visible;
-    if (!visible) return;
-    this.callBtn.textContent = ball
-      ? `Nominate: ${ballWord(ball)}${manual ? '' : ' (auto)'}`
-      : 'Nominate a ball';
-    this.callBtn.classList.toggle('on', manual);
+    if (!this.tag(visible)) return;
+    if (ball) this.fillTag('Nominate', manual, ball, ballWord(ball));
+    else this.fillTag('Nominate', manual, null, 'a ball', true);
   }
 
   /** Shows the ball the player will strike (Free pyramid: any ball may be chosen). */
   showCueBall(label: string, visible: boolean): void {
-    this.callBtn.hidden = !visible;
-    if (!visible) return;
-    this.callBtn.textContent = `Cue ball: ${label}`;
+    if (!this.tag(visible)) return;
+    this.fillTag('Cue ball', true, null, label);
     this.callBtn.classList.remove('on');
+  }
+
+  /** Shows or hides the call tag; true when it shows. */
+  private tag(visible: boolean): boolean {
+    this.callBtn.hidden = !visible;
+    return visible;
+  }
+
+  /**
+   * The call tag, styled like a caption under the scoreboard: what kind of call, the ball, and where.
+   * Its text reads as one line ("Call: 10 (auto)") for screen readers and tests,
+   * though the ball itself is only drawn.
+   */
+  private fillTag(
+    kind: string,
+    manual: boolean,
+    ball: string | null,
+    value: string,
+    ask = false,
+    /** Words for the drawn ball, for screen readers (and tests): the number on a pool ball. */
+    said = '',
+  ): void {
+    const dot = ball ? this.ballDot(ball, 'call-ball') : null;
+    if (dot) {
+      dot.dataset.n = dot.textContent ?? '';
+      dot.textContent = '';
+      dot.ariaHidden = 'true';
+    }
+    this.callBtn.replaceChildren(
+      h('span', { className: 'call-k' }, `${kind}:`),
+      ' ',
+      ...(dot ? [dot] : []),
+      ...(said ? [h('span', { className: 'sr-only' }, said)] : []),
+      ...(value ? [h('span', { className: `call-v${ask ? ' ask' : ''}` }, value)] : []),
+      ...(manual || ask ? [] : [h('span', { className: 'call-auto' }, ' (auto)')]),
+    );
+    this.callBtn.classList.toggle('on', manual);
   }
 
   /**
@@ -448,11 +490,35 @@ export class MatchHud {
     return this.pushOn && !this.pushBtn.hidden;
   }
 
-  say(text: string, ms = 3500): void {
-    this.toast.textContent = text;
-    this.toast.hidden = !text;
-    window.clearTimeout(this.toastTimer);
-    if (text) this.toastTimer = window.setTimeout(() => (this.toast.hidden = true), ms);
+  /**
+   * Flashes a message up in the middle of the screen for a moment: a heading (a ruling, say "Foul ·
+   * ball in hand") over a line of detail. It lets taps through and fades on its own.
+   */
+  flash(title: string, detail = '', kind: 'foul' | 'info' = 'info', ms?: number): void {
+    const el = this.flashEl;
+    el.className = `flash ${kind}`;
+    el.replaceChildren(
+      ...(title ? [h('strong', {}, title)] : []),
+      ...(detail ? [h('span', {}, detail)] : []),
+    );
+    el.hidden = false;
+    // Restart the animation each time.
+    void el.offsetWidth;
+    const time = ms ?? (detail.length > 60 ? 3600 : 2600);
+    el.style.setProperty('--flash-ms', `${time}ms`);
+    el.classList.add('show');
+    window.clearTimeout(this.flashTimer);
+    this.flashTimer = window.setTimeout(() => (el.hidden = true), time);
+  }
+
+  /** A message without a ruling: flashed like one, under a short heading if there is one. Empty clears it. */
+  say(text: string, ms = 3500, title = ''): void {
+    if (!text) {
+      window.clearTimeout(this.flashTimer);
+      this.flashEl.hidden = true;
+      return;
+    }
+    this.flash(title, text, 'info', ms);
   }
 
   showDecision(prompt: string | null, choices: { id: string; label: string }[] = []): void {
@@ -509,7 +575,7 @@ export class MatchHud {
     document.body.classList.toggle('result-open', title !== null);
     this.result.classList.toggle('full', title !== null && typeof detail !== 'string');
     if (title === null) return;
-    // The sheet says it all: no need for the same line in the toast above.
+    // The sheet says it all: no need for the same line flashed over it.
     this.say('');
     const d = typeof detail === 'string' ? null : detail;
     const body = d ? this.resultBody(d) : [h('p', {}, detail as string)];
