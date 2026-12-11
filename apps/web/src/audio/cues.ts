@@ -11,6 +11,13 @@ export type SoundKind = 'strike' | 'miscue' | 'click' | 'cushion' | 'jaw' | 'dro
 export const hasNets = (tableId: string): boolean =>
   tableId.startsWith('snooker') || tableId.startsWith('chinese');
 
+/**
+ * Which recordings a table plays: the snooker table (snooker, and the other games on it) has
+ * its own, recorded at a snooker club; every other table uses the pool set.
+ */
+export type SoundSet = 'pool' | 'snooker';
+export const soundSet = (tableId: string): SoundSet => (tableId.startsWith('snooker') ? 'snooker' : 'pool');
+
 export interface SoundCue {
   kind: SoundKind;
   /** Simulation time of the event (s). */
@@ -18,6 +25,8 @@ export interface SoundCue {
   gain: number;
   /** Playback-rate multiplier (1 = the sound's own pitch). */
   pitch: number;
+  /** How hard the hit was, 0–1: picks a soft or a hard recording where a kind has both. */
+  force: number;
 }
 
 /** Below this impact speed a contact is silent (balls settling against each other). */
@@ -34,25 +43,32 @@ export function loudness(speed: number, full: number): number {
  * back of a pocket knocks against its leather, and a pot is a soft drop into the net rather than
  * a pool ball clattering down among the others.
  */
-export function cueFor(e: PhysicsEvent, nets = false): SoundCue | null {
+export function cueFor(e: PhysicsEvent, nets = false, lastSpeed?: number): SoundCue | null {
   switch (e.type) {
-    case 'strike':
+    case 'strike': {
+      const force = loudness(e.speed, 8);
       return {
         kind: e.miscue ? 'miscue' : 'strike',
         t: e.t,
-        gain: 0.35 + 0.65 * loudness(e.speed, 8),
+        gain: 0.35 + 0.65 * force,
         pitch: 0.95 + Math.min(0.15, e.speed * 0.015),
+        force,
       };
+    }
     case 'ball': {
       const gain = loudness(e.speed, 6);
       // Harder hits ring a touch higher (real balls barely change pitch; this is subtle).
-      return gain ? { kind: 'click', t: e.t, gain, pitch: 0.96 + Math.min(0.08, e.speed * 0.02) } : null;
+      return gain
+        ? { kind: 'click', t: e.t, gain, pitch: 0.96 + Math.min(0.08, e.speed * 0.02), force: gain }
+        : null;
     }
     case 'cushion': {
       if (e.kind === 'pocket') {
         if (!nets) return null;
-        const gain = 0.8 * loudness(e.speed, 3);
-        return gain ? { kind: 'knock', t: e.t, gain, pitch: 0.92 + Math.min(0.16, e.speed * 0.05) } : null;
+        const force = loudness(e.speed, 3);
+        return force
+          ? { kind: 'knock', t: e.t, gain: 0.8 * force, pitch: 0.92 + Math.min(0.16, e.speed * 0.05), force }
+          : null;
       }
       const gain = loudness(e.speed, 4);
       if (!gain) return null;
@@ -61,12 +77,16 @@ export function cueFor(e: PhysicsEvent, nets = false): SoundCue | null {
         t: e.t,
         gain,
         pitch: 0.9 + Math.min(0.25, e.speed * 0.05),
+        force: gain,
       };
     }
-    case 'pocket':
+    case 'pocket': {
+      // The event carries no speed: the ball's last impact stands in for how fast it arrives.
+      const force = lastSpeed === undefined ? 0.5 : loudness(lastSpeed, 3);
       return nets
-        ? { kind: 'net', t: e.t, gain: 0.7, pitch: 1 }
-        : { kind: 'drop', t: e.t, gain: 0.8, pitch: 1 };
+        ? { kind: 'net', t: e.t, gain: 0.55 + 0.3 * force, pitch: 1, force }
+        : { kind: 'drop', t: e.t, gain: 0.8, pitch: 1, force };
+    }
     default:
       return null;
   }
@@ -74,7 +94,18 @@ export function cueFor(e: PhysicsEvent, nets = false): SoundCue | null {
 
 /** All the sounds of a shot, in time order. */
 export function cuesFor(events: readonly PhysicsEvent[], nets = false): SoundCue[] {
-  return events.flatMap((e) => cueFor(e, nets) ?? []).sort((a, b) => a.t - b.t);
+  const last = new Map<string, number>();
+  const cues: SoundCue[] = [];
+  for (const e of events) {
+    const cue = cueFor(e, nets, e.type === 'pocket' ? last.get(e.ball) : undefined);
+    if (cue) cues.push(cue);
+    if (e.type === 'strike' || e.type === 'cushion') last.set(e.ball, e.speed);
+    else if (e.type === 'ball') {
+      last.set(e.a, e.speed);
+      last.set(e.b, e.speed);
+    }
+  }
+  return cues.sort((a, b) => a.t - b.t);
 }
 
 /** The sounds due as playback moves from `from` to `to` (seconds): from < t ≤ to. */

@@ -2,7 +2,10 @@ import { layout, simulate } from '@cuesports/physics';
 import type { PhysicsEvent } from '@cuesports/physics';
 import { AMERICAN_POOL_9FT } from '@cuesports/shared';
 import { describe, expect, it } from 'vitest';
-import { cueFor, cuesFor, due, hasNets, loudness, QUIET } from './cues';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { cueFor, cuesFor, due, hasNets, loudness, QUIET, soundSet, type SoundKind } from './cues';
+import { SAMPLES, sampleFiles, wantHard } from './sound';
 
 describe('sound cues', () => {
   it('gets louder with impact speed, silent when settling', () => {
@@ -71,5 +74,45 @@ describe('net pockets', () => {
     expect(cuesFor(events).map((c) => c.kind)).toEqual(['drop']);
     expect(hasNets('snooker-12ft')).toBe(true);
     expect(hasNets('american-pool-9ft')).toBe(false);
+  });
+});
+
+describe('snooker recordings', () => {
+  it('play on the snooker table only', () => {
+    expect(soundSet('snooker-12ft')).toBe('snooker');
+    expect(soundSet('english-pool-7ft')).toBe('pool');
+    expect(soundSet('chinese-8ball-9ft')).toBe('pool');
+  });
+
+  it('pick soft takes for gentle hits and hard ones for firm hits', () => {
+    expect(wantHard(0.1, () => 0)).toBe(false);
+    expect(wantHard(0.9, () => 0.999)).toBe(true);
+    // In between, a mix.
+    expect(wantHard(0.55, () => 0.2)).toBe(true);
+    expect(wantHard(0.55, () => 0.8)).toBe(false);
+  });
+
+  it('a pot is soft or hard by how fast the ball last hit something', () => {
+    const pot = (speed: number) =>
+      cuesFor(
+        [
+          { type: 'ball', t: 0.5, a: 'cue', b: 'red1', speed },
+          { type: 'pocket', t: 1.1, ball: 'red1', pocket: 'tl' },
+        ] as PhysicsEvent[],
+        true,
+      ).find((c) => c.kind === 'net')!;
+    expect(pot(0.3).force).toBeLessThan(pot(3).force);
+    expect(pot(0.3).gain).toBeLessThan(pot(3).gain);
+  });
+
+  it('names a file for every take, and every file is there', () => {
+    const dir = resolve(__dirname, '../../public');
+    for (const set of ['pool', 'snooker'] as const)
+      for (const kind of Object.keys(SAMPLES[set]) as SoundKind[]) {
+        const files = sampleFiles(set, kind);
+        expect(files.length).toBeGreaterThan(0);
+        for (const f of files) expect(existsSync(resolve(dir, f.path)), f.path).toBe(true);
+      }
+    expect(sampleFiles('snooker', 'net').filter((f) => f.hard).length).toBe(12);
   });
 });

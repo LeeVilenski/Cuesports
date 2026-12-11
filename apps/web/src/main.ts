@@ -88,7 +88,7 @@ import {
   type ShotRecord,
 } from './game/record';
 import { openStore } from './game/store';
-import { cuesFor, due, hasNets, type SoundCue } from './audio/cues';
+import { cuesFor, due, hasNets, soundSet, type SoundCue } from './audio/cues';
 import { DEFAULT_SOUND, Sound, type SoundSettings } from './audio/sound';
 import { addMatch, clearances, emptyStats, percent, visitTotals, whitewashes } from './game/stats';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
@@ -1267,6 +1267,7 @@ function startPlayback(): void {
   playing = pending.result;
   playT = 0;
   shotCues = cuesFor(playing.events, hasNets(game.table.id));
+  sound.useSet(soundSet(game.table.id));
   // Just before the strike (t = 0), so it is due on the first frame and isn't taken for a jump.
   heardTo = -1e-3;
   phase = 'playing';
