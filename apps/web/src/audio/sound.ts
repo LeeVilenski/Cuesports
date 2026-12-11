@@ -24,6 +24,25 @@ export const SAMPLES: Record<SoundSet, Partial<Record<SoundKind, TakeCounts>>> =
   },
 };
 
+/**
+ * Kinds a set plays with another kind's recordings. The snooker set has nothing else: a jaw is
+ * cushion rubber, and a ball hitting the leather at the back of a pocket is a dull cushion-like
+ * knock, so neither falls back to the older pool or synthesised sounds.
+ */
+const SAME_AS: Record<SoundSet, Partial<Record<SoundKind, SoundKind>>> = {
+  pool: {},
+  snooker: { jaw: 'cushion', knock: 'cushion' },
+};
+
+/**
+ * Where a set's kind looks for takes, in order. The pool set falls back to the synthesised
+ * sounds; the snooker set only ever plays its own recordings (silent until they load).
+ */
+export function takeKeys(set: SoundSet, kind: SoundKind): string[] {
+  if (set === 'snooker') return [`snooker/${SAME_AS.snooker[kind] ?? kind}`];
+  return [`pool/${kind}`, `synth/${kind}`];
+}
+
 /** The files of a set's kind, each marked soft, hard or neither. */
 export function sampleFiles(set: SoundSet, kind: SoundKind): { path: string; hard?: boolean }[] {
   const n = SAMPLES[set][kind];
@@ -220,12 +239,12 @@ export class Sound {
   }
 
   /**
-   * One of the kind's takes from the table's set (else the pool set, else the synthesised one):
+   * One of the kind's takes from the table's set (see takeKeys):
    * soft or hard to suit the hit where the set has both, and not the same one twice running
    * where there is a choice.
    */
   private take(kind: SoundKind, force: number): Take | undefined {
-    const key = [`${this.set}/${kind}`, `pool/${kind}`, `synth/${kind}`].find((k) => this.buffers.has(k));
+    const key = takeKeys(this.set, kind).find((k) => this.buffers.has(k));
     const takes = key ? this.buffers.get(key)! : [];
     if (!takes.length) return undefined;
     const hard = wantHard(force);
