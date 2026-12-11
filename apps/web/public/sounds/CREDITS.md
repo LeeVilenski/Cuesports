@@ -10,4 +10,18 @@ filtered and level-matched for the game.
 | `drop-1` | [B_1 pool ball falling](https://freesound.org/people/Yarmonics/sounds/441857/) | Stuart Bowditch (Yarmonics) |
 | `drop-2`, `drop-3` | [Pool Ball Sinking](https://freesound.org/people/ChloePieterse/sounds/763601/) | ChloePieterse |
 
-Cushion, jaw and miscue sounds are synthesised (`src/audio/synth.ts`).
+## Snooker table (`snooker/`)
+
+Recorded at a local snooker club for this game, then trimmed, noise-reduced and level-matched.
+Each kind has soft and hard takes, picked by how hard the hit is.
+
+| Files | What |
+| --- | --- |
+| `strike-soft-*`, `strike-hard-*` | Cue tip on the cue ball |
+| `click-soft-*`, `click-hard-*` | Ball on ball |
+| `miscue-*` | Miscues |
+| `cushion-soft-*`, `cushion-hard-*` | A ball into a cushion |
+| `net-soft-*`, `net-hard-*` | A pot: through the pocket into the net |
+
+The jaw, the knock against a pocket's leather and, on other tables, the cushion and miscue
+sounds are synthesised (`src/audio/synth.ts`).

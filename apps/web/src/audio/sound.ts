@@ -1,15 +1,55 @@
-import type { SoundCue, SoundKind } from './cues';
+import type { SoundCue, SoundKind, SoundSet } from './cues';
 import { synth } from './synth';
 
 /** At most this many sounds at once; the quietest go first (a break has dozens of clicks). */
 const VOICES = 24;
 
+/** How many takes of a kind: untagged, or split into soft and hard hits. */
+type TakeCounts = number | { soft: number; hard: number };
+
 /**
- * Recorded sounds (public/sounds, CC0 recordings of real tables; see CREDITS.md there), several
- * takes of each so a run of clicks doesn't repeat itself. Kinds missing here, or not loaded yet,
- * use the synthesised sound.
+ * Recorded sounds (public/sounds; see CREDITS.md there), several takes of each so a run of
+ * clicks doesn't repeat itself. The pool set is CC0 recordings of pool tables; the snooker set
+ * was recorded at a snooker club, with soft and hard takes. A kind the table's set lacks, or
+ * that hasn't loaded yet, falls back to the pool set and then to the synthesised sound.
  */
-const SAMPLES: Partial<Record<SoundKind, number>> = { click: 5, strike: 3, drop: 3 };
+export const SAMPLES: Record<SoundSet, Partial<Record<SoundKind, TakeCounts>>> = {
+  pool: { click: 5, strike: 3, drop: 3 },
+  snooker: {
+    strike: { soft: 7, hard: 6 },
+    click: { soft: 7, hard: 7 },
+    miscue: 6,
+    cushion: { soft: 6, hard: 9 },
+    net: { soft: 12, hard: 12 },
+  },
+};
+
+/** The files of a set's kind, each marked soft, hard or neither. */
+export function sampleFiles(set: SoundSet, kind: SoundKind): { path: string; hard?: boolean }[] {
+  const n = SAMPLES[set][kind];
+  if (n === undefined) return [];
+  const dir = set === 'pool' ? 'sounds/' : `sounds/${set}/`;
+  const files = (count: number, tag?: 'soft' | 'hard') =>
+    Array.from({ length: count }, (_, i) => ({
+      path: `${dir}${kind}-${tag ? `${tag}-` : ''}${i + 1}.wav`,
+      ...(tag ? { hard: tag === 'hard' } : {}),
+    }));
+  return typeof n === 'number' ? files(n) : [...files(n.soft, 'soft'), ...files(n.hard, 'hard')];
+}
+
+/**
+ * Whether to play a hard take for a hit of this force (0–1). In between the two it's a matter
+ * of chance, so mid-strength hits mix both rather than flip at one speed.
+ */
+export function wantHard(force: number, random = Math.random): boolean {
+  const p = Math.min(1, Math.max(0, (force - 0.35) / 0.4));
+  return random() < p;
+}
+
+interface Take {
+  buffer: AudioBuffer;
+  hard?: boolean;
+}
 
 /** The music (public/music, CC0 tracks; see CREDITS.md there), played in a shuffled loop. */
 export const TRACKS = [
@@ -54,9 +94,12 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private fx: GainNode | null = null;
   private musicGain: GainNode | null = null;
-  /** Each kind's takes: the synthesised one until the recordings arrive. */
-  private buffers = new Map<SoundKind, AudioBuffer[]>();
-  private lastTake = new Map<SoundKind, AudioBuffer>();
+  /** Takes by `set/kind`, with the synthesised ones under `synth/kind`. */
+  private buffers = new Map<string, Take[]>();
+  private lastTake = new Map<string, Take>();
+  /** The current table's recordings, and the sets loading or loaded. */
+  private set: SoundSet = 'pool';
+  private loaded = new Set<SoundSet>();
   private voices: { src: AudioBufferSourceNode; gain: number; end: number }[] = [];
   /** The app is in the background: everything stays silent until it comes back. */
   private hidden = false;
@@ -106,31 +149,38 @@ export class Sound {
       const data = synth(kind, ctx.sampleRate);
       const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
       b.copyToChannel(data as Float32Array<ArrayBuffer>, 0);
-      this.buffers.set(kind, [b]);
+      this.buffers.set(`synth/${kind}`, [{ buffer: b }]);
     }
-    void this.loadSamples(ctx);
+    // Every set, so the first shot on any table already has its own sounds (they're small).
+    for (const set of Object.keys(SAMPLES) as SoundSet[]) this.load(set);
     this.setupMusic(ctx);
     this.apply();
   }
 
-  private async loadSamples(ctx: AudioContext): Promise<void> {
-    await Promise.all(
-      Object.entries(SAMPLES).map(async ([kind, n]) => {
-        const takes = await Promise.all(
-          Array.from({ length: n }, (_, i) =>
-            fetch(asset(`sounds/${kind}-${i + 1}.wav`))
-              .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
-              // The callback form: older Safari has no promise from decodeAudioData.
-              .then(
-                (data) => new Promise<AudioBuffer>((ok, fail) => void ctx.decodeAudioData(data, ok, fail)),
-              )
-              .catch(() => null),
-          ),
-        );
-        const got = takes.filter((b): b is AudioBuffer => b !== null);
-        if (got.length) this.buffers.set(kind as SoundKind, got);
-      }),
-    );
+  /** The table's sound set. */
+  useSet(set: SoundSet): void {
+    this.set = set;
+  }
+
+  private load(set: SoundSet): void {
+    const ctx = this.ctx;
+    if (!ctx || this.loaded.has(set)) return;
+    this.loaded.add(set);
+    for (const kind of Object.keys(SAMPLES[set]) as SoundKind[]) {
+      void Promise.all(
+        sampleFiles(set, kind).map(({ path, hard }) =>
+          fetch(asset(path))
+            .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.statusText))))
+            // The callback form: older Safari has no promise from decodeAudioData.
+            .then((data) => new Promise<AudioBuffer>((ok, fail) => void ctx.decodeAudioData(data, ok, fail)))
+            .then((buffer): Take => (hard === undefined ? { buffer } : { buffer, hard }))
+            .catch(() => null),
+        ),
+      ).then((takes) => {
+        const got = takes.filter((t): t is Take => t !== null);
+        if (got.length) this.buffers.set(`${set}/${kind}`, got);
+      });
+    }
   }
 
   get ready(): boolean {
@@ -169,21 +219,29 @@ export class Sound {
     this.syncMusic();
   }
 
-  /** One of the kind's takes, not the same one twice running where there is a choice. */
-  private take(kind: SoundKind): AudioBuffer | undefined {
-    const takes = this.buffers.get(kind);
-    if (!takes?.length) return undefined;
-    const last = this.lastTake.get(kind);
-    const pool = takes.length > 1 ? takes.filter((b) => b !== last) : takes;
-    const b = pool[Math.floor(Math.random() * pool.length)]!;
-    this.lastTake.set(kind, b);
-    return b;
+  /**
+   * One of the kind's takes from the table's set (else the pool set, else the synthesised one):
+   * soft or hard to suit the hit where the set has both, and not the same one twice running
+   * where there is a choice.
+   */
+  private take(kind: SoundKind, force: number): Take | undefined {
+    const key = [`${this.set}/${kind}`, `pool/${kind}`, `synth/${kind}`].find((k) => this.buffers.has(k));
+    const takes = key ? this.buffers.get(key)! : [];
+    if (!takes.length) return undefined;
+    const hard = wantHard(force);
+    const suited = takes.filter((t) => t.hard === undefined || t.hard === hard);
+    const fit = suited.length ? suited : takes;
+    const last = this.lastTake.get(key!);
+    const pool = fit.length > 1 ? fit.filter((t) => t !== last) : fit;
+    const t = pool[Math.floor(Math.random() * pool.length)]!;
+    this.lastTake.set(key!, t);
+    return t;
   }
 
   play(cue: SoundCue): void {
     const ctx = this.ctx;
-    const buffer = this.take(cue.kind);
-    if (!ctx || !buffer || !this.fx || ctx.state !== 'running' || cue.gain <= 0) return;
+    const take = this.take(cue.kind, cue.force);
+    if (!ctx || !take || !this.fx || ctx.state !== 'running' || cue.gain <= 0) return;
     const now = ctx.currentTime;
     this.voices = this.voices.filter((v) => v.end > now);
     if (this.voices.length >= VOICES) {
@@ -193,6 +251,7 @@ export class Sound {
       quietest.src.stop();
       this.voices.splice(this.voices.indexOf(quietest), 1);
     }
+    const buffer = take.buffer;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     // A touch of variation between otherwise identical hits.
@@ -201,8 +260,9 @@ export class Sound {
     const g = ctx.createGain();
     g.gain.value = cue.gain;
     let out: AudioNode = src;
-    if (cue.kind === 'click' && cue.gain < 0.8) {
-      // Gentle contacts are duller as well as quieter, not just a turned-down crack.
+    if (cue.kind === 'click' && cue.gain < 0.8 && take.hard !== false) {
+      // Gentle contacts are duller as well as quieter, not just a turned-down crack (a soft
+      // recording is already dull; a hard one, playing for a gentle hit, needs it).
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
       lp.frequency.value = 2500 + 14000 * cue.gain * cue.gain;
