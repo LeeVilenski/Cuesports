@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cueFor, cuesFor, due, hasNets, loudness, QUIET, soundSet, type SoundKind } from './cues';
-import { SAMPLES, sampleFiles, wantHard } from './sound';
+import { SAMPLES, sampleFiles, takeKeys, wantHard } from './sound';
 
 describe('sound cues', () => {
   it('gets louder with impact speed, silent when settling', () => {
@@ -114,5 +114,20 @@ describe('snooker recordings', () => {
         for (const f of files) expect(existsSync(resolve(dir, f.path)), f.path).toBe(true);
       }
     expect(sampleFiles('snooker', 'net').filter((f) => f.hard).length).toBe(12);
+  });
+});
+
+describe('snooker table sounds', () => {
+  it('only ever come from the club recordings', () => {
+    const kinds: SoundKind[] = ['strike', 'miscue', 'click', 'cushion', 'jaw', 'knock', 'net'];
+    for (const kind of kinds) {
+      const keys = takeKeys('snooker', kind);
+      expect(keys).toHaveLength(1);
+      const [set, recorded] = keys[0]!.split('/') as ['snooker', SoundKind];
+      expect(set).toBe('snooker');
+      expect(SAMPLES.snooker[recorded], kind).toBeDefined();
+    }
+    // Pool tables still fall back to the synthesised sounds.
+    expect(takeKeys('pool', 'cushion')).toEqual(['pool/cushion', 'synth/cushion']);
   });
 });

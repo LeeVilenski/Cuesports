@@ -23,5 +23,5 @@ Each kind has soft and hard takes, picked by how hard the hit is.
 | `cushion-soft-*`, `cushion-hard-*` | A ball into a cushion |
 | `net-soft-*`, `net-hard-*` | A pot: through the pocket into the net |
 
-The jaw, the knock against a pocket's leather and, on other tables, the cushion and miscue
-sounds are synthesised (`src/audio/synth.ts`).
+On the snooker table the jaws and the knock against a pocket's leather use the cushion takes.
+On other tables the cushion, jaw, knock and miscue sounds are synthesised (`src/audio/synth.ts`).

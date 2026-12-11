@@ -4,8 +4,8 @@ import type { SoundKind } from './cues';
  * The sounds, made from scratch rather than recorded: decaying tones for the ring of the balls,
  * filtered noise for contact, low thumps for cushions and pockets. Each returns mono samples at
  * the given rate, peak at most 1. Seeded, so every click sounds the same. The recordings in
- * public/sounds replace the click, strike and drop once loaded (and, on the snooker table, the
- * miscue, cushion and net too); these stand in until then. The jaw and the knock are always these.
+ * public/sounds replace the click, strike and drop once loaded; these stand in until then. The
+ * snooker table never plays these: it has recordings for every kind.
  */
 
 function noise(seed: number): () => number {
