@@ -84,7 +84,7 @@ export function cueFor(e: PhysicsEvent, nets = false, lastSpeed?: number): Sound
       // The event carries no speed: the ball's last impact stands in for how fast it arrives.
       const force = lastSpeed === undefined ? 0.5 : loudness(lastSpeed, 3);
       return nets
-        ? { kind: 'net', t: e.t, gain: 0.55 + 0.3 * force, pitch: 1, force }
+        ? { kind: 'net', t: e.t, gain: 0.35 + 0.6 * force, pitch: 1, force }
         : { kind: 'drop', t: e.t, gain: 0.8, pitch: 1, force };
     }
     default:
