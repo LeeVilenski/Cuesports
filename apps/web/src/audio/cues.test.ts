@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cueFor, cuesFor, due, hasNets, loudness, QUIET, soundSet, type SoundKind } from './cues';
-import { SAMPLES, sampleFiles, takeKeys, wantHard } from './sound';
+import { SAMPLES, SET_LEVEL, sampleFiles, takeKeys, wantHard } from './sound';
 
 describe('sound cues', () => {
   it('gets louder with impact speed, silent when settling', () => {
@@ -129,5 +129,21 @@ describe('snooker table sounds', () => {
     }
     // Pool tables still fall back to the synthesised sounds.
     expect(takeKeys('pool', 'cushion')).toEqual(['pool/cushion', 'synth/cushion']);
+  });
+});
+
+describe('snooker levels', () => {
+  it('plays cushions at 60%, and a hard pot much louder than a gentle one', () => {
+    expect(SET_LEVEL.snooker.cushion).toBe(0.6);
+    expect(SET_LEVEL.pool.cushion).toBeUndefined();
+    const pot = (speed: number) =>
+      cuesFor(
+        [
+          { type: 'cushion', t: 1, ball: 'red1', segment: 's', kind: 'pocket', speed },
+          { type: 'pocket', t: 1.05, ball: 'red1', pocket: 'tl' },
+        ] as PhysicsEvent[],
+        true,
+      ).find((c) => c.kind === 'net')!;
+    expect(pot(4).gain / pot(0.1).gain).toBeGreaterThan(1.7);
   });
 });

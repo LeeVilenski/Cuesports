@@ -35,6 +35,16 @@ const SAME_AS: Record<SoundSet, Partial<Record<SoundKind, SoundKind>>> = {
 };
 
 /**
+ * Each set's level for a kind, on top of the cue's own gain. The snooker cushion recordings
+ * are big next to the rest, so cushions and jaws play at 60%. A knock against the pocket's
+ * leather uses the same recordings but is the slam of a hard pot, so it plays louder.
+ */
+export const SET_LEVEL: Record<SoundSet, Partial<Record<SoundKind, number>>> = {
+  pool: {},
+  snooker: { cushion: 0.6, jaw: 0.6, knock: 1.25 },
+};
+
+/**
  * Where a set's kind looks for takes, in order. The pool set falls back to the synthesised
  * sounds; the snooker set only ever plays its own recordings (silent until they load).
  */
@@ -277,7 +287,7 @@ export class Sound {
     const pitch = cue.pitch * (0.98 + Math.random() * 0.04);
     src.playbackRate.value = pitch;
     const g = ctx.createGain();
-    g.gain.value = cue.gain;
+    g.gain.value = cue.gain * (SET_LEVEL[this.set][cue.kind] ?? 1);
     let out: AudioNode = src;
     if (cue.kind === 'click' && cue.gain < 0.8 && take.hard !== false) {
       // Gentle contacts are duller as well as quieter, not just a turned-down crack (a soft
