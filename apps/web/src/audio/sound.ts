@@ -127,7 +127,7 @@ export class Sound {
   private buffers = new Map<string, Take[]>();
   private lastTake = new Map<string, Take>();
   /** The current table's recordings, and the sets loading or loaded. */
-  private set: SoundSet = 'pool';
+  private soundSet: SoundSet = 'pool';
   private loaded = new Set<SoundSet>();
   private voices: { src: AudioBufferSourceNode; gain: number; end: number }[] = [];
   /** The app is in the background: everything stays silent until it comes back. */
@@ -188,7 +188,7 @@ export class Sound {
 
   /** The table's sound set. */
   useSet(set: SoundSet): void {
-    this.set = set;
+    this.soundSet = set;
   }
 
   private load(set: SoundSet): void {
@@ -254,7 +254,7 @@ export class Sound {
    * where there is a choice.
    */
   private take(kind: SoundKind, force: number): Take | undefined {
-    const key = takeKeys(this.set, kind).find((k) => this.buffers.has(k));
+    const key = takeKeys(this.soundSet, kind).find((k) => this.buffers.has(k));
     const takes = key ? this.buffers.get(key)! : [];
     if (!takes.length) return undefined;
     const hard = wantHard(force);
@@ -287,7 +287,7 @@ export class Sound {
     const pitch = cue.pitch * (0.98 + Math.random() * 0.04);
     src.playbackRate.value = pitch;
     const g = ctx.createGain();
-    g.gain.value = cue.gain * (SET_LEVEL[this.set][cue.kind] ?? 1);
+    g.gain.value = cue.gain * (SET_LEVEL[this.soundSet][cue.kind] ?? 1);
     let out: AudioNode = src;
     if (cue.kind === 'click' && cue.gain < 0.8 && take.hard !== false) {
       // Gentle contacts are duller as well as quieter, not just a turned-down crack (a soft
