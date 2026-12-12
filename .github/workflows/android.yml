@@ -68,31 +68,42 @@ jobs:
           bubblewrap update --skipVersionUpgrade
           echo "Version $name (code $GITHUB_RUN_NUMBER)" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      # Gradle and the signing tools are run directly: Bubblewrap's own build command fails on the
+      # amount of output a first Gradle run prints.
       - name: Build
+        working-directory: build-android
+        run: ./gradlew --no-daemon --quiet assembleRelease bundleRelease
+
+      - name: Sign
         working-directory: build-android
         env:
           UPLOAD_KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$UPLOAD_KEYSTORE" ]; then
-            echo "$UPLOAD_KEYSTORE" | base64 -d > upload.keystore
-            bubblewrap build
-            echo "Signed with the upload key. SHA-256 fingerprint:" >> "$GITHUB_STEP_SUMMARY"
-            keytool -list -v -keystore upload.keystore -alias upload -storepass "$BUBBLEWRAP_KEYSTORE_PASSWORD" \
-              | grep 'SHA256:' | sed 's/.*SHA256: //' | tee -a "$GITHUB_STEP_SUMMARY"
-            rm upload.keystore
-          else
+          bt="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          mkdir -p out
+          "$bt/zipalign" -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          if [ -z "$UPLOAD_KEYSTORE" ]; then
             echo "::warning::No upload key in the repository secrets: this is an unsigned test build, not for Play."
-            bubblewrap build --skipSigning
-            mv app/build/outputs/bundle/release/app-release.aab app-release-bundle.aab
+            mv aligned.apk out/app-release-unsigned.apk
+            mv app/build/outputs/bundle/release/app-release.aab out/app-release-unsigned.aab
+            exit 0
           fi
+          echo "$UPLOAD_KEYSTORE" | base64 -d > upload.keystore
+          trap 'rm -f upload.keystore' EXIT
+          "$bt/apksigner" sign --ks upload.keystore --ks-key-alias upload \
+            --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out out/app-release-signed.apk aligned.apk
+          jarsigner -keystore upload.keystore -storepass:env KS_PASS -keypass:env KEY_PASS \
+            -signedjar out/app-release-bundle.aab app/build/outputs/bundle/release/app-release.aab upload
+          {
+            echo "Signed with the upload key. SHA-256 fingerprint:"
+            keytool -list -v -keystore upload.keystore -alias upload -storepass:env KS_PASS \
+              | grep 'SHA256:' | sed 's/.*SHA256: //'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
           name: cuesports-android-${{ github.run_number }}
-          path: |
-            build-android/app-release-bundle.aab
-            build-android/app-release-signed.apk
-            build-android/app-release-unsigned-aligned.apk
+          path: build-android/out/
           if-no-files-found: error
