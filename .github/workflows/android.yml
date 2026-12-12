@@ -47,7 +47,10 @@ jobs:
           npm install -g @bubblewrap/cli@${BUBBLEWRAP_VERSION}
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;${BUILD_TOOLS}" "platforms;${PLATFORM}" > /dev/null
-          # Point Bubblewrap at the runner's JDK and SDK so it never offers to download them.
+          # Point Bubblewrap at the runner's JDK and SDK so it never offers to download them. It checks
+          # for the SDK tools in <sdk>/bin, where its own installer puts them; the runner has them in
+          # <sdk>/cmdline-tools/latest/bin.
+          [ -e "$ANDROID_HOME/bin" ] || ln -s cmdline-tools/latest/bin "$ANDROID_HOME/bin"
           mkdir -p ~/.bubblewrap
           printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.bubblewrap/config.json
 
