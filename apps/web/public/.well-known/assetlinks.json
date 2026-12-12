@@ -4,7 +4,10 @@
     "target": {
       "namespace": "android_app",
       "package_name": "app.vercel.cuesports.twa",
-      "sha256_cert_fingerprints": []
+      "sha256_cert_fingerprints": [
+        "77:BE:0F:A8:C7:1A:E6:BC:1A:30:83:07:93:8C:E6:EA:A8:3F:87:04:EC:D6:6B:8D:58:63:7A:31:21:45:0F:CD",
+        "A9:D8:2E:36:73:AC:8B:C8:24:6B:5D:A7:42:16:9C:6D:F0:09:C9:59:AE:79:4D:07:2C:0C:4C:2A:E4:C4:5D:BA"
+      ]
     }
   }
 ]
