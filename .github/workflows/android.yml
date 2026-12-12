@@ -41,6 +41,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      # Keeps Gradle and the Android build's libraries between runs, so fewer are downloaded each time.
+      - uses: gradle/actions/setup-gradle@v4
 
       - name: Install Bubblewrap and Android SDK packages
         run: |
@@ -70,9 +72,14 @@ jobs:
 
       # Gradle and the signing tools are run directly: Bubblewrap's own build command fails on the
       # amount of output a first Gradle run prints.
+      # Bubblewrap's template still lists JCenter, which is retired; use Maven Central instead.
       - name: Build
         working-directory: build-android
-        run: ./gradlew --no-daemon --quiet assembleRelease bundleRelease
+        run: |
+          sed -i 's/jcenter()/mavenCentral()/' build.gradle
+          # Maven Central sometimes answers "too many requests"; one retry after a pause gets past it.
+          ./gradlew --no-daemon --quiet assembleRelease bundleRelease \
+            || { sleep 60; ./gradlew --no-daemon --quiet assembleRelease bundleRelease; }
 
       - name: Sign
         working-directory: build-android
