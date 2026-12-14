@@ -453,6 +453,14 @@ input {
   gap: 6px;
   min-width: 0;
   margin-inline: auto;
+  /* When the captions wrap under the scoreboard the row spans the whole top bar, over the top rail
+     and corner pockets: only its panels take taps, so the balls under the empty part stay
+     pickable. */
+  pointer-events: none;
+}
+
+.board-row > * {
+  pointer-events: auto;
 }
 
 .board-row > .scoreboard {
