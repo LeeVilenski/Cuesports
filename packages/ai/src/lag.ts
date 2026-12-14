@@ -6,8 +6,8 @@ import { skillWith, type Traits } from './skill';
 /**
  * The lag for the break: each player sends a ball from behind the head string to the foot cushion
  * and back, and the one that stops nearer the head cushion chooses who breaks (here: breaks). A lag
- * is lost by a ball that is potted, touches a side cushion, never reaches the foot cushion, or runs
- * into the other ball.
+ * is lost by a ball that is potted, touches a side cushion, never reaches the foot cushion, reaches
+ * it more than once, or runs into the other ball.
  */
 export interface LagOutcome {
   /** Whether the lag was a fair one. */
@@ -36,7 +36,10 @@ export function judgeLag(table: TableSpec, result: ShotResult, id: string): LagO
     if (e.type !== 'cushion' || e.ball !== id) continue;
     if (e.segment.startsWith('rail:top') || e.segment.startsWith('rail:bottom'))
       return fault('touched a side cushion');
-    if (e.segment.startsWith('rail:right')) foot = true;
+    if (e.segment.startsWith('rail:right')) {
+      if (foot) return fault('hit the far cushion twice');
+      foot = true;
+    }
   }
   if (!foot) return fault('never reached the far cushion');
   return { ok: true, distance };
@@ -72,7 +75,8 @@ export function lagShot(
     tip: { a: 0, b: 0 },
     speed,
   });
-  // Faster comes back further, until it hits the head cushion: find the pace by halving.
+  // Faster comes back further, until it hits the head cushion (and then may run the length of the
+  // table again, so a ball that reaches the head cushion counts as too fast): find the pace by halving.
   let lo = 0.5;
   let hi = 9;
   for (let i = 0; i < 18; i++) {
@@ -80,7 +84,9 @@ export function lagShot(
     const r = simulate(table, alone, shotAt(mid), { sampleRate: 0, maxTime: 60 });
     const end = r.final[0]!;
     const back = r.events.some((e) => e.type === 'cushion' && e.segment.startsWith('rail:right'));
-    if (!back || end.pos.x > want) lo = mid;
+    const head = r.events.some((e) => e.type === 'cushion' && e.segment.startsWith('rail:left'));
+    if (head) hi = mid;
+    else if (!back || end.pos.x > want) lo = mid;
     else hi = mid;
   }
   return withErrors(shotAt((lo + hi) / 2), skillWith(level, traits), new Rng(seed));
