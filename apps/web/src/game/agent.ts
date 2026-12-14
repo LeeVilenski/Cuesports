@@ -36,7 +36,7 @@ import {
   sponsorOffer,
 } from './economy';
 import { FORMATS, isTourEvent, MAJOR_FIELD, type TourEvent } from './tour-events';
-import { QSCHOOL_FIELD, tourDef, tourField, type TourId } from './roster';
+import { QSCHOOL_FIELD, tourDef, tourField, tourPlayer, type TourId } from './roster';
 import { featsOf, recordFeats } from './career-feats';
 import { formWord } from './players';
 import {
@@ -579,6 +579,122 @@ function drawTalk(state: CareerState, e: TourEvent, run?: CareerRun): string {
   return watch.trim();
 }
 
+/** How Joe puts each style across a table: what to expect, not the label on the card. */
+const STYLE_TALK: Record<string, readonly string[]> = {
+  'Heavy scorer': [
+    "Give them one chance and they'll score off it all day.",
+    'Miss and sit down: they score heavy.',
+  ],
+  'Safety specialist': [
+    "They'll tie you up all afternoon if you let them. Be patient with the safety.",
+    "Won't give you a thing. You'll have to earn every chance.",
+  ],
+  'Fast and fearless': [
+    "Quick and fearless: they'll go for everything. Let them, and wait for the miss.",
+    "Shoots first, thinks later. Don't get dragged into their pace.",
+  ],
+  'Grinds you down': [
+    "They'll make it long and ugly. Don't let it get to you.",
+    'A grinder. Expect a long one, and keep your head.',
+  ],
+  'Silky cue action': [
+    'Lovely cue action: the white goes where they want it. Make them take on hard balls.',
+    "Plays it pretty. Don't stand there admiring it.",
+  ],
+  'Long-pot merchant': [
+    "They'll pot from anywhere, so don't leave them anything long.",
+    "Nothing's safe from distance with them. Keep the white tight to a cushion.",
+  ],
+  'Tactical genius': [
+    "Clever player. They'll be two shots ahead of you, so think it through.",
+    "Sharp tactically. Don't get drawn into a chess match you can't win.",
+  ],
+  'Streaky but deadly': [
+    "When they're on, they're unplayable. When they're not, they're not. Make them wait.",
+    'Hot and cold. Catch them cold.',
+  ],
+  'Ice in the veins': [
+    "Nothing rattles them. Don't wait for them to crack, because they won't.",
+    "Big-match player. The tight frames won't bother them, so don't count on it.",
+  ],
+  'Never misses a short one': [
+    "Leave them anything close and it's gone. Keep it long.",
+    "Don't leave them a short one. They don't miss them.",
+  ],
+  'Old head, young legs': [
+    "Been around, knows every trick, and still has the eyesight. Don't let them settle.",
+    "Experienced. They won't beat themselves.",
+  ],
+  'Breaks like thunder': [
+    "Don't underestimate the break, mind. Phenomenal. They'll get two or three off it before you're out of the chair.",
+    "And watch the break: they hit it harder than anyone. Something's going in most times.",
+  ],
+};
+
+/** Games where the break spreads a full rack and something usually goes in. */
+const RACK_BREAK = new Set<MatchGame>([
+  'nine-ball',
+  'ten-ball',
+  'english',
+  'chinese-8ball',
+  'cowboy',
+  'slosh',
+]);
+
+/** How strong they are, in Joe's words: nothing to say below a decent pro. */
+function strengthTalk(rng: Rng, level: number): string {
+  if (level >= 6.5)
+    return pick(rng, ["One of the very best. You'll need your A-game.", 'World-class. No easy frames.']);
+  if (level >= 5.5) return pick(rng, ['Very strong.', 'Top player.', 'Very good player, this one.']);
+  if (level >= 4.5) return pick(rng, ['Decent pro.', 'Solid player.']);
+  return '';
+}
+
+/**
+ * Joe's read on the next opponent: how good, what they're happiest at, how they play. A straight-pool
+ * player who breaks like thunder gets a remark of their own: a straight-pool break is a safety.
+ */
+function scoutTalk(
+  rng: Rng,
+  style: string,
+  level: number,
+  specialty: MatchGame | undefined,
+  e: CareerEvent,
+): string {
+  const strong = strengthTalk(rng, level);
+  const home = specialty && specialty !== e.game ? gameName({ ...e, game: specialty }) : '';
+  const theirs = specialty && specialty === e.game;
+  // A big break only matters where the break pots balls: elsewhere it's just a hard hitter.
+  const lines =
+    style === 'Breaks like thunder' && !RACK_BREAK.has(e.game)
+      ? ["Hits the ball hard. Doesn't always know where the white's going, so keep it tight."]
+      : STYLE_TALK[style];
+  const play = lines ? pick(rng, lines) : `${style}, that one.`;
+  if (style === 'Breaks like thunder' && specialty === 'straight-pool' && home) {
+    return [
+      strong,
+      "A straight-pool player by trade, and that's a game where you don't even get to hit the break properly.",
+      "All that bottled up, so they take it out on a rack like this. Phenomenal break. Don't underestimate it.",
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+  const game = home
+    ? pick(rng, [`More of a ${home} player, really,`, `They'd sooner be playing ${home},`])
+    : theirs
+      ? pick(rng, [
+          'And this is their game, too.',
+          `${gameName(e)[0]!.toUpperCase()}${gameName(e).slice(1)}'s their best game.`,
+        ])
+      : '';
+  // "More of a straight-pool player, really, but don't underestimate the break..."
+  const but = play.replace(/^And /, '');
+  const joined = home
+    ? `${game} but ${but[0]!.toLowerCase()}${but.slice(1)}`
+    : [game, play].filter(Boolean).join(' ');
+  return [strong, joined].filter(Boolean).join(' ');
+}
+
 /** Joe's line after a match you won, before the next round. */
 export function betweenRounds(state: CareerState, seed: number, stat?: string): string[] {
   const run = state.run;
@@ -640,13 +756,15 @@ export function betweenRounds(state: CareerState, seed: number, stat?: string): 
   ]);
   const { form } = matchLevel(state, run, opp);
   const word = formWord(form);
-  const style = `${o.style}, that one`;
+  // The card has their style, level and game as labels: Joe says what they mean.
+  const specialty = isTourEvent(e) ? tourPlayer(opp.id)?.specialty : undefined;
+  const scout = scoutTalk(rng, o.style, opp.level, specialty, e);
   const about =
     word && form > 0
-      ? `${style}, and ${word} this week, so make them earn it.`
+      ? `${scout} And they're ${word} this week, so make them earn it.`
       : word
-        ? `${style}, though they've looked ${word} lately. Get on top of them early.`
-        : pick(rng, [`${style}.`, `${style}, so be ready for it.`]);
+        ? `${scout} They've looked ${word} lately, mind. Get on top of them early.`
+        : scout;
   const [w, l] = state.h2h[opp.id] ?? [0, 0];
   const history = isRival(state, opp.id)
     ? `And it's your rival: they've beaten you ${l} time${l === 1 ? '' : 's'} to your ${w}. Not today.`
