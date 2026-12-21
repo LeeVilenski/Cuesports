@@ -43,6 +43,11 @@ physics engine works.
   (majors; the Tour Finals in the arena). Settings has the room for practice and friendly matches. Lighting is
   baked into vertex colours and each room is merged into a few meshes, so even a full arena is cheap on a phone;
   anything hanging over the table hides when the camera rises past it.
+- **Referee voice:** a referee calls who breaks, fouls (with the points or the reason, ball in hand, free
+  ball), the running total of a snooker or billiards break, re-racks, and the end of each frame and the match.
+  Calls are joined from short recorded clips; any clip not yet recorded is spoken by the device's
+  text-to-speech voice. The lines to record are in [docs/referee-script.md](docs/referee-script.md). Settings has
+  its level (or Off).
 
 ## Playing the prototype
 

@@ -219,6 +219,8 @@ export class Match {
   winner: number | null = null;
   /** Set when the last shot or decision re-racked the balls (an illegal break, say). */
   reracked = false;
+  /** Re-racks so far this match (not saved: the referee only needs to notice a new one). */
+  reracks = 0;
   /** Everything played so far, for replays and stats. */
   readonly record: MatchRecord;
   private rng: Rng;
@@ -483,6 +485,7 @@ export class Match {
     this.startRack();
     this.message = `${message} ${this.message}`;
     this.reracked = true;
+    this.reracks++;
   }
 
   /**

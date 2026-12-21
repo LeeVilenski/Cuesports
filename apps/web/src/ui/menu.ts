@@ -2573,7 +2573,7 @@ export class Menu {
       : ` · at least ${gbp(next)}${now ? ` (${gbp(now)} now)` : ''}`;
   }
 
-  /** Effects and music levels, saved as they change. */
+  /** Effects, music and referee levels, saved as they change. */
   private soundFields(): HTMLElement[] {
     const s = this.cb.sound();
     const levels = [
@@ -2585,7 +2585,7 @@ export class Menu {
     // The nearest level to a saved value.
     const near = (v: number) =>
       levels.reduce((a, b) => (Math.abs(Number(b.value) - v) < Math.abs(Number(a.value) - v) ? b : a)).value;
-    const set = (k: 'effects' | 'music') => (v: string) => {
+    const set = (k: 'effects' | 'music' | 'referee') => (v: string) => {
       s[k] = Number(v);
       s.muted = false;
       this.cb.onSound({ ...s });
@@ -2593,6 +2593,7 @@ export class Menu {
     return [
       this.field('Effects', segmented('Sound effects', levels, near(s.effects), set('effects')).el),
       this.field('Music', segmented('Music', levels, near(s.music), set('music')).el),
+      this.field('Referee', segmented('Referee voice', levels, near(s.referee), set('referee')).el),
     ];
   }
 

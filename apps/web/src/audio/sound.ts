@@ -97,10 +97,15 @@ export interface SoundSettings {
   /** 0–1. */
   effects: number;
   music: number;
+  /** The referee's voice; 0 is off. */
+  referee: number;
   muted: boolean;
 }
 
-export const DEFAULT_SOUND: SoundSettings = { effects: 0.8, music: 0.35, muted: false };
+export const DEFAULT_SOUND: SoundSettings = { effects: 0.8, music: 0.35, referee: 0.8, muted: false };
+
+/** While the referee speaks the music drops to this share of its level. */
+const DUCKED = 0.35;
 
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
@@ -123,6 +128,8 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private fx: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private voiceGain: GainNode | null = null;
+  private ducked = false;
   /** Takes by `set/kind`, with the synthesised ones under `synth/kind`. */
   private buffers = new Map<string, Take[]>();
   private lastTake = new Map<string, Take>();
@@ -163,8 +170,10 @@ export class Sound {
     const ctx = this.ctx;
     this.fx = ctx.createGain();
     this.musicGain = ctx.createGain();
+    this.voiceGain = ctx.createGain();
     this.fx.connect(ctx.destination);
     this.musicGain.connect(ctx.destination);
+    this.voiceGain.connect(ctx.destination);
     for (const kind of [
       'click',
       'strike',
@@ -212,6 +221,30 @@ export class Sound {
     }
   }
 
+  /** Where the referee's clips play, once the context exists and is running. */
+  voiceOut(): { ctx: AudioContext; node: AudioNode } | null {
+    const ctx = this.ctx;
+    if (!ctx || !this.voiceGain || ctx.state !== 'running' || this.hidden) return null;
+    return { ctx, node: this.voiceGain };
+  }
+
+  /** The referee's level, 0–1, with mute and the app in the background taken into account. */
+  get voiceLevel(): number {
+    return this.settings.muted || this.hidden ? 0 : this.settings.referee;
+  }
+
+  /** The referee's decoder context, created on the first touch. */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
+  /** Turns the music down while the referee speaks. */
+  duck(on: boolean): void {
+    if (on === this.ducked) return;
+    this.ducked = on;
+    this.apply();
+  }
+
   get ready(): boolean {
     return this.ctx !== null && this.ctx.state === 'running';
   }
@@ -244,7 +277,13 @@ export class Sound {
     if (!this.fx || !this.musicGain || !this.ctx) return;
     const on = this.settings.muted ? 0 : 1;
     this.fx.gain.setTargetAtTime(this.settings.effects * on, this.ctx.currentTime, 0.02);
-    this.musicGain.gain.setTargetAtTime(this.settings.music * MUSIC_LEVEL * on, this.ctx.currentTime, 0.3);
+    const duck = this.ducked ? DUCKED : 1;
+    this.musicGain.gain.setTargetAtTime(
+      this.settings.music * MUSIC_LEVEL * on * duck,
+      this.ctx.currentTime,
+      this.ducked ? 0.08 : 0.4,
+    );
+    this.voiceGain?.gain.setTargetAtTime(this.settings.referee * on, this.ctx.currentTime, 0.02);
     this.syncMusic();
   }
 

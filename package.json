@@ -17,6 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "golden:update": "UPDATE_GOLDEN=1 vitest run packages/physics/src/golden.test.ts",
+    "referee:script": "UPDATE_SCRIPT=1 vitest run apps/web/src/audio/referee-script.test.ts",
+    "referee:clips": "node tools/referee/clips.mjs",
     "e2e": "pnpm --filter @cuesports/web e2e"
   },
   "devDependencies": {

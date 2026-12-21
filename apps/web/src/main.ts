@@ -90,6 +90,8 @@ import {
 import { openStore } from './game/store';
 import { cuesFor, due, hasNets, soundSet, type SoundCue } from './audio/cues';
 import { DEFAULT_SOUND, Sound, type SoundSettings } from './audio/sound';
+import { phrase, rackEndCalls, rackStartCalls, shotCalls, type Call } from './audio/referee';
+import { RefereeVoice } from './audio/referee-voice';
 import { addMatch, clearances, emptyStats, percent, visitTotals, whitewashes } from './game/stats';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
 import { eligibility } from './game/season';
@@ -736,6 +738,15 @@ function openMatch(m: Match, staged?: { opened: boolean }): void {
   lagging = null;
   targetRings.visible = false;
   match = m;
+  referee.stop();
+  refPending = [];
+  refHeard = {
+    match: m.record.id,
+    rack: m.rack,
+    over: !!m.rackResult,
+    started: (m.rackRecord?.shots.length ?? 0) > 0,
+    reracks: m.reracks,
+  };
   // Each player gets their own look, chosen from their name.
   buildPlayers();
   matchHud.showResult(null);
@@ -844,6 +855,7 @@ function syncTurn(): void {
   else if (match.config.drill && match.notable && !match.rackResult)
     matchHud.say(match.message, 3500, 'Drill');
   status(`${match.config.players[t.player]} to play`);
+  refereeCalls(match);
   window.setTimeout(maybeAiTurn, 400);
   if (match.rackResult && match.config.drill) showDrillResult(match);
   else if (match.rackResult) {
@@ -1308,7 +1320,28 @@ function endPlayback(): void {
   const wasReplay = replaying;
   if (replaying || match) {
     if (match && !replaying && last) {
+      const shooter = match.turn.player;
+      const foulsBefore = match.turn.fouls;
+      const pointsBefore = match.framePoints?.points;
+      const blackBefore = respottedBlack(match);
       const judged = match.judge(decl, last.before, result, last.shot);
+      const pointsAfter = match.framePoints;
+      const gained = (p: number) => (pointsAfter?.points[p] ?? 0) - (pointsBefore?.[p] ?? 0);
+      refPending = shotCalls({
+        game: match.config.game,
+        players: match.config.players,
+        shooter,
+        shooterFouls: judged.fouls.length ? foulsBefore + 1 : 0,
+        fouls: judged.fouls,
+        miss: /Foul and a miss/.test(match.message),
+        scored: judged.fouls.length ? 0 : Math.max(0, gained(shooter)),
+        penalty: judged.fouls.length ? Math.max(0, gained(1 - shooter)) : 0,
+        breakTotal: pointsAfter?.break ?? null,
+        turn: match.turn,
+        respottedBlack: !blackBefore && respottedBlack(match),
+        reracked: match.reracked,
+        rackOver: !!match.rackResult,
+      });
       if (aiIntended && match.isAi(last.shooter)) {
         // Remember an escape that missed, in case the balls are put back.
         if (judged.fouls.some((f) => f.code === 'no-contact' || f.code === 'wrong-ball-first')) {
@@ -2074,10 +2107,66 @@ function applyProfile(p: Profile): void {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The referee
+
+/** The referee's calls for the last shot, said when the turn is shown. */
+let refPending: Call[] = [];
+/** What the referee has already called in this match: the rack, its start and its end. */
+let refHeard = { match: '', rack: 0, over: false, started: false, reracks: 0 };
+
+function respottedBlack(m: Match): boolean {
+  return m.isSnooker && !!(m.state as { respottedBlack?: boolean }).respottedBlack;
+}
+
+/**
+ * The referee speaks: the last shot's calls, then the rack's end, or who breaks a new rack. Not in
+ * drills, where there is nothing to referee.
+ */
+function refereeCalls(m: Match): void {
+  const calls = refPending;
+  refPending = [];
+  if (m.config.drill) return;
+  if (refHeard.match !== m.record.id || refHeard.rack !== m.rack)
+    refHeard = { match: m.record.id, rack: m.rack, over: false, started: false, reracks: m.reracks };
+  if (m.rackResult && !refHeard.over) {
+    refHeard.over = true;
+    calls.push(
+      ...rackEndCalls({
+        game: m.config.game,
+        players: m.config.players,
+        winner: m.rackResult.winner,
+        score: m.score,
+        raceTo: m.config.raceTo,
+        matchOver: m.winner !== null,
+      }),
+    );
+  } else if (m.reracks !== refHeard.reracks) {
+    // A re-rack keeps the rack's number (and its record): call it, and the break again.
+    calls.push([phrase('rerack')], ...rackStart(m));
+  } else if (!m.rackResult && !refHeard.started && !(m.rackRecord?.shots.length ?? 0)) {
+    calls.push(...rackStart(m));
+  }
+  refHeard.started = true;
+  refHeard.reracks = m.reracks;
+  referee.say(calls);
+}
+
+/** Who breaks the rack: "Frame three. Ana Ruiz to break off." */
+function rackStart(m: Match): Call[] {
+  return rackStartCalls({
+    game: m.config.game,
+    rack: m.rack,
+    breaker: m.config.players[m.breaker]!,
+    raceTo: m.config.raceTo,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Sound
 
 const SOUND_KEY = 'cuesports.sound';
 const sound = new Sound(loadSound());
+const referee = new RefereeVoice(sound);
 /** The shot's sounds, and how far into it they have been played. */
 let shotCues: SoundCue[] = [];
 let heardTo = 0;
@@ -2095,10 +2184,20 @@ function loadSound(): SoundSettings {
 
 // Browsers only start audio from a gesture: the first touch, click or key.
 for (const type of ['pointerdown', 'keydown'] as const)
-  window.addEventListener(type, () => sound.unlock(), { capture: true, passive: true });
+  window.addEventListener(
+    type,
+    () => {
+      sound.unlock();
+      void referee.load();
+    },
+    { capture: true, passive: true },
+  );
 // Go quiet when the app is minimised, the screen locks or another tab takes over; mobile
 // browsers otherwise keep the music playing in the background.
-document.addEventListener('visibilitychange', () => sound.setHidden(document.hidden));
+document.addEventListener('visibilitychange', () => {
+  sound.setHidden(document.hidden);
+  if (document.hidden) referee.stop();
+});
 window.addEventListener('pagehide', () => sound.setHidden(true));
 window.addEventListener('pageshow', () => sound.setHidden(document.hidden));
 

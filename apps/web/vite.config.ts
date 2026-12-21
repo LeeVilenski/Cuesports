@@ -30,7 +30,21 @@ export default defineConfig({
         // The sound effects are small and precached; the music (megabytes) is cached as each
         // track is first played, so it works offline from then on.
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,woff2,wav}'],
+        // The referee's recordings load after the first touch and are cached at runtime instead.
+        globIgnores: ['**/voice/**'],
         runtimeCaching: [
+          {
+            // The referee's recordings: cached as they load, refreshed when one is re-recorded,
+            // and the list of them kept fresh.
+            urlPattern: ({ url }) => url.pathname.includes('/voice/') && !url.pathname.endsWith('.json'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'voice', cacheableResponse: { statuses: [200] } },
+          },
+          {
+            urlPattern: ({ url }) => url.pathname.endsWith('/voice/referee/clips.json'),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'voice-list', cacheableResponse: { statuses: [200] } },
+          },
           {
             urlPattern: ({ url }) => url.pathname.includes('/music/') && url.pathname.endsWith('.mp3'),
             handler: 'CacheFirst',
