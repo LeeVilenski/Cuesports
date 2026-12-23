@@ -12,7 +12,7 @@ on desktop.
 |---|---|
 | Launch games | Snooker, English Pool (blackball), 9-ball, 10-ball |
 | Later games | English Billiards, 3-Cushion, Balkline, Russian Pyramid; then national and pub variants: Chinese 8-ball, straight pool, one-pocket, cowboy pool, slosh and more (see §4) |
-| Play modes | Vs AI, local pass-and-play, practice / trick shots. **No online multiplayer at launch** (but architecture should not preclude it) |
+| Play modes | Vs AI, local pass-and-play, practice / trick shots. No live online multiplayer at launch (but architecture should not preclude it); matches by link, turn by turn, need no server (`game/share.ts`) |
 | Single player | Quick match, career / tour mode, character customisation, stats & replays |
 | Rules | Official rulesets by default (WPBSA, WPA; **Ultimate Pool rules** for English pool), with the other rule variants available as toggles |
 | Hosting | Vercel (static PWA build, Git-connected preview and production deployments) |
@@ -233,7 +233,7 @@ players:
 | One-pocket | Each player is assigned one pocket, chosen at the break. Pots into other pockets are re-spotted |
 | Cowboy pool | Points for pots, cannons and in-offs on a pool table, a fixed finishing sequence, and a final in-off. This reuses the carom scoring from English Billiards |
 | Slosh | A pub game with its own ball values and scoring. Rules will be confirmed from a written source before it is built |
-| Further candidates | Bank pool, 7-ball, 6-ball, rotation, killer (a multi-player elimination game), and American 8-ball |
+| Further candidates | Bank pool, 7-ball, 6-ball, rotation, and American 8-ball |
 
 The `Ruleset` interface needs a few general features to cover these: point scoring per ball and per
 event, an assigned pocket for each player, re-racking mid-frame, and more than two players (for killer).
@@ -401,7 +401,7 @@ Each milestone ends with something playable or testable.
 | **M8** | Polish & release | Audio, quality tiers, performance pass on device matrix, accessibility, offline PWA hardening, onboarding tutorial |
 | **M9** | Billiards expansion | English Billiards, carom table + 3-Cushion, Balkline, Russian Pyramid (+ pocket-profile tuning), more venues |
 | **M10+** | National & pub variants | Chinese 8-ball, straight pool, one-pocket, cowboy pool, slosh, then further candidates (§4) |
-| **Later** | Optional | Final art (commissioned or packs), online play (deterministic lockstep or server-validated shots), replay sharing |
+| **Later** | Optional | Final art (commissioned or packs), live online play (deterministic lockstep or server-validated shots) |
 
 **Biggest risks to tackle early:**
 1. **Physics feel.** Realistic and enjoyable are not always the same. Tune in M1 and M2 with real-device

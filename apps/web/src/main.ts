@@ -80,6 +80,7 @@ import {
   expandBalls,
   firstContact,
   recordId,
+  reelOfHighlight,
   reelOfMatch,
   reelOfRack,
   specsOf,
@@ -141,6 +142,12 @@ import {
   type ChallengeRun,
   type ChallengeSpec,
 } from './game/challenges';
+import { dailyChallenge, dayKey, loadDaily, recordDaily, streak } from './game/daily';
+import { judgeKiller, newKiller, type KillerConfig, type KillerState } from './game/killer';
+import { matchLink, mergeRecord, readLink, sendLink, shotCount, shotLink, type LinkTurn } from './game/share';
+import { KillerBoard } from './ui/killer-board';
+import { toast } from './ui/kit';
+import { Loupe } from './render/loupe';
 import '@fontsource/barlow/500.css';
 import '@fontsource/barlow/600.css';
 import '@fontsource/barlow-condensed/700.css';
@@ -477,6 +484,14 @@ let showGuide = true;
 let guideSquirt = true;
 /** 3-cushion: the guide runs on to the first cushion and shows the rebound off it. */
 let cushionLine = true;
+/** The magnifier over the top view on small screens (Settings). */
+let loupeOn = true;
+const loupe = new Loupe();
+/** The power bar and spin ball on the left, for playing with the left thumb. */
+function setLefty(on: boolean): void {
+  document.documentElement.classList.toggle('lefty', on);
+  resize();
+}
 let shotCamMode: ShotCameraMode = 'cinematic';
 let shotCam: ShotCamera | null = null;
 let showPlayer = true;
@@ -495,8 +510,10 @@ let aiBusy = false;
 /** Bumped whenever the table is reset, so a computer turn from before can't act afterwards. */
 let aiTurnId = 0;
 /** The player at the table is the computer (inputs are ignored). */
-const aiTurn = (): boolean =>
-  !!match && match.isAi(match.turn.player) && !match.rackResult && match.winner === null;
+const aiTurn = (): boolean => !!match && notMine(match) && !match.rackResult && match.winner === null;
+/** The other player's turn, when they aren't holding this device: the computer, or a friend by link. */
+const notMine = (m: Match): boolean => m.isAi(m.turn.player) || awayTurn(m);
+const awayTurn = (m: Match): boolean => !!m.config.link && m.turn.player !== m.config.link.seat;
 /** The player's own call (10-ball); null means call automatically from the aim. */
 let manualCall: CallChoice = null;
 let autoCall: CallChoice = null;
@@ -639,7 +656,7 @@ function buildPlayers(): void {
   const look = (match ?? lagging ?? pausedMatch?.snap)?.config.aiLook;
   if (look !== undefined && look !== picks[0]) picks[1] = look;
   // Seat 1 is whoever holds the device: their own look and cue (unless watching someone else's).
-  const mine = (i: number) => i === 0 && (!viewer || names[0] === profile.name);
+  const mine = (i: number) => i === (match?.config.link?.seat ?? 0) && (!viewer || names[0] === profile.name);
   players = picks.map((pi, i) => {
     const c = mine(i)
       ? new Character(lookFor(profilePreset(profile), game.table.id), profile.cue)
@@ -689,6 +706,16 @@ let forcedLag: 0 | 1 | null = null;
  * a coin for snooker, billiards, pyramid and the carom games.
  */
 function startMatch(config: MatchConfig, cloth: ClothSpeed = clothSpeed): void {
+  if (config.link) {
+    // Whoever sets a match by link up breaks: there is no lag to play over a link.
+    const link = { id: recordId(Date.now()), seat: 0 as const, from: 0 };
+    const [a, b] = config.players;
+    const names: [string, string] = config.link.seat === 0 ? [a, b] : [b, a];
+    openMatch(
+      new Match({ ...config, players: names, firstBreak: undefined, link }, (Math.random() * 1e9) | 0, cloth),
+    );
+    return;
+  }
   if (!config.drill && forcedLag === null) {
     if (lagWord(config.game) === 'lag') beginLag(config, cloth);
     else tossForBreak(config, cloth);
@@ -816,9 +843,18 @@ function syncTurn(): void {
   });
   matchHud.setPushAvailable(t.canPushOut && !match.rackResult);
   matchHud.showDecision(
-    t.decision && !match.isAi(t.player) ? match.names(t.decision.prompt) : null,
+    t.decision && !notMine(match) ? match.names(t.decision.prompt) : null,
     (t.decision?.choices ?? []).map((c) => ({ ...c, label: match!.names(c.label) })),
   );
+  // By link: your visit is over, so the table goes to your friend.
+  if (match.config.link) {
+    const away = aiTurn();
+    hud.setBusy(away);
+    if (away)
+      matchHud.showDecision(`${match.config.players[t.player]} to play. Send them the table.`, [
+        { id: SEND_TABLE, label: 'Send link' },
+      ]);
+  }
   placing = t.ballInHand !== 'none' && !match.rackResult;
   // A ball off the table (billiards: in hand after an in-off, or not yet in play) comes back in the D.
   const inHand = cueBall();
@@ -850,6 +886,13 @@ function syncTurn(): void {
     const w = match.config.players[match.rackResult.winner]!;
     const score = `${match.config.players[0]} ${match.score[0]} – ${match.score[1]} ${match.config.players[1]}`;
     if (match.winner !== null && match.config.career) careerResult(match, w, score);
+    else if (match.winner !== null && match.config.link)
+      matchHud.showResult(
+        `${w} wins the match`,
+        { score, stats: matchStats(match), celebrate: match.winner === match.config.link.seat },
+        true,
+        'Send the result',
+      );
     else if (match.winner !== null)
       matchHud.showResult(
         `${w} wins the match`,
@@ -872,7 +915,8 @@ function syncTurn(): void {
 function persistMatch(): void {
   if (!match || match.config.drill) return;
   const snap = match.snapshot();
-  if (match.winner !== null) clearSaved(slotOf(snap));
+  // A match by link is kept until the next one: its result may still have to be sent.
+  if (match.winner !== null && !match.config.link) clearSaved(slotOf(snap));
   else
     storeSaved({
       v: 1,
@@ -974,6 +1018,7 @@ function status(extra = ''): void {
 
 function shoot(p: number): void {
   if (phase !== 'aim' || aiTurn() || viewer || challenge?.sheet) return;
+  if (killer && killer.state.winner !== null) return;
   if (match && (match.turn.decision || match.rackResult)) return;
   if (lagging && (aiBusy || lagAi(lagging.lagger))) return;
   const cue = cueBall();
@@ -1423,6 +1468,7 @@ function endPlayback(): void {
       .join(' · '),
   );
   if (challenge) challengeShot(result);
+  if (killer) killerShot(result);
   if (lagging) afterLag(result);
   teach({ type: 'settled', potted: potted.includes('1') });
   dirty = true;
@@ -1459,7 +1505,7 @@ function aiConcedes(m: Match): boolean {
 
 /** Lets the computer take its turn: answer a decision, or think, place the cue ball and play. */
 function maybeAiTurn(): void {
-  if (!match || aiBusy || phase !== 'aim' || !aiTurn()) return;
+  if (!match || aiBusy || phase !== 'aim' || !aiTurn() || awayTurn(match)) return;
   const m = match;
   const t = m.turn;
   const id = ++aiTurnId;
@@ -1653,7 +1699,7 @@ function syncCanReplay(): void {
 
 /** Undo is offered only where it can be used: practice, with a shot to take back. */
 function syncUndo(): void {
-  hud.setUndoAvailable(!match && !challenge && !lagging && !viewer && !tutorial && last !== null);
+  hud.setUndoAvailable(!match && !challenge && !killer && !lagging && !viewer && !tutorial && last !== null);
 }
 
 /** Leaves the table to watch the match's shots, from the latest; "Back to game" returns to it. */
@@ -1704,7 +1750,7 @@ function undo(): void {
     matchHud.say('Undo is only available in practice.', 2600, 'No undo');
     return;
   }
-  if (!last || phase !== 'aim') return;
+  if (killer || !last || phase !== 'aim') return;
   balls = last.before.map(cloneBall);
   shot = structuredClone(last.shot);
   ballsView.showState(balls);
@@ -1765,7 +1811,7 @@ const hud = new Hud({
       matchHud.say('The balls stay where they are in a challenge.', 2600, 'No moving');
       return;
     }
-    if (match && match.turn.ballInHand === 'none') {
+    if ((match && match.turn.ballInHand === 'none') || (killer && !killer.inHand)) {
       hud.setPlacing(false);
       matchHud.say('You can only move the cue ball when you have ball in hand.', 3000, 'No ball in hand');
       return;
@@ -1788,7 +1834,7 @@ const hud = new Hud({
     });
   },
 });
-app.append(hud.root);
+app.append(loupe.el, hud.root);
 
 const matchHud: MatchHud = new MatchHud({
   onPushOut: () => undefined,
@@ -1798,6 +1844,10 @@ const matchHud: MatchHud = new MatchHud({
   },
   onDecision: (choice) => {
     if (!match) return;
+    if (choice === SEND_TABLE) {
+      sendTable(match);
+      return;
+    }
     match.decide(choice);
     balls = match.balls.map(cloneBall);
     if (match.reracked) ballsView.setBalls(balls);
@@ -1812,11 +1862,13 @@ const matchHud: MatchHud = new MatchHud({
   },
   onNewMatch: () => {
     if (match?.config.career) menu.open('event');
+    else if (match?.config.link) sendTable(match);
+    else if (killer) startKiller(killer.config);
     else if (challenge?.training) {
       endChallenge();
       quitToHome();
       menu.open('career');
-    } else if (challenge) startChallenge(challenge.next ?? challenge.spec);
+    } else if (challenge) startChallenge(challenge.next ?? challenge.spec, undefined, challenge.daily);
     else if (match?.config.drill) startMatch(match.config);
     else menu.open('play');
   },
@@ -1825,7 +1877,7 @@ const matchHud: MatchHud = new MatchHud({
     else if (match) startMatch(match.config);
   },
   onWatch: () => {
-    if (challenge) {
+    if (challenge || killer) {
       matchHud.showResult(null);
       replay();
       return;
@@ -1841,6 +1893,7 @@ const matchHud: MatchHud = new MatchHud({
   },
 });
 app.append(matchHud.root);
+const killerBoard = new KillerBoard();
 
 // ---------------------------------------------------------------------------------------------
 // Menus
@@ -1852,13 +1905,19 @@ const menu: Menu = new Menu(
     onStart: startMatch,
     onPractice: (id) => setGame(GAMES.find((g) => g.id === id) ?? GAMES[0]!),
     onRestart: () =>
-      match ? startMatch(match.config) : lagging ? startMatch(lagging.config, lagging.cloth) : rerack(),
+      match
+        ? startMatch(match.config)
+        : lagging
+          ? startMatch(lagging.config, lagging.cloth)
+          : killer
+            ? startKiller(killer.config)
+            : rerack(),
     onConcede: () => {
       if (!match || phase !== 'aim') return;
       // Against the computer it's you giving up, whoever is at the table; between two people on
       // one device, the player at the table.
       const human = [0, 1].filter((p) => !match!.isAi(p));
-      match.concede(human.length === 1 ? human[0] : match.turn.player);
+      match.concede(match.config.link?.seat ?? (human.length === 1 ? human[0] : match.turn.player));
       // The computer may be mid-thought: its shot is for a frame that's over.
       aiTurnId++;
       aiBusy = false;
@@ -1891,6 +1950,8 @@ const menu: Menu = new Menu(
       else if (name === 'labels') ballsView.setLabels(on);
       else if (name === 'haptics') haptics = on;
       else if (name === 'calm') calm = on;
+      else if (name === 'loupe') loupeOn = on;
+      else if (name === 'lefty') setLefty(on);
       else showPlayer = on;
       dirty = true;
     },
@@ -1924,7 +1985,9 @@ const menu: Menu = new Menu(
     },
     resumable: (slot) => {
       const s = savedMatch(slot);
-      return s ? { config: s.match.config, score: s.match.score } : null;
+      if (!s) return null;
+      const { config, score, turn } = s.match;
+      return { config, score, myTurn: !config.link || turn.player === config.link.seat };
     },
     onResume: (slot) => {
       if (!resumeMatch(slot)) menu.open('home');
@@ -1936,6 +1999,12 @@ const menu: Menu = new Menu(
       const spec = t && weeklyDrill(t, career);
       if (t && spec && career.trainingReady) startChallenge(spec, t);
     },
+    onDaily: () => {
+      const day = dayKey();
+      startChallenge(dailyChallenge(day).spec, undefined, day);
+    },
+    onKiller: (c) => startKiller(c),
+    onShareHighlight: (hl) => shareShot(hl),
     onChallenge: (id) => {
       const spec = CHALLENGES.find((c) => c.id === id);
       if (spec) startChallenge(spec);
@@ -1978,6 +2047,8 @@ practiceRoomId = menu.settings.room;
 showGuide = menu.settings.guide;
 guideSquirt = menu.settings.squirt;
 cushionLine = menu.settings.cushionLine;
+loupeOn = menu.settings.loupe;
+setLefty(menu.settings.lefty);
 shotCamMode = menu.settings.shotCam;
 showPlayer = menu.settings.player;
 ballsView.setLabels(menu.settings.labels);
@@ -2312,6 +2383,8 @@ let challenge: {
   spec: ChallengeSpec;
   /** A career training session. */
   training?: Training;
+  /** The daily challenge: which day's. */
+  daily?: string;
   run: ChallengeRun;
   next: ChallengeSpec | null;
   sheet: (() => void) | null;
@@ -2343,14 +2416,20 @@ function showTarget(t: ChallengeSpec['target']): void {
   targetRings.position.set(t.x, t.y, 0.0015);
 }
 
-function startChallenge(spec: ChallengeSpec, training?: Training): void {
+function startChallenge(spec: ChallengeSpec, training?: Training, daily?: string): void {
   roomWant = practiceRoom();
   setGame(GAMES.find((g) => g.id === spec.table) ?? GAMES[0]!);
   const i = CHALLENGES.indexOf(spec);
-  challenge = { spec, run: newRun(), next: training ? null : (CHALLENGES[i + 1] ?? null), sheet: null };
+  challenge = {
+    spec,
+    run: newRun(),
+    next: training || daily ? null : (CHALLENGES[i + 1] ?? null),
+    sheet: null,
+  };
+  if (daily) challenge.daily = daily;
   if (training) challenge.training = training;
   setupChallengeTable();
-  matchHud.say(spec.goal, 5000, training ? 'Training' : 'Challenge');
+  matchHud.say(spec.goal, 5000, training ? 'Training' : daily ? 'Daily challenge' : 'Challenge');
 }
 
 /** Pocket games with a touching-ball (or frozen-ball) call: snooker and pool. */
@@ -2482,17 +2561,74 @@ function challengeShot(result: ShotResult): void {
     c.sheet();
     return;
   }
-  const better = won && recordStars(c.spec.id, v.stars);
-  const best = loadStars()[c.spec.id] ?? 0;
+  const day = c.daily;
+  const better = won && (day ? recordDaily(day, v.stars) : recordStars(c.spec.id, v.stars));
+  const best = (day ? loadDaily()[day] : loadStars()[c.spec.id]) ?? 0;
+  const run = day ? streak(loadDaily(), day) : 0;
+  const days = run > 1 ? ` ${run} days in a row.` : '';
   c.sheet = () =>
     matchHud.showResult(
       won ? `${starText(v.stars)}  ${c.spec.title}` : 'Not this time',
-      `${v.message}${better ? ' A new best!' : best ? ` Best: ${starText(best)}` : ''}`,
+      `${v.message}${better ? ' A new best!' : best ? ` Best: ${starText(best)}` : ''}${days}`,
       true,
       won && c.next ? 'Next challenge' : 'Retry',
       won && c.next ? 'Retry' : null,
     );
   c.sheet();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Killer (killer.ts): any number of players on one table, a shot each
+
+let killer: { config: KillerConfig; state: KillerState; inHand: boolean } | null = null;
+
+function startKiller(config: KillerConfig): void {
+  roomWant = practiceRoom();
+  setGame(GAMES.find((g) => g.id === config.table) ?? GAMES[0]!);
+  killer = { config, state: newKiller(config), inHand: false };
+  matchHud.say(`Pot a ball or lose a life. ${config.names[0]} breaks.`, 4000, 'Killer');
+  killerTurn();
+}
+
+/** The board and the controls for whoever is next. */
+function killerTurn(): void {
+  if (!killer) return;
+  const { state, inHand } = killer;
+  killerBoard.show(state);
+  placing = inHand;
+  hud.setPlacing(inHand);
+  hud.setPlacingAllowed(inHand);
+  if (inHand && rig.mode === 'aim') {
+    rig.setMode('top');
+    hud.setCamera('top');
+  }
+  status(`${state.players[state.turn]!.name} to play`);
+}
+
+function killerShot(result: ShotResult): void {
+  if (!killer) return;
+  const v = judgeKiller(killer.state, result);
+  killer.state = v.state;
+  killer.inHand = v.inHand && !v.rerack;
+  if (v.state.winner !== null) {
+    killer.inHand = false;
+    killerTurn();
+    const { name, lives } = v.state.players[v.state.winner]!;
+    matchHud.showResult(
+      `${name} wins`,
+      {
+        notes: [`Last one standing, with ${lives} ${lives === 1 ? 'life' : 'lives'} left.`],
+        celebrate: true,
+      },
+      true,
+      'Play again',
+    );
+    return;
+  }
+  if (v.rerack) rerack();
+  else aimAtFirstBall();
+  killerTurn();
+  matchHud.flash(v.title, v.detail, v.lost ? 'foul' : 'info');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2616,6 +2752,13 @@ function tossForBreak(config: MatchConfig, cloth: ClothSpeed): void {
 
 function endChallenge(): void {
   challenge = null;
+  if (killer) {
+    killer = null;
+    killerBoard.show(null);
+    placing = false;
+    hud.setPlacing(false);
+    hud.setPlacingAllowed(true);
+  }
   // A lag or toss for the break left part way is dropped too.
   lagging = null;
   tossToken++;
@@ -2749,9 +2892,9 @@ function saveMatch(): void {
   void store.then((st) => st.putMatch(record)).catch(() => undefined);
 }
 
-/** Keeps the last shot played as a highlight. */
-function saveHighlight(): void {
-  if (!last) return;
+/** The last shot played, as a highlight. */
+function lastHighlight(): Highlight | null {
+  if (!last) return null;
   const fromMatch = match?.rackRecord?.shots.at(-1);
   const potted = last.result.events.flatMap((e) =>
     e.type === 'pocket' && e.ball !== last!.shot.ball ? [e.ball] : [],
@@ -2770,7 +2913,7 @@ function saveHighlight(): void {
   const players: [string, string] = match ? [...match.config.players] : ['Player 1', 'Player 2'];
   const what = rec.potted.length ? `potted ${ballsLabel(rec.potted)}` : 'a shot';
   const date = Date.now();
-  const h: Highlight = {
+  return {
     id: recordId(date),
     date,
     title: `${players[rec.player]}: ${what} (${game.label})`,
@@ -2782,12 +2925,102 @@ function saveHighlight(): void {
     specs: specsOf(last.before),
     shot: rec,
   };
+}
+
+/** Keeps the last shot played as a highlight. */
+function saveHighlight(): void {
+  const h = lastHighlight();
+  if (!h) return;
   void store
     .then((st) => st.putHighlight(h))
     .then(
       () => (match ? matchHud.say('Shot saved to Replays.', 2600, 'Saved') : status('shot saved to Replays')),
       () => matchHud.say('The shot could not be saved.', 2600, 'Not saved'),
     );
+}
+
+/** Where links point: this page, wherever it is hosted. */
+const linkBase = (): string => location.origin + location.pathname;
+
+const sent = (r: 'shared' | 'copied' | 'cancelled', what: string): void => {
+  if (r === 'copied') toast(app, `Link copied. Paste it to ${what}.`);
+};
+
+/** Sends a shot to someone as a link that plays it. */
+function shareShot(h: Highlight): void {
+  void shotLink(h, linkBase())
+    .then((url) => sendLink('Cuesports', `Watch this shot: ${h.title}`, url))
+    .then(
+      (r) => sent(r, 'share the shot'),
+      () => toast(app, 'The link could not be made.'),
+    );
+}
+
+/** The button that hands the table over in a match by link. */
+const SEND_TABLE = 'send-table';
+
+/** Hands a match by link to the other player: the table as it stands and the shots since theirs. */
+function sendTable(m: Match): void {
+  const [a, b] = m.score;
+  const body =
+    m.winner !== null
+      ? `${m.config.players[m.winner]} won our match ${Math.max(a, b)}–${Math.min(a, b)}. Watch the finish:`
+      : `Your turn at the table (${a}–${b}). Watch my visit and play yours:`;
+  void matchLink(m.snapshot(), linkBase())
+    .then((url) => sendLink('Cuesports', body, url))
+    .then(
+      (r) => sent(r, 'send the table'),
+      () => toast(app, 'The link could not be made.'),
+    );
+}
+
+/** A match that came in by link: watch the other player's visit, then take over the table. */
+function openTurn(turn: LinkTurn): void {
+  const { snap } = turn;
+  const link = snap.config.link!;
+  const mine = loadSaved('link')?.match;
+  const known = mine?.config.link?.id === link.id ? mine : null;
+  // Your own link, or one already opened: carry on from what is on this device.
+  if (known && (known.config.link!.seat !== link.seat || shotCount(known.record) >= turn.shots)) {
+    menu.close();
+    resumeMatch('link');
+    return;
+  }
+  const fresh = reelOfMatch(snap.record);
+  if (known) snap.record = mergeRecord(known.record, snap.record);
+  // Made (and so checked) before anything on the table is given up for it.
+  const m = Match.restore(snap);
+  storeSaved({ v: 1, saved: Date.now(), match: m.snapshot() });
+  menu.close();
+  if (!fresh.shots.length) {
+    openMatch(m);
+    return;
+  }
+  watch(fresh, false, 0, { snap: m.snapshot(), camera: 'aim', xp: {}, rackXp: {}, feats: [] });
+  viewer!.auto = true;
+  replayBar.setAuto(true);
+  viewShot(0, true);
+}
+
+/** Opens what the page's address carries: a shared shot, or a turn in a match by link. */
+async function openShared(): Promise<void> {
+  const { hash } = location;
+  if (!/^#(shot|match)=/.test(hash)) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  try {
+    const link = await readLink(hash);
+    if (!link) throw new Error('bad link');
+    if (link.kind === 'match') openTurn(link.turn);
+    else {
+      menu.close();
+      watch(reelOfHighlight(link.highlight));
+      viewShot(0, true);
+    }
+  } catch {
+    if (!menu.isOpen) quitToHome();
+    menu.open('home');
+    toast(app, 'That link could not be opened. Ask for it to be sent again.');
+  }
 }
 
 /**
@@ -2922,6 +3155,24 @@ const replayBar = new ReplayBar({
     replaySpeed = speed;
   },
   onCamera: setReplayCam,
+  onShare: () => {
+    if (!viewer) return;
+    const { reel, i } = viewer;
+    const s = reel.shots[i]!;
+    const what = s.potted.length ? `potted ${ballsLabel(s.potted)}` : 'a shot';
+    shareShot({
+      id: 'shared',
+      date: Date.now(),
+      title: `${reel.players[s.player]}: ${what} (${game.label})`,
+      game: null,
+      table: reel.table,
+      cloth: reel.cloth,
+      ...(reel.cushions ? { cushions: reel.cushions } : {}),
+      players: reel.players,
+      specs: reel.specs,
+      shot: s,
+    });
+  },
   onClose: () => {
     if (pausedMatch) {
       // A shot still rolling stops where it is: the match picks up between shots.
@@ -2949,6 +3200,7 @@ function quitToHome(): void {
 }
 // The scoreboard lives in the top bar, next to the menu button.
 hud.placeInTop(matchHud.boardRow);
+matchHud.boardRow.prepend(killerBoard.root);
 // ---------------------------------------------------------------------------------------------
 // Calling a shot / nominating a ball by tapping the table in the top-down view
 
@@ -3491,16 +3743,21 @@ let fastFrames = 0;
 function topInsets(): Insets {
   const w = app.clientWidth;
   const h = app.clientHeight;
-  const { top, right, bottom } = hud.edges(matchHud.board);
+  // Upright there is height to spare, so the table also starts below the buttons in the top corners.
+  const upright = h > w ? [hud.camButton] : [];
+  const { left, top, right, bottom } = hud.edges([matchHud.board, killerBoard.root, ...upright], w);
   // On its side a phone has no height to spare: the table keeps it, under the see-through aim strip.
-  return { top, right: w - right, bottom: h > 500 ? h - bottom : 0, left: 0 };
+  return { top, right: w - right, bottom: h > 500 && bottom !== null ? h - bottom : 0, left };
 }
 
-/** The scoreboard came, went or changed height: fit the top view under it. */
-new ResizeObserver(() => {
+/** A scoreboard or the controls came, went or changed size: fit the top view between them. */
+const boardSizes = new ResizeObserver(() => {
   rig.resize(app.clientWidth, app.clientHeight, topInsets());
   dirty = true;
-}).observe(matchHud.board);
+});
+boardSizes.observe(matchHud.board);
+boardSizes.observe(killerBoard.root);
+hud.watchSize(boardSizes);
 
 function resize(): void {
   const w = app.clientWidth;
@@ -3555,7 +3812,7 @@ function frame(now: number): void {
     dirty = true;
   }
 
-  editorBar.show(placing && !match && !viewer && phase === 'aim' && !menu.isOpen);
+  editorBar.show(placing && !match && !killer && !viewer && phase === 'aim' && !menu.isOpen);
   syncUndo();
   if (!placing) removing = false;
   if (menu.isOpen) dirty = true;
@@ -3643,6 +3900,20 @@ function frame(now: number): void {
   if (dirty) {
     const t0 = performance.now();
     if (renderer.shadowMap.enabled) markShadowCasters();
+    // The magnifier first: it borrows a corner of the canvas the main view then draws over.
+    const contact = guide?.ghost;
+    if (
+      contact &&
+      loupeOn &&
+      !placing &&
+      !menu.isOpen &&
+      !picking &&
+      !aiTurn() &&
+      showGuide &&
+      Loupe.helps(rig)
+    )
+      loupe.draw(renderer, scene, rig, contact, screenPoint(contact).y < app.clientHeight / 2);
+    else loupe.hide();
     renderer.render(scene, rig.camera);
     adaptQuality(performance.now() - t0 + (now - lastT));
     dirty = false;
@@ -3687,6 +3958,12 @@ function updatePlayers(dt: number, cue: BallState | undefined): void {
  * the balls' contact shadows, labels or guides). Their meshes are rebuilt now and then, so this is
  * checked before each frame; it is a short walk.
  */
+/** Where a point on the table is on the game's screen, in pixels. */
+function screenPoint(p: { x: number; y: number }): { x: number; y: number } {
+  const v = toWorld(p.x, p.y, 0).project(rig.camera);
+  return { x: ((v.x + 1) / 2) * app.clientWidth, y: ((1 - v.y) / 2) * app.clientHeight };
+}
+
 function markShadowCasters(): void {
   const mark = (root: import('three').Object3D) =>
     root.traverse((o) => {
@@ -3730,7 +4007,12 @@ let updateWaiting = false;
 const showStatus = (): void =>
   menu.setStatus(updateWaiting ? { offline: offlineReady, update: applyUpdate } : { offline: offlineReady });
 const busy = (): boolean =>
-  match !== null || challenge !== null || lagging !== null || tutorial !== null || viewer !== null;
+  match !== null ||
+  challenge !== null ||
+  killer !== null ||
+  lagging !== null ||
+  tutorial !== null ||
+  viewer !== null;
 function applyUpdate(): void {
   void updateSW(true);
 }
@@ -3765,6 +4047,9 @@ const updateSW = registerSW({
 });
 // Ask the browser not to clear saved matches, replays and career progress under storage pressure.
 void navigator.storage?.persist?.().catch(() => false);
+
+void openShared();
+window.addEventListener('hashchange', () => void openShared());
 
 // Exposed for automated smoke tests.
 (window as unknown as { __cuesports: unknown }).__cuesports = {

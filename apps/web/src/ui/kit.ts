@@ -45,6 +45,12 @@ const PATHS = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  share:
+    '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.5M8.2 13.2l7.6 4.5"/>',
+  calendar:
+    '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.6" fill="currentColor"/>',
+  heart:
+    '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.5 10C19.5 15.4 12 20 12 20z"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -199,4 +205,12 @@ export function swatches<T extends string | null>(
   el.append(...buttons);
   set(value);
   return { el, set };
+}
+
+/** A short note over whatever is on screen, menus included, that goes away by itself. */
+export function toast(root: HTMLElement, text: string): void {
+  root.querySelector(':scope > .toast')?.remove();
+  const el = h('div', { className: 'toast', role: 'status' }, text);
+  root.append(el);
+  window.setTimeout(() => el.remove(), 3500);
 }

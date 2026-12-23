@@ -199,10 +199,7 @@ export class RoomBuilder {
   /** How far a point of the current frame is from the table's edge, metres across the floor. */
   fromTable(x: number, y: number): number {
     const p = new Vector3(x, y, 0).applyMatrix4(this.frame);
-    return Math.hypot(
-      Math.max(0, Math.abs(p.x) - this.table.hx),
-      Math.max(0, Math.abs(p.y) - this.table.hy),
-    );
+    return Math.hypot(Math.max(0, Math.abs(p.x) - this.table.hx), Math.max(0, Math.abs(p.y) - this.table.hy));
   }
 
   pop(): void {

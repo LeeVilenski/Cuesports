@@ -482,7 +482,9 @@ export function buildTableView(
       return s;
     };
     group.add(slab(arc(outer - 0.0005, outer + 0.0045, half), -0.02, railTop + 0.0022, 0.0015, bandMat));
-    group.add(slab(arc(inner - 0.001, inner + 0.009, half * 0.98), railTop - 0.012, railTop + 0.005, 0.0045, rollMat));
+    group.add(
+      slab(arc(inner - 0.001, inner + 0.009, half * 0.98), railTop - 0.012, railTop + 0.005, 0.0045, rollMat),
+    );
   }
 
   let floorZ = -0.8;

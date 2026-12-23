@@ -739,3 +739,97 @@ test('tosses a coin for the break-off in snooker', async ({ page }) => {
   await page.waitForFunction(() => window.__cuesports.state().match !== null);
   expect(await page.evaluate(() => window.__cuesports.state().match!.message)).toMatch(/wins the toss/);
 });
+
+/** Plays a shot in match or challenge play and skips to where the balls stop. */
+async function play(page: Page, power: number): Promise<void> {
+  await page.evaluate((p) => window.__cuesports.shoot(p), power);
+  await page.waitForFunction(() => window.__cuesports.state().phase === 'playing');
+  await page.evaluate(() => window.__cuesports.fastForward());
+  await page.waitForFunction(() => window.__cuesports.state().phase === 'aim');
+}
+
+test('Killer: three players take a shot each', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Play Game/ }).click();
+  await page.getByRole('button', { name: /Play Killer/ }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  const seats = page.locator('.killer-seat');
+  await expect(seats).toHaveCount(3);
+  await expect(seats.nth(0)).toHaveClass(/on/);
+  await play(page, 0.9);
+  await expect(seats.nth(1)).toHaveClass(/on/);
+  await play(page, 0.02);
+  await expect(seats.nth(2)).toHaveClass(/on/);
+  await expect(seats.nth(1).locator('i')).toHaveText('♥♥');
+});
+
+test('the daily challenge starts from the home screen', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Daily challenge/ }).click();
+  await expect(page.locator('.hud .status')).toContainText(/Daily.*attempt 1/);
+  // From above, the whole table is in view (the controls were hidden when it was first measured).
+  await page.evaluate(() => window.__cuesports.setCamera('top'));
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const at = (x: number) =>
+          (
+            window.__cuesports as unknown as { screenOf(x: number, y: number): { x: number; y: number } }
+          ).screenOf(x, 0);
+        const [a, b] = [at(-1.27), at(1.27)];
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }),
+    )
+    .toBeGreaterThan(300);
+});
+
+test('left-handed: the power bar moves to the left', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByText('Left-handed: power bar').click();
+  await page.getByRole('button', { name: 'Back' }).first().click();
+  await page.getByRole('button', { name: /^Practice/ }).click();
+  await page.getByRole('button', { name: '9-ball', exact: true }).click();
+  const bar = (await page.locator('.power').boundingBox())!;
+  expect(bar.x + bar.width).toBeLessThan(page.viewportSize()!.width / 2);
+});
+
+test('a match by link goes to the other player and back', async ({ page, browser }) => {
+  // Links are handed to the share sheet: catch them there.
+  const catchLinks = () => {
+    navigator.share = (d) => {
+      (window as unknown as { sent?: string }).sent = d!.url!;
+      return Promise.resolve();
+    };
+  };
+  const sent = async (p: Page) => {
+    await p.getByRole('button', { name: 'Send link' }).click();
+    await p.waitForFunction(() => 'sent' in window);
+    return p.evaluate(() => (window as unknown as { sent: string }).sent);
+  };
+  await page.addInitScript(catchLinks);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Online/ }).click();
+  await page.getByRole('button', { name: /^New match by link/ }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.waitForFunction(() => window.__cuesports.state().match);
+  await page.evaluate(() => window.__cuesports.setCamera('aim'));
+  await play(page, 0.1);
+  const first = await sent(page);
+
+  const other = await browser.newPage();
+  await other.addInitScript(catchLinks);
+  await other.goto(first);
+  await other.getByRole('button', { name: 'Back to game' }).click();
+  await expect(other.locator('.decision-sheet')).toBeHidden();
+  expect(await other.evaluate(() => window.__cuesports.state().match!.turn.player)).toBe(1);
+  await other.evaluate(() => window.__cuesports.setCamera('aim'));
+  await play(other, 0.1);
+  const second = await sent(other);
+  await other.close();
+
+  await page.goto(second);
+  await page.getByRole('button', { name: 'Back to game' }).click();
+  await expect(page.locator('.decision-sheet')).toBeHidden();
+  expect(await page.evaluate(() => window.__cuesports.state().match!.turn.player)).toBe(0);
+});

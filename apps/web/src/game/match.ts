@@ -58,6 +58,23 @@ export type MatchGame =
   | 'cowboy'
   | 'slosh';
 
+export const MATCH_GAME_IDS: readonly MatchGame[] = [
+  'nine-ball',
+  'ten-ball',
+  'snooker',
+  'english',
+  'billiards',
+  'three-cushion',
+  'balkline-47-2',
+  'balkline-71-2',
+  'pyramid',
+  'chinese-8ball',
+  'straight-pool',
+  'one-pocket',
+  'cowboy',
+  'slosh',
+];
+
 /** Games scored in points rather than racks won (frame or game to a target). */
 export const POINTS_GAMES = new Set<MatchGame>([
   'snooker',
@@ -116,6 +133,11 @@ export interface MatchConfig {
   aiLook?: number | undefined;
   /** A career match: the event and round it belongs to. */
   career?: { event: string; round: number } | undefined;
+  /**
+   * Played by link (share.ts): the match's id, the seat this device plays, and how many shots had
+   * been played when the match last came in (the ones since then go out with the next link).
+   */
+  link?: { id: string; seat: 0 | 1; from: number } | undefined;
   /** Free play: the room, one opened in the career (room-unlocks.ts). Career matches use the venue's. */
   room?: RoomId | undefined;
 }

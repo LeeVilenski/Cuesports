@@ -1,7 +1,14 @@
 import { Vector3, type ColorRepresentation, type MeshBasicMaterial } from 'three';
 import type { RoomBuilder, Side } from './builder';
 import { mix } from './brand';
-import { personDetail, seatedShape, standingShape, type PersonDetail, type PersonPart, type PersonShape } from './people';
+import {
+  personDetail,
+  seatedShape,
+  standingShape,
+  type PersonDetail,
+  type PersonPart,
+  type PersonShape,
+} from './people';
 
 /** Pieces several rooms share: the shell, people, seating, table lamps, other tables, frames. */
 

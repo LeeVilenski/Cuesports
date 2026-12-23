@@ -4326,3 +4326,132 @@ body.result-open .match-hud .xp-pop {
   overflow: visible;
   padding-right: 2px;
 }
+
+/* ---- Left-handed layout: the power bar and spin ball under the left thumb --------------------- */
+:root.lefty .power {
+  right: auto;
+  left: calc(4px + var(--safe-l));
+}
+:root.lefty .hud .spin-mini {
+  right: auto;
+  left: calc(10px + var(--safe-l));
+}
+:root.lefty .hud .actions {
+  left: auto;
+  right: calc(8px + var(--safe-r));
+  flex-direction: row-reverse;
+}
+:root.lefty.o-portrait .hud .fine {
+  left: auto;
+  right: calc(10px + var(--safe-r));
+}
+
+/* ---- The magnifier over the top view ---------------------------------------------------------- */
+#app .loupe {
+  position: absolute;
+  left: calc(14px + var(--safe-l));
+  top: calc(var(--safe-t) + var(--board-h, 40px) + 34px);
+  width: 128px;
+  height: 128px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+#app .loupe[hidden] {
+  display: none;
+}
+/* The contact is in the top half: the magnifier goes to the bottom. */
+#app .loupe.low {
+  top: auto;
+  bottom: calc(132px + var(--safe-b));
+}
+:where(.h500) #app .loupe,
+:where(.o-landscape.h500) #app .loupe.low {
+  width: 104px;
+  height: 104px;
+}
+:where(.o-landscape) #app .loupe.low {
+  bottom: calc(64px + var(--safe-b));
+}
+:root.lefty #app .loupe {
+  left: auto;
+  right: calc(14px + var(--safe-r));
+}
+
+/* ---- Killer ----------------------------------------------------------------------------------- */
+.killer-board {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+.killer-board[hidden] {
+  display: none;
+}
+.top:has(.killer-board:not([hidden])) .status {
+  display: none;
+}
+.killer-seat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(12, 16, 26, 0.86);
+  font: 700 13px/1.1 var(--font-display);
+}
+.killer-seat i {
+  color: #ff6b70;
+  font-style: normal;
+  letter-spacing: 1px;
+}
+.killer-seat.on {
+  background: var(--accent);
+  color: #1a1407;
+}
+.killer-seat.on i {
+  color: #b3141b;
+}
+.killer-seat.out {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.killer-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 8px 0;
+}
+.killer-names input {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--glass-line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.killer-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: calc(90px + var(--safe-b));
+  translate: -50% 0;
+  z-index: 50;
+  max-width: calc(88 * var(--vw));
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: #f4f6fa;
+  color: #14181f;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}

@@ -155,11 +155,14 @@ import {
 import type { TierChoice } from '../render/quality';
 import { isRoomId, ROOMS, type RoomId } from '../game/rooms';
 import { freePlayRooms } from '../game/room-unlocks';
+import { dayKey, loadDaily, streak } from '../game/daily';
+import { MAX_KILLERS, MIN_KILLERS, type KillerConfig } from '../game/killer';
 import { markTutorialSeen, tutorialSeen } from '../game/tutorial';
 import { joeMet, markJoeMet, markPrimerSeen, primerSeen } from '../game/primers';
 
 export type ClothSpeedId = 'fast' | 'medium' | 'slow';
-export type OptionName = 'guide' | 'squirt' | 'cushionLine' | 'player' | 'labels' | 'haptics' | 'calm';
+export type OptionName =
+  'guide' | 'squirt' | 'cushionLine' | 'player' | 'labels' | 'haptics' | 'calm' | 'loupe' | 'lefty';
 export type TextSize = 'normal' | 'large' | 'larger';
 export type ShotCamId = 'overview' | 'follow' | 'cinematic' | 'stay';
 export type StrokeId = 'bar' | 'pull';
@@ -198,6 +201,10 @@ export interface MenuCallbacks {
   onSaveHighlight(): void;
   onDrill(id: DrillId): void;
   onChallenge(id: string): void;
+  onDaily(): void;
+  onKiller(c: KillerConfig): void;
+  /** Send a saved shot to someone as a link. */
+  onShareHighlight(h: Highlight): void;
   /** Starts the first-run lesson. */
   onTutorial(): void;
   /** The player's profile, and a change to it from the customiser. */
@@ -217,7 +224,7 @@ export interface MenuCallbacks {
   /** Play your next match in the career event (or carry on with it, if it was left unfinished). */
   onCareerPlay(): void;
   /** A match left unfinished that can be picked up again. */
-  resumable(slot: ResumeSlot): { config: MatchConfig; score: [number, number] } | null;
+  resumable(slot: ResumeSlot): { config: MatchConfig; score: [number, number]; myTurn: boolean } | null;
   onResume(slot: ResumeSlot): void;
 }
 
@@ -231,6 +238,8 @@ type Screen =
   | 'stats'
   | 'replays'
   | 'challenges'
+  | 'online'
+  | 'killer'
   | 'player'
   | 'career'
   | 'intro'
@@ -259,6 +268,7 @@ const LEVELS = SKILLS.map((s) => s.name);
 
 const SETTINGS_KEY = 'cuesports.settings';
 const LAST_MATCH_KEY = 'cuesports.lastMatch';
+const KILLER_KEY = 'cuesports.killer';
 
 /** Scales the menus and HUD (CSS zoom on their roots, set from a variable on the page). */
 function applyTextSize(size: TextSize): void {
@@ -300,6 +310,8 @@ export class Menu {
   /** The match on the table is a career match (the pause menu shows Joe's target). */
   private inCareerMatch = false;
   private canSave = false;
+  /** The Play screen is setting up a match by link. */
+  private byLink = false;
   private statsPlayer: string | null = null;
   private careerTab: 'home' | 'events' | 'tours' | 'inbox' | 'stats' | 'profile' = 'home';
   /** Tours ticked on the specialise screen, before you confirm. */
@@ -324,6 +336,8 @@ export class Menu {
       guide: true,
       squirt: true,
       cushionLine: true,
+      loupe: true,
+      lefty: false,
       player: true,
       labels: false,
       haptics: true,
@@ -399,6 +413,8 @@ export class Menu {
       stats: () => this.stats(),
       replays: () => this.replays(),
       challenges: () => this.challenges(),
+      online: () => this.online(),
+      killer: () => this.killer(),
       player: () => this.player(),
       career: () => {
         const s = this.cb.career();
@@ -491,11 +507,17 @@ export class Menu {
           () => this.start(),
           resume ? 'paired' : 'wide',
         ),
-        this.tile('orange', 'cue', 'Play', 'Game, opponent, format', () => this.go('play')),
+        this.tile('orange', 'cue', 'Play', 'Game, opponent, format', () => {
+          this.byLink = false;
+          this.go('play');
+        }),
         this.tile('green', 'target', 'Practice', 'Free table', () => this.go('practice')),
         this.tile('yellow', 'trophy', 'Career', this.careerSub(), () => this.go('career')),
-        this.tile('purple', 'globe', 'Online', 'Coming soon', null),
-        this.tile('red', 'chart', 'Stats', 'Pots, breaks, wins', () => this.go('stats')),
+        this.tile('purple', 'globe', 'Online', this.onlineSub(), () => this.go('online')),
+        this.tile('red', 'calendar', 'Daily challenge', this.dailySub(), () => {
+          this.close();
+          this.cb.onDaily();
+        }),
         this.tile('teal', 'replay', 'Replays', 'Frames and highlights', () => this.go('replays')),
       ),
       h(
@@ -506,6 +528,12 @@ export class Menu {
           { className: 'ubtn', title: 'Player', onclick: () => this.go('player') },
           icon('user'),
           h('span', {}, 'Player'),
+        ),
+        h(
+          'button',
+          { className: 'ubtn', title: 'Stats', onclick: () => this.go('stats') },
+          icon('chart'),
+          h('span', {}, 'Stats'),
         ),
         h(
           'button',
@@ -521,6 +549,147 @@ export class Menu {
         ),
       ),
       this.status,
+    );
+  }
+
+  private dailySub(): HTMLElement {
+    const today = dayKey();
+    const all = loadDaily();
+    const run = streak(all, today);
+    const done = all[today];
+    const days = run > 1 ? ` · ${run}-day streak` : '';
+    return done
+      ? h('small', {}, h('span', { className: 'stars' }, starText(done)), days)
+      : h('small', {}, `New today${days}`);
+  }
+
+  private onlineSub(): string {
+    const r = this.cb.resumable('link');
+    if (!r || r.score.some((n) => n >= r.config.raceTo)) return 'Play a friend by link';
+    const them = r.config.players[1 - r.config.link!.seat]!;
+    return r.myTurn ? `Your turn v ${them}` : `Waiting for ${them}`;
+  }
+
+  /** Matches by link: what they are, the one being played, and a new one. */
+  private online(): HTMLElement {
+    const r = this.cb.resumable('link');
+    return h(
+      'div',
+      { className: 'sub online' },
+      this.header('Online'),
+      h(
+        'div',
+        { className: 'scroll' },
+        h('h3', {}, 'Play by link'),
+        h(
+          'p',
+          { className: 'fine-print' },
+          'Play your visit, then send your friend the link. They watch your shots, play theirs and send it back. No account needed, and you can take as long as you like.',
+        ),
+        h(
+          'div',
+          { className: 'tiles' },
+          r
+            ? this.tile(
+                'green',
+                'play',
+                `${r.config.players[0]} v ${r.config.players[1]}`,
+                `${describe(r.config)} · ${r.score[0]}–${r.score[1]}`,
+                () => {
+                  this.close();
+                  this.cb.onResume('link');
+                },
+                'wide',
+              )
+            : '',
+          this.tile(
+            'purple',
+            'share',
+            'New match by link',
+            r ? 'Replaces the match above on this device' : 'Choose the game and the race',
+            () => {
+              this.byLink = true;
+              this.go('play');
+            },
+            'wide',
+          ),
+        ),
+        h(
+          'p',
+          { className: 'fine-print' },
+          'Anyone with a link can open it, so send it only to the player it is for.',
+        ),
+      ),
+    );
+  }
+
+  /** Killer: who is playing, how many lives, and on which table. */
+  private killer(): HTMLElement {
+    const c = load<KillerConfig>(KILLER_KEY, {
+      names: ['Player 1', 'Player 2', 'Player 3'],
+      lives: 3,
+      table: 'english',
+    });
+    const names = h('div', { className: 'killer-names' });
+    const draw = (n: number) => {
+      while (c.names.length < n) c.names.push(`Player ${c.names.length + 1}`);
+      c.names.length = n;
+      names.replaceChildren(
+        ...c.names.map((name, i) => {
+          const input = h('input', {
+            type: 'text',
+            value: name,
+            maxLength: 12,
+            ariaLabel: `Player ${i + 1} name`,
+          });
+          input.addEventListener('input', () => (c.names[i] = input.value.trim() || `Player ${i + 1}`));
+          return input;
+        }),
+      );
+    };
+    const counts = Array.from({ length: MAX_KILLERS - MIN_KILLERS + 1 }, (_, i) => MIN_KILLERS + i);
+    draw(Math.max(MIN_KILLERS, Math.min(MAX_KILLERS, c.names.length)));
+    return h(
+      'div',
+      { className: 'sub killer' },
+      this.header('Killer'),
+      h(
+        'div',
+        { className: 'scroll' },
+        h(
+          'p',
+          { className: 'fine-print' },
+          'Pass the device round. One shot each: pot any ball or lose a life. The last one left wins.',
+        ),
+        this.field('Players', stepper('Players', counts, c.names.length, draw).el),
+        names,
+        this.field('Lives', stepper('Lives', [1, 2, 3, 4, 5], c.lives, (v) => (c.lives = v)).el),
+        this.field(
+          'Table',
+          segmented<KillerConfig['table']>(
+            'Table',
+            [
+              { value: 'english', label: 'UK 7ft' },
+              { value: 'eight-ball', label: 'American 9ft' },
+            ],
+            c.table,
+            (v) => (c.table = v),
+          ).el,
+        ),
+      ),
+      h(
+        'button',
+        {
+          className: 'tile blue cta',
+          onclick: () => {
+            save(KILLER_KEY, c);
+            this.close();
+            this.cb.onKiller(structuredClone(c));
+          },
+        },
+        icon('play'),
+        h('strong', {}, 'Start'),
+      ),
     );
   }
 
@@ -616,6 +785,7 @@ export class Menu {
     const name2Field = this.field('Player 2', name2);
 
     let lvl = c.ai ?? 3;
+    if (this.byLink) c.ai = null;
     const level = segmented(
       'Computer level',
       LEVELS.map((l, i) => ({ value: String(i + 1), label: l })),
@@ -633,9 +803,11 @@ export class Menu {
       [
         { value: 'cpu', label: 'Computer' },
         { value: 'friend', label: 'Friend' },
+        { value: 'link', label: 'By link' },
       ],
-      c.ai ? 'cpu' : 'friend',
+      this.byLink ? 'link' : c.ai ? 'cpu' : 'friend',
       (v) => {
+        this.byLink = v === 'link';
         c.ai = v === 'cpu' ? lvl : null;
         showOpponent();
       },
@@ -813,6 +985,12 @@ export class Menu {
         name1.value.trim() || 'Player 1',
         c.ai ? `CPU (${LEVELS[c.ai - 1]})` : name2.value.trim() || 'Player 2',
       ];
+      if (this.byLink) {
+        // Not kept as the last match: Quick match shouldn't start another one of these.
+        this.close();
+        this.cb.onStart({ ...structuredClone(c), link: { id: 'new', seat: 0, from: 0 } });
+        return;
+      }
       this.start();
     };
 
@@ -834,6 +1012,12 @@ export class Menu {
         rules,
         this.field('Room', this.freePlayRoomPicker()),
         this.freePlayNote(),
+        h(
+          'button',
+          { className: 'chip killer-link', onclick: () => this.go('killer') },
+          icon('heart'),
+          'More than two of you? Play Killer',
+        ),
       ),
       h('button', { className: 'tile blue cta', onclick: start }, icon('play'), h('strong', {}, 'Start')),
     );
@@ -2652,6 +2836,8 @@ export class Menu {
         opt('guide', 'Aiming guide'),
         opt('squirt', 'Guide allows for squirt'),
         opt('cushionLine', '3-cushion: longer guide, to the first cushion and off it'),
+        opt('loupe', 'Magnifier in the top view'),
+        opt('lefty', 'Left-handed: power bar on the left'),
         this.field('Stroke', stroke.el),
         h('h3', {}, 'Camera'),
         this.field('During shots', shotCam.el),
@@ -2867,12 +3053,20 @@ export class Menu {
     return h('div', { className: `sub ${cls}` }, this.header(title), body);
   }
 
+  /** A way on from an empty screen: straight into a quick match. */
+  private playNow(): HTMLElement {
+    return this.tile('blue', 'play', 'Play a match', describe(this.config), () => this.start(), 'wide');
+  }
+
   private stats(): HTMLElement {
     return this.async('stats', 'Stats', async (out) => {
       const { matches } = await this.cb.saved();
       const names = knownPlayers(matches);
       if (!names.length) {
-        out.append(h('p', { className: 'empty' }, 'Play a match and your stats appear here.'));
+        out.append(
+          h('p', { className: 'empty' }, 'Play a match and your stats appear here.'),
+          this.playNow(),
+        );
         return;
       }
       const player = this.statsPlayer && names.includes(this.statsPlayer) ? this.statsPlayer : names[0]!;
@@ -2971,6 +3165,7 @@ export class Menu {
             icon('star'),
             h('span', {}, h('strong', {}, hl.title), h('small', {}, when(hl.date))),
           ),
+          iconButton('share', 'Share shot', () => this.cb.onShareHighlight(hl)),
           iconButton('trash', 'Delete highlight', () => {
             void this.cb.onDeleteHighlight(hl.id).then(() => row.remove());
           }),
@@ -2979,7 +3174,8 @@ export class Menu {
       }
       out.append(h('h3', {}, 'Matches'));
       const played = matches.filter((m) => m.racks.some((r) => r.shots.length));
-      if (!played.length) out.append(h('p', { className: 'empty' }, 'Matches you play are kept here.'));
+      if (!played.length)
+        out.append(h('p', { className: 'empty' }, 'Matches you play are kept here.'), this.playNow());
       for (const m of played) {
         const [a, b] = m.config.players;
         const result = m.winner === null ? 'unfinished' : `${m.config.players[m.winner]} won`;

@@ -2,11 +2,11 @@ import type { Ratings } from './attributes';
 import type { MatchSnapshot } from './match';
 
 /**
- * Matches left unfinished, to pick up again from the menu: one career match and one other (quick
- * or friendly) match, each saved after every shot. Drills aren't kept.
+ * Matches left unfinished, to pick up again from the menu: one career match, one played by link and
+ * one other (quick or friendly) match, each saved after every shot. Drills aren't kept.
  */
 
-export type ResumeSlot = 'career' | 'match';
+export type ResumeSlot = 'career' | 'match' | 'link';
 
 export interface SavedMatch {
   /** Format version; a save from an older version is dropped rather than misread. */
@@ -20,9 +20,11 @@ export interface SavedMatch {
 const KEY: Record<ResumeSlot, string> = {
   career: 'cuesports.resume.career',
   match: 'cuesports.resume.match',
+  link: 'cuesports.resume.link',
 };
 
-export const slotOf = (s: MatchSnapshot): ResumeSlot => (s.config.career ? 'career' : 'match');
+export const slotOf = (s: MatchSnapshot): ResumeSlot =>
+  s.config.career ? 'career' : s.config.link ? 'link' : 'match';
 
 export function loadSaved(slot: ResumeSlot): SavedMatch | null {
   try {

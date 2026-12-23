@@ -34,6 +34,11 @@ physics engine works.
   pull-back stroke mode. Still to come: rigged glTF characters and a proper animation set (chalking,
   reactions), and walking in from the chair while the AI thinks.
 
+- **More ways to play:** a daily challenge (the same position for everyone, made from the date and checked by
+  simulation so it can always be done, with stars and a streak); Killer for two to eight players on one device;
+  matches by link, a visit at a time, and shots shared as links. The links carry the match or the shot
+  themselves, so there is no server and no account (`apps/web/src/game/share.ts`). Live online play would need one.
+
 - **Venues:** the table now stands in a room instead of the dark. Twelve procedural rooms (no assets): a pub
   (a different one each time in practice: name, colours, darts or a fire or a jukebox), a pool club with its other
   tables, a sports and social club, a billiard café, a sports hall, the tour's own hall (tables in a row behind low barriers), a grand billiard hall, a manor house library,
@@ -54,6 +59,8 @@ physics engine works.
 - **Player and shot camera:** Settings has a switch for the player at the table (hidden in the aim view
   while aiming) and the camera during shots (Cinematic, Follow, Overview or Stay).
 - **Spin and elevation:** tap the small cue ball in the corner.
+- **Left-handed:** a switch in Settings puts the power bar and the cue ball on the left.
+- **Magnifier:** on a small screen the top view shows the contact with the object ball enlarged (Settings).
 - **Portrait or landscape:** the game stays the way it is until you tap the rotate button in the top bar (or
   change Screen in Settings); tilting the phone doesn't turn it. Settings can also follow the phone instead.
 - **Camera:** Aim, Top and Free buttons. Pinch or scroll to zoom; drag two fingers up or down to tilt the aim cam.
