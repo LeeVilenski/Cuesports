@@ -50,7 +50,8 @@ physics engine works.
   anything hanging over the table hides when the camera rises past it.
   Spectators clap a hard pot as it drops, start forward when a big ball rattles, and get to their feet for a match
   won or a century (`game/crowd.ts` decides, `render/venue/crowd-material.ts` moves them in the vertex shader).
-  They keep still in practice and with reduced motion.
+  They keep still in practice, and are only heard with reduced motion. Their applause, cheers and "ooh" are
+  synthesised for the number of people in the room (`audio/crowd.ts`).
 
 ## Playing the prototype
 

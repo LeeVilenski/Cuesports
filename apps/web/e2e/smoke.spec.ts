@@ -838,7 +838,7 @@ test('the crowd applauds a rack won, unless motion is reduced', async ({ page })
   type Hooks = {
     place(id: string, x: number, y: number): void;
     aim(rad: number): void;
-    crowdPose(): { clap: number };
+    crowdSeen(): number;
   };
   for (const calm of [false, true]) {
     await page.goto('/');
@@ -866,8 +866,48 @@ test('the crowd applauds a rack won, unless motion is reduced', async ({ page })
     });
     await play(page, 0.4);
     await expect(page.locator('.result-sheet')).toBeVisible();
-    const clap = () => page.evaluate(() => (window.__cuesports as unknown as Hooks).crowdPose().clap);
+    const clap = () => page.evaluate(() => (window.__cuesports as unknown as Hooks).crowdSeen());
     if (calm) expect(await clap()).toBe(0);
     else await expect.poll(clap).toBeGreaterThan(0.9);
   }
+});
+
+test('the crowd is heard clapping, and falls silent again', async ({ page }) => {
+  // Listen in on whatever goes to the speakers.
+  await page.addInitScript(() => {
+    localStorage.setItem('cuesports.sound', JSON.stringify({ music: 0 }));
+    const w = window as unknown as { heard?: AnalyserNode };
+    const connect = AudioNode.prototype.connect as (this: AudioNode, to: AudioNode) => AudioNode;
+    AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode) {
+      if (!(to instanceof AudioDestinationNode)) return connect.call(this, to);
+      if (!w.heard) {
+        w.heard = to.context.createAnalyser();
+        w.heard.fftSize = 8192;
+        connect.call(w.heard, to);
+      }
+      return connect.call(this, w.heard);
+    } as typeof AudioNode.prototype.connect;
+  });
+  await practice(page);
+  const loud = () =>
+    page.evaluate(() => {
+      const { heard } = window as unknown as { heard?: AnalyserNode };
+      const x = new Float32Array(8192);
+      heard?.getFloatTimeDomainData(x);
+      return x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+    });
+  const c = <T>(fn: string, ...args: unknown[]) =>
+    page.evaluate(
+      ([f, a]) =>
+        (window.__cuesports as unknown as Record<string, (...a: unknown[]) => T>)[f as string]!(
+          ...(a as unknown[]),
+        ),
+      [fn, args] as const,
+    );
+  await c('room', 'tourhall');
+  await page.waitForTimeout(1500);
+  expect(await loud()).toBeLessThan(0.001);
+  await c('crowd', 1, 0, 0, 2);
+  await expect.poll(loud).toBeGreaterThan(0.02);
+  await expect.poll(loud, { timeout: 15_000 }).toBeLessThan(0.001);
 });
