@@ -92,6 +92,7 @@ import { openStore } from './game/store';
 import { cuesFor, due, hasNets, soundSet, type SoundCue } from './audio/cues';
 import { DEFAULT_SOUND, Sound, type SoundSettings } from './audio/sound';
 import { addMatch, clearances, emptyStats, percent, visitTotals, whitewashes } from './game/stats';
+import { Crowd, endReaction, shotReactions, type Reaction } from './game/crowd';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
 import { eligibility } from './game/season';
 import { isTourEvent } from './game/tour-events';
@@ -183,6 +184,7 @@ import {
   type MatchConfig,
   type MatchGame,
   type MatchSnapshot,
+  POINTS_GAMES,
 } from './game/match';
 import { clearSaved, loadSaved, slotOf, storeSaved, type ResumeSlot } from './game/resume';
 import {
@@ -583,6 +585,7 @@ function resetTurnState(): void {
   lastMine = null;
   replaying = false;
   replayShooter = null;
+  crowd.clear();
   pending = null;
   playing = null;
   rig.shotView = null;
@@ -1228,18 +1231,11 @@ function shotBadge(sit: ShotSituation): string | null {
   return kinds.filter(Boolean).join(' · ') || null;
 }
 
-/**
- * The pressure on your shot in a career match: the ball and the score, times the event's stakes,
- * and why, in words.
- */
-function careerPressure(seat = 0): { pressure: number; kind: string } | null {
-  const m = match;
-  const c = m?.config.career;
-  const e = c && careerEvent(c.event);
-  if (!m || !c || !e || m.rackResult || m.winner !== null) return null;
+/** The ball and the score as `seat` has them, for how much rides on the shot. */
+function pressureInput(m: Match, seat: number): PressureInput {
   const fp = m.framePoints;
   const target = (m.ruleOptions as { target?: number } | null)?.target;
-  const input: PressureInput = {
+  return {
     game: m.config.game,
     targets: m.turn.targets,
     onTable: balls.filter((b) => b.state !== 'pocketed' && b.id !== 'cue').map((b) => b.id),
@@ -1250,6 +1246,18 @@ function careerPressure(seat = 0): { pressure: number; kind: string } | null {
     remaining: fp?.remaining,
     target,
   };
+}
+
+/**
+ * The pressure on your shot in a career match: the ball and the score, times the event's stakes,
+ * and why, in words.
+ */
+function careerPressure(seat = 0): { pressure: number; kind: string } | null {
+  const m = match;
+  const c = m?.config.career;
+  const e = c && careerEvent(c.event);
+  if (!m || !c || !e || m.rackResult || m.winner !== null) return null;
+  const input = pressureInput(m, seat);
   const p = situation(input);
   // Majors and the Tour Finals add a little of their own.
   const big = isTourEvent(e) && (e.kind === 'major' || e.kind === 'finals') ? 0.15 : 0;
@@ -1307,10 +1315,51 @@ function withClearance(s: ShotInput): ShotInput {
   return { ...s, elevation: cueClearElevation(game.table, balls, s) };
 }
 
+/** The room's spectators, and what they will do in the shot being played. */
+const crowd = new Crowd();
+let crowdCues: Reaction[] = [];
+/** Games where the cue ball going in off another ball scores. */
+const IN_OFF_GAMES = new Set(['billiards', 'cowboy', 'slosh', 'pyramid']);
+
+/** Works out how the crowd takes the shot about to be played. They don't watch practice. */
+function crowdShot(result: ShotResult): Reaction[] {
+  if (calm || !last || lagging || tutorial || !(match || viewer || challenge || killer)) return [];
+  // A replay is judged already; the match has moved on from it.
+  const seen = replaying ? viewer?.reel.shots[viewer.i] : undefined;
+  if (seen?.fouls.length) return [];
+  const live = match && !replaying ? match : null;
+  return shotReactions({
+    before: last.before,
+    events: result.events,
+    cue: last.shot.ball,
+    targets: live?.turn.targets ?? [],
+    isBreak: seen?.isBreak ?? live?.turn.isBreak ?? false,
+    stakes: live ? situation(pressureInput(live, live.turn.player)) : 0,
+    pockets: game.table.pockets.map((p) => ({ id: p.id, ...p.position })),
+    length: game.table.playfield.length,
+    inOffs: IN_OFF_GAMES.has(game.id),
+  });
+}
+
+/** The crowd once a match shot is judged: the frame, the match, a big break. */
+function crowdAfter(m: Match, shooter: number, fouled: boolean): void {
+  if (calm) return;
+  const run = visitTotals(m.record, shooter).at(-1) ?? 0;
+  const scored = m.record.racks.flatMap((r) => r.shots).at(-1)?.scored ?? 0;
+  const r = endReaction({
+    frameWon: m.rackResult !== null || m.winner !== null,
+    matchWon: m.winner !== null,
+    foul: fouled,
+    ...(POINTS_GAMES.has(m.config.game) ? { run: [run - scored, run] as const } : {}),
+  });
+  if (r) crowd.react(r);
+}
+
 function startPlayback(): void {
   if (!pending) return;
   playing = pending.result;
   playT = 0;
+  crowdCues = crowdShot(playing);
   shotCues = cuesFor(playing.events, hasNets(game.table.id));
   sound.useSet(soundSet(game.table.id));
   // Just before the strike (t = 0), so it is due on the first frame and isn't taken for a jump.
@@ -1354,6 +1403,7 @@ function endPlayback(): void {
   if (replaying || match) {
     if (match && !replaying && last) {
       const judged = match.judge(decl, last.before, result, last.shot);
+      crowdAfter(match, last.shooter, judged.fouls.length > 0);
       if (aiIntended && match.isAi(last.shooter)) {
         // Remember an escape that missed, in case the balls are put back.
         if (judged.fouls.some((f) => f.code === 'no-contact' || f.code === 'wrong-ball-first')) {
@@ -3801,6 +3851,7 @@ function frame(now: number): void {
         // A short buzz as a ball drops.
         if ((c.kind === 'drop' || c.kind === 'net') && haptics) navigator.vibrate?.(18);
       }
+    for (const r of crowdCues) if (r.t > heardTo && r.t <= playT) crowd.react({ ...r, t: 0 });
     // The scoreboard's ball rail greys a ball out as it drops.
     if (match && !replaying)
       for (const e of playing.events)
@@ -3894,6 +3945,15 @@ function frame(now: number): void {
   }
   if (phase !== 'aim' || !match) showCallGlow(null);
 
+  if (crowd.update(frozen ? 0 : dt) && room?.crowd) {
+    const { uTime, uClap, uRise, uGasp } = room.crowd;
+    uTime.value = crowd.time;
+    uClap.value = crowd.pose.clap;
+    uRise.value = crowd.pose.rise;
+    uGasp.value = crowd.pose.gasp;
+    dirty = true;
+  }
+
   // What hangs over the table hides once the camera rises past it.
   if (room && tableView && room.update(rig.camera.position.y - tableView.floorZ, rig.mode === 'top'))
     dirty = true;
@@ -3953,17 +4013,17 @@ function updatePlayers(dt: number, cue: BallState | undefined): void {
   players.forEach((p, i) => (p.ownCue = !(i === activePlayer() && p.isDown && cueView.group.visible)));
 }
 
-/**
- * What casts a shadow under the canopy: the balls, the cue and the players (solid meshes only: not
- * the balls' contact shadows, labels or guides). Their meshes are rebuilt now and then, so this is
- * checked before each frame; it is a short walk.
- */
 /** Where a point on the table is on the game's screen, in pixels. */
 function screenPoint(p: { x: number; y: number }): { x: number; y: number } {
   const v = toWorld(p.x, p.y, 0).project(rig.camera);
   return { x: ((v.x + 1) / 2) * app.clientWidth, y: ((1 - v.y) / 2) * app.clientHeight };
 }
 
+/**
+ * What casts a shadow under the canopy: the balls, the cue and the players (solid meshes only: not
+ * the balls' contact shadows, labels or guides). Their meshes are rebuilt now and then, so this is
+ * checked before each frame; it is a short walk.
+ */
 function markShadowCasters(): void {
   const mark = (root: import('three').Object3D) =>
     root.traverse((o) => {
@@ -4093,6 +4153,9 @@ window.addEventListener('hashchange', () => void openShared());
     show(scene, 0);
     return lines.join('\n');
   },
+  /** The crowd reacts (a test hook). */
+  crowd: (clap: number, rise = 0, gasp = 0, hold = 4) => crowd.react({ t: 0, clap, rise, gasp, hold }),
+  crowdPose: () => ({ ...crowd.pose }),
   perf: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, tier }),
   state: () => ({
     phase,

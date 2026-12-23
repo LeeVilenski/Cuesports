@@ -22,10 +22,11 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rng } from '@cuesports/shared';
+import { crowdMaterial, turnMoves, type CrowdUniforms } from './crowd-material';
 
 /**
  * Builds a room around the table from boxes, planes and cylinders, in physics coordinates (x along
- * the table, z up) with the floor at z = 0. Nothing in a room moves, so its lighting is baked into
+ * the table, z up) with the floor at z = 0. Only the people in a room move (crowd-material.ts), so its lighting is baked into
  * vertex colours when it is built (from the room's lamps, the table's light and the shadow under
  * the table) and everything is drawn unlit and merged into one mesh per material: a full arena
  * costs a handful of draw calls and no lights.
@@ -67,6 +68,8 @@ interface Part {
 
 export interface BuiltRoom {
   group: Group;
+  /** What moves the spectators, or null in a room without any. */
+  crowd: CrowdUniforms | null;
   /** Shows or hides what hangs over the table for a camera at height `camZ` above the floor. */
   update(camZ: number, top: boolean): boolean;
   dispose(): void;
@@ -98,6 +101,8 @@ export class RoomBuilder {
   private stack: Matrix4[] = [];
   private textures: Texture[] = [];
   private texMats = new Map<Texture, MeshBasicMaterial>();
+  private persons = 0;
+  private people: ReturnType<typeof crowdMaterial> | null = null;
   private readonly plain = new MeshBasicMaterial({ vertexColors: true });
 
   constructor(
@@ -259,6 +264,20 @@ export class RoomBuilder {
       glow: !!o.glow,
       hang: !!o.hang,
     });
+  }
+
+  /** A number 0 … 1 for the next spectator, so that each moves in their own time. */
+  personSeed(): number {
+    const x = Math.sin(++this.persons * 12.9898) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  /** Part of a spectator, with its moves (crowd-material.ts). */
+  addPerson(geo: BufferGeometry, color: ColorRepresentation): void {
+    const m = this.frame.elements;
+    turnMoves(geo, m[0]!, m[1]!);
+    this.people ??= crowdMaterial();
+    this.add(geo, { color, mat: this.people.mat });
   }
 
   /** A box `w` × `d` × `h` standing on (x, y, z). */
@@ -428,8 +447,9 @@ export class RoomBuilder {
       g.setAttribute('color', new BufferAttribute(col, 3));
       g.deleteAttribute('normal');
       for (const k of Object.keys(g.attributes))
-        if (!['position', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
-      if (!g.getAttribute('uv'))
+        if (!['position', 'uv', 'color'].includes(k) && !k.startsWith('crowd')) g.deleteAttribute(k);
+      if (part.mat === this.people?.mat) g.deleteAttribute('uv');
+      else if (!g.getAttribute('uv'))
         g.setAttribute('uv', new BufferAttribute(new Float32Array(pos.count * 2), 2));
       // Hanging parts over the table (or near it) are grouped by the height they hang down to, to
       // the nearest 10 cm. Those elsewhere (over the other tables, say) can stay up.
@@ -458,9 +478,11 @@ export class RoomBuilder {
       if (hang !== null) hanging.push({ mesh, at: hang });
     }
     const materials = new Set([this.plain, ...this.texMats.values()]);
+    if (this.people) materials.add(this.people.mat);
     const textures = this.textures;
     return {
       group,
+      crowd: this.people?.uniforms ?? null,
       update(camZ: number, top: boolean): boolean {
         let changed = false;
         for (const h of hanging) {

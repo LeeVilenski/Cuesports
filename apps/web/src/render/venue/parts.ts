@@ -1,7 +1,9 @@
 import { Vector3, type ColorRepresentation, type MeshBasicMaterial } from 'three';
 import type { RoomBuilder, Side } from './builder';
 import { mix } from './brand';
+import { setMoves } from './crowd-material';
 import {
+  moveOf,
   personDetail,
   seatedShape,
   standingShape,
@@ -84,15 +86,19 @@ function person(
   colours: Record<PersonPart, string>,
   lean: number,
   bald: boolean,
+  sits: boolean,
 ): void {
+  // Not from the room's own random numbers, which would move everything placed after this person.
+  const seed = b.personSeed();
   for (const s of shapes) {
     if (bald && s.part === 'hair') continue;
     const g = s.geo.clone();
+    setMoves(g, rot, seed, s.upper, (p, out) => moveOf(s, sits, p, out));
     // Lean the upper body a little to one side, so a crowd isn't a row of soldiers.
     if (s.upper && lean) g.rotateX(lean);
     g.rotateZ(rot);
     g.translate(x, y, z);
-    b.add(g, { color: colours[s.part] });
+    b.addPerson(g, colours[s.part]);
   }
 }
 
@@ -112,15 +118,23 @@ function detailAt(b: RoomBuilder, x: number, y: number): PersonDetail {
   return Math.max(0, personDetail(b.detail) - (d > 7 ? 2 : d > 4 ? 1 : 0)) as PersonDetail;
 }
 
-/** A seated spectator at (x, y) on a seat at height z, facing `rot`. */
-export function seated(b: RoomBuilder, x: number, y: number, z: number, rot: number, formal = false): void {
+/** A seated spectator at (x, y) on a seat at height z, facing `rot`; `stands`: with room to get up. */
+export function seated(
+  b: RoomBuilder,
+  x: number,
+  y: number,
+  z: number,
+  rot: number,
+  formal = false,
+  stands = false,
+): void {
   const fx = Math.cos(rot);
   const fy = Math.sin(rot);
   const look = lookOf(b, formal, CLOTHES.slice(0, 6));
   const lean = b.rng.range(-0.06, 0.06);
   const bald = b.rng.next() < 0.08;
   // The seat's centre is a little behind (x, y): the knees come forward of it.
-  person(b, seatedShape(detailAt(b, x, y)), x - fx * 0.06, y - fy * 0.06, z, rot, look, lean, bald);
+  person(b, seatedShape(detailAt(b, x, y)), x - fx * 0.06, y - fy * 0.06, z, rot, look, lean, bald, stands);
   // Now and then a phone held up, lit: a speck of light in a dark crowd.
   if (b.crowd.phones && b.rng.next() < b.crowd.phones)
     b.box(0.05, 0.012, 0.09, x + fx * 0.16, y + fy * 0.16, z + 0.5, { color: '#d8e6ff', glow: true, rot });
@@ -139,6 +153,7 @@ export function standing(b: RoomBuilder, x: number, y: number, rot: number, form
     look,
     b.rng.range(-0.04, 0.04),
     b.rng.next() < 0.08,
+    false,
   );
 }
 
@@ -205,7 +220,7 @@ export function stand(b: RoomBuilder, side: Side, o: StandOpts): number {
           if (b.detail > 0.6)
             b.box(0.46, 0.06, 0.38, x, y0 + o.depth * 0.55 + 0.2, z + 0.42, { color: o.seat });
           if (b.rng.next() < o.fill * (0.6 + 0.4 * b.detail))
-            seated(b, x, y0 + o.depth * 0.5, z + 0.42, -Math.PI / 2, o.formal);
+            seated(b, x, y0 + o.depth * 0.5, z + 0.42, -Math.PI / 2, o.formal, true);
         }
       }
     }
@@ -258,7 +273,8 @@ export function chairs(
         b.box(0.44, 0.04, 0.42, x, y + 0.2, 0.46, { color: o.color });
         b.box(0.4, 0.03, 0.44, x, y - 0.18, 0, { color: '#222' });
         b.box(0.4, 0.03, 0.44, x, y + 0.18, 0, { color: '#222' });
-        if (b.rng.next() < o.fill * (0.6 + 0.4 * b.detail)) seated(b, x, y, 0.46, -Math.PI / 2, o.formal);
+        if (b.rng.next() < o.fill * (0.6 + 0.4 * b.detail))
+          seated(b, x, y, 0.46, -Math.PI / 2, o.formal, true);
       }
     }
   });

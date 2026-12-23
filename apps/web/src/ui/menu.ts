@@ -2858,7 +2858,7 @@ export class Menu {
         h('h3', {}, 'Accessibility'),
         opt('labels', 'Label coloured balls (Y, G, Br, Bl, P, Bk)'),
         opt('haptics', 'Vibrate on strikes and pots'),
-        opt('calm', 'Reduce camera motion'),
+        opt('calm', 'Reduce motion (camera and crowd)'),
         this.field(
           'Text size',
           segmented<TextSize>(

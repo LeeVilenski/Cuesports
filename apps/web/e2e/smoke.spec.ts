@@ -833,3 +833,41 @@ test('a match by link goes to the other player and back', async ({ page, browser
   await expect(page.locator('.decision-sheet')).toBeHidden();
   expect(await page.evaluate(() => window.__cuesports.state().match!.turn.player)).toBe(0);
 });
+
+test('the crowd applauds a rack won, unless motion is reduced', async ({ page }) => {
+  type Hooks = {
+    place(id: string, x: number, y: number): void;
+    aim(rad: number): void;
+    crowdPose(): { clap: number };
+  };
+  for (const calm of [false, true]) {
+    await page.goto('/');
+    if (calm) {
+      await page.getByRole('button', { name: 'Settings' }).click();
+      await page.getByText(/^Reduce/).click();
+      await page.getByRole('button', { name: 'Back' }).first().click();
+    }
+    await page.getByRole('button', { name: /^Play Game/ }).click();
+    await page.getByRole('button', { name: '9-Ball', exact: true }).click();
+    await page.getByRole('button', { name: 'Friend', exact: true }).click();
+    await startMatch(page);
+    await page.waitForFunction(() => window.__cuesports.state().match);
+    // A golden break: the 1 into the 9, over the corner, with the rest out of the way.
+    await page.evaluate(() => {
+      const c = window.__cuesports as unknown as Hooks;
+      window.__cuesports.setCamera('aim');
+      const a = Math.atan2(0.635, 1.27);
+      const at = (id: string, d: number) => c.place(id, 1.27 - Math.cos(a) * d, 0.635 - Math.sin(a) * d);
+      for (let i = 2; i <= 8; i++) c.place(String(i), -1.1 + i * 0.08, -0.55);
+      at('9', 0.12);
+      at('1', 0.3);
+      at('cue', 0.6);
+      c.aim(a);
+    });
+    await play(page, 0.4);
+    await expect(page.locator('.result-sheet')).toBeVisible();
+    const clap = () => page.evaluate(() => (window.__cuesports as unknown as Hooks).crowdPose().clap);
+    if (calm) expect(await clap()).toBe(0);
+    else await expect.poll(clap).toBeGreaterThan(0.9);
+  }
+});
