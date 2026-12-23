@@ -177,9 +177,11 @@ export class BallsView {
     }
     this.group.clear();
     this.potted = [];
+    // A full snooker table shows its balls smaller, and there are more of them: fewer facets each.
+    const facets = this.segments.map((n) => (balls.length > 16 ? Math.round(n * 0.75) : n));
     this.balls = balls.map((s) => {
       const mesh = new Mesh(
-        new SphereGeometry(s.radius, this.segments[0], this.segments[1]),
+        new SphereGeometry(s.radius, facets[0], facets[1]),
         new MeshPhysicalMaterial({
           map: ballTexture(s.id),
           roughness: 0.18,

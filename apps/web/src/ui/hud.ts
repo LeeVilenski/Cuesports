@@ -36,7 +36,7 @@ export type StrokeMode = 'bar' | 'pull';
 export class Hud {
   readonly root = h('div', { className: 'hud' });
   private status = h('div', { className: 'status' });
-  private camButton: HTMLButtonElement;
+  readonly camButton: HTMLButtonElement;
   private camMode: CameraMode = 'aim';
   private powerFill = h('div', { className: 'power-fill' });
   private powerMark = h('div', { className: 'power-mark' });
@@ -332,12 +332,40 @@ export class Hud {
     });
   }
 
+  /**
+   * The space the controls leave: under the boards, beside the power bar (on the left in the
+   * left-handed layout), over the aim strip.
+   */
+  edges(
+    boards: HTMLElement[],
+    width: number,
+  ): { left: number; top: number; right: number; bottom: number | null } {
+    const power = appRect(this.powerEl);
+    // Behind the menus the controls have no size, and take no room.
+    if (!this.powerEl.offsetWidth) return { top: 8, left: 0, right: width, bottom: null };
+    const onLeft = power.left + power.right < width;
+    return {
+      top: Math.max(8, ...boards.map((b) => (b.offsetHeight ? appRect(b).bottom + 4 : 0))),
+      left: onLeft ? power.right + 4 : 0,
+      right: onLeft ? width : power.left - 4,
+      bottom: Math.min(appRect(this.fineEl).top, appRect(this.spinMini).top) - 4,
+    };
+  }
+
+  /** Told whenever the controls appear, go or change size (they are hidden behind the menus). */
+  watchSize(o: ResizeObserver): void {
+    o.observe(this.powerEl);
+    o.observe(this.fineEl);
+  }
+
   get power(): number {
     return this.lastPower;
   }
 
   setCamera(mode: CameraMode): void {
     this.camMode = mode;
+    // Messages keep off the balls, which are in a different place in each view (style.css).
+    document.documentElement.dataset.view = mode;
     this.camButton.dataset.mode = mode;
     this.camButton.ariaLabel = `Camera: ${CAMERA_NAMES[mode]}`;
     this.camButton.title =

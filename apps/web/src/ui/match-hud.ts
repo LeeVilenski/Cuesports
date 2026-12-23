@@ -166,6 +166,8 @@ export class MatchHud {
   /** A ruling, flashed big in the middle of the screen for a moment: "Foul · ball in hand". */
   private flashEl = h('div', { className: 'flash', role: 'status', hidden: true });
   private flashTimer = 0;
+  /** When the message on screen fades (performance.now() time). */
+  private flashEnds = 0;
   private pushOn = false;
 
   constructor(private cb: MatchHudCallbacks) {
@@ -531,7 +533,13 @@ export class MatchHud {
     el.style.setProperty('--flash-ms', `${time}ms`);
     el.classList.add('show');
     window.clearTimeout(this.flashTimer);
+    this.flashEnds = performance.now() + time;
     this.flashTimer = window.setTimeout(() => (el.hidden = true), time);
+  }
+
+  /** How much longer the message on screen needs to be read, in milliseconds (0 when there is none). */
+  get reading(): number {
+    return this.flashEl.hidden ? 0 : Math.max(0, this.flashEnds - performance.now());
   }
 
   /** A message without a ruling: flashed like one, under a short heading if there is one. Empty clears it. */

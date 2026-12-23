@@ -421,7 +421,9 @@ export function buildTableView(
   // Pockets: a hole dropping below the slate. Pool tables have a black liner round the back of the
   // hole over a dark well; snooker tables have leathers, cloth-lined holes, nets and ball rails.
   if (snooker) woodMat.color.set('#a25a40'); // Polished mahogany, against the tan leathers.
-  const linerMat = new MeshStandardMaterial({ color: '#141414', roughness: 0.38, metalness: 0 });
+  const linerMat = new MeshStandardMaterial({ color: '#1d1917', roughness: 0.55, metalness: 0 });
+  const rollMat = new MeshStandardMaterial({ color: '#33291f', roughness: 0.42, metalness: 0 });
+  const bandMat = new MeshStandardMaterial({ color: '#b9b2a3', roughness: 0.34, metalness: 0.75 });
   const wallMat = new MeshStandardMaterial({ color: '#0b0b0b', roughness: 0.9, side: BackSide });
   const floorMat = new MeshStandardMaterial({ color: '#151210', roughness: 1 });
   const hidden = new MeshBasicMaterial({ visible: false });
@@ -472,6 +474,17 @@ export function buildTableView(
     u.absarc(p.position.x, p.position.y, outer, at - half, at + half, false);
     u.absarc(p.position.x, p.position.y, inner, at + half, at - half, true);
     group.add(slab(u, -0.02, railTop + 0.0015, 0.0035, linerMat));
+    // A satin metal band where the liner meets the wood, and a rolled leather edge round the hole.
+    const arc = (r0: number, r1: number, a: number) => {
+      const s = new Shape();
+      s.absarc(p.position.x, p.position.y, r1, at - a, at + a, false);
+      s.absarc(p.position.x, p.position.y, r0, at + a, at - a, true);
+      return s;
+    };
+    group.add(slab(arc(outer - 0.0005, outer + 0.0045, half), -0.02, railTop + 0.0022, 0.0015, bandMat));
+    group.add(
+      slab(arc(inner - 0.001, inner + 0.009, half * 0.98), railTop - 0.012, railTop + 0.005, 0.0045, rollMat),
+    );
   }
 
   let floorZ = -0.8;

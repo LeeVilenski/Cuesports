@@ -9,6 +9,8 @@ export interface ReplayBarCallbacks {
   onSpeed(speed: number): void;
   /** The camera to watch from (can change mid-shot). */
   onCamera(cam: ReplayCam): void;
+  /** Send the shot on show to someone as a link. */
+  onShare(): void;
   onClose(): void;
 }
 
@@ -76,6 +78,7 @@ export class ReplayBar {
         this.auto,
         this.speedBtn,
         this.camBtn,
+        iconButton('share', 'Share this shot', () => cb.onShare()),
       ),
       this.close,
       this.back,

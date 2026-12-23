@@ -1050,6 +1050,13 @@ export function chooseShot(input: AiInput): AiShot {
   return { ...best!, considered };
 }
 
+/** The same break on another rack: the balls as racked some other time, the cue ball where it is. */
+function practiceRack(input: AiInput): AiInput {
+  const other = input.ruleset.newFrame(input.options, new Rng(input.seed ^ 0x5bd1e995), input.me).balls;
+  const cue = input.balls.find((b) => b.id === cueOf(input))!;
+  return { ...input, balls: other.map((b) => (b.id === cue.id ? cloneBall(cue) : b)) };
+}
+
 function chooseShotWith(input: AiInput): AiShot {
   const failed = input.failed ?? [];
   // After failing from here, the player takes more care: tighter errors with each attempt.
@@ -1068,11 +1075,14 @@ function chooseShotWith(input: AiInput): AiShot {
   const start = now();
   const budget = input.budgetMs ?? 1500;
   const cands = generate(input, sk);
+  // A break is chosen from practice, not by trying it out on the rack in front of the player: every
+  // rack settles a little differently, and nobody can see from the gaps which ball will drop.
+  const trial = cands.length > 0 && cands.every((c) => c.label === 'break') ? practiceRack(input) : input;
 
   const order = searchOrder(cands, sk);
   const scored: { c: Candidate; s: number }[] = [];
   for (const i of order) {
-    scored.push({ c: cands[i]!, s: evaluate(input, cands[i]!, sk, null) });
+    scored.push({ c: cands[i]!, s: evaluate(trial, cands[i]!, sk, null) });
     if (now() - start > budget * 0.75 && scored.length >= 8) break;
   }
   scored.sort((a, b) => b.s - a.s);
@@ -1103,7 +1113,7 @@ function chooseShotWith(input: AiInput): AiShot {
     const late = () => now() - start > budget * (careful ? 1.6 : 1);
     const retest = (entry: { c: Candidate; s: number }) => {
       let sum = entry.s;
-      for (let k = 0; k < reruns; k++) sum += evaluate(input, entry.c, test, rng);
+      for (let k = 0; k < reruns; k++) sum += evaluate(trial, entry.c, test, rng);
       entry.s = sum / (reruns + 1);
       tested.add(entry);
     };

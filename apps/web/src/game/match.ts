@@ -58,6 +58,23 @@ export type MatchGame =
   | 'cowboy'
   | 'slosh';
 
+export const MATCH_GAME_IDS: readonly MatchGame[] = [
+  'nine-ball',
+  'ten-ball',
+  'snooker',
+  'english',
+  'billiards',
+  'three-cushion',
+  'balkline-47-2',
+  'balkline-71-2',
+  'pyramid',
+  'chinese-8ball',
+  'straight-pool',
+  'one-pocket',
+  'cowboy',
+  'slosh',
+];
+
 /** Games scored in points rather than racks won (frame or game to a target). */
 export const POINTS_GAMES = new Set<MatchGame>([
   'snooker',
@@ -116,6 +133,11 @@ export interface MatchConfig {
   aiLook?: number | undefined;
   /** A career match: the event and round it belongs to. */
   career?: { event: string; round: number } | undefined;
+  /**
+   * Played by link (share.ts): the match's id, the seat this device plays, and how many shots had
+   * been played when the match last came in (the ones since then go out with the next link).
+   */
+  link?: { id: string; seat: 0 | 1; from: number } | undefined;
   /** Free play: the room, one opened in the career (room-unlocks.ts). Career matches use the venue's. */
   room?: RoomId | undefined;
 }
@@ -393,7 +415,8 @@ export class Match {
     return text.replace(/\{p([01])\}/g, (_, i: string) => this.config.players[Number(i)]!);
   }
 
-  startRack(): void {
+  /** Racks the balls for the next rack, or again for this one (`again`: the break didn't count). */
+  startRack(again = false): void {
     this.rack++;
     this.rackResult = null;
     const f = this.ruleset.newFrame(this.options, this.rng, this.breaker);
@@ -417,7 +440,7 @@ export class Match {
             : `Rack ${this.rack}: ${this.config.players[this.breaker]} to break.`;
     // The first rack says who won the lag (or the toss) for the break.
     const lag =
-      this.rack === 1 && !this.config.drill && this.config.firstBreak !== undefined
+      !again && this.rack === 1 && !this.config.drill && this.config.firstBreak !== undefined
         ? `${this.config.players[this.breaker]} wins the ${lagWord(this.config.game)}. `
         : '';
     this.message = lag + what;
@@ -480,7 +503,7 @@ export class Match {
     const message = this.message;
     this.breaker = breaker;
     this.rack--;
-    this.startRack();
+    this.startRack(true);
     this.message = `${message} ${this.message}`;
     this.reracked = true;
   }

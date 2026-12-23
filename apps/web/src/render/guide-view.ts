@@ -30,6 +30,9 @@ export class GuideView {
   constructor() {
     this.group.add(this.ghost);
     this.group.renderOrder = 2;
+    // The lines get new points every frame, so bounds worked out once can't be trusted (they cut
+    // the guide out of the magnifier's small view).
+    this.group.traverse((o) => (o.frustumCulled = false));
   }
 
   private ringMesh(opacity: number): Mesh {
