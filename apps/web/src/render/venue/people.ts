@@ -1,4 +1,4 @@
-import { BufferGeometry, CapsuleGeometry, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { BufferGeometry, CapsuleGeometry, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three';
 
 /**
  * Low-poly spectators: rounded limbs and bodies instead of boxes, a few hundred triangles each.
@@ -6,7 +6,7 @@ import { BufferGeometry, CapsuleGeometry, Quaternion, SphereGeometry, Vector3 } 
  * the person's left, z up, origin on the seat or the floor), and copied for every person.
  */
 
-export type PersonPart = 'top' | 'legs' | 'skin' | 'hair' | 'shoes';
+export type PersonPart = 'top' | 'legs' | 'skin' | 'hair' | 'shoes' | 'eyes' | 'mouth';
 
 export interface PersonShape {
   part: PersonPart;
@@ -55,10 +55,24 @@ function head(x: number, z: number, d: PersonDetail): PersonShape[] {
   hair.rotateY(-0.35);
   hair.scale(1, 0.92, 1.15);
   hair.translate(x - 0.008, 0, z + 0.004);
-  return [
+  const shapes: PersonShape[] = [
     { part: 'skin', geo: g, upper: true },
     { part: 'hair', geo: hair, upper: true },
   ];
+  // A face, as far as one shows from the table: two eyes and a mouth, flat patches on the front.
+  if (d > 0) {
+    const patch = (part: PersonPart, w: number, h: number, y: number, dz: number, turn: number) => {
+      const p = new PlaneGeometry(w, h);
+      // Stand it up, facing +x, and turn it to lie along the curve of the head.
+      p.rotateX(Math.PI / 2);
+      p.rotateZ(Math.PI / 2 + turn);
+      p.translate(x + 0.101 * Math.cos(turn), y, z + dz);
+      shapes.push({ part, geo: p, upper: true });
+    };
+    for (const s of [-1, 1]) patch('eyes', 0.02, 0.018, s * 0.034, 0.012, s * 0.35);
+    patch('mouth', 0.036, 0.009, 0, -0.05, 0);
+  }
+  return shapes;
 }
 
 /** Thighs side by side: one capsule, flattened and as wide as both. */

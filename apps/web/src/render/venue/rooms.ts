@@ -122,7 +122,7 @@ const pub: Make = (t, o) => {
   const b = new RoomBuilder(X, Y, 2.7, t, rng, o.detail);
   const p = PUB_PALETTES[o.name === 'The Red Lion' ? 0 : rng.int(PUB_PALETTES.length)]!;
   const name = o.name ?? PUB_NAMES[rng.int(PUB_NAMES.length)]!;
-  b.ambient.setRGB(0.15, 0.1, 0.065);
+  b.ambient.setRGB(0.27, 0.19, 0.13);
   b.sky = 0.1;
   b.focus = 0.3;
   b.reach = 5;
@@ -273,7 +273,7 @@ const club: Make = (t, o) => {
   const gap = 2 * t.hy + 2.9;
   const Y = gap + t.hy + 1.6;
   const b = new RoomBuilder(X, Y, 3.0, t, rng, o.detail);
-  b.ambient.setRGB(0.06, 0.065, 0.075);
+  b.ambient.setRGB(0.13, 0.14, 0.155);
   b.sky = 0.1;
   b.focus = 0.2;
   b.reach = 6;
@@ -547,7 +547,7 @@ const cafe: Make = (t, o) => {
   const X = Math.max(5.6, t.hx + 3.6);
   const Y = Math.max(4.7, t.hy + 3.6);
   const b = new RoomBuilder(X, Y, 3.3, t, rng, o.detail);
-  b.ambient.setRGB(0.15, 0.12, 0.09);
+  b.ambient.setRGB(0.27, 0.22, 0.165);
   b.focus = 0.35;
   b.reach = 5;
   // Softer tiles than black and white: high-contrast checks flicker as the camera moves.
@@ -988,7 +988,7 @@ const manor: Make = (t, o) => {
   const X = Math.max(6.4, t.hx + 4.4);
   const Y = Math.max(5.6, t.hy + 4.9);
   const b = new RoomBuilder(X, Y, 3.9, t, rng, o.detail);
-  b.ambient.setRGB(0.09, 0.07, 0.05);
+  b.ambient.setRGB(0.26, 0.2, 0.145);
   b.focus = 0.3;
   b.reach = 6;
   const floor = b.texMat(b.tile(b.tex(256, 256, art.planks('#3b2414', rng, 6)), 1.4));
@@ -1087,7 +1087,7 @@ const exhibition: Make = (t, o) => {
   const b = new RoomBuilder(X, Y, 10, t, rng, o.detail);
   const accent = accentFor('exhibition', o.event) ?? BRAND.blue;
   // A hall lit from its roof: grey and even, the table still the brightest thing in it.
-  b.ambient.setRGB(0.075, 0.08, 0.09);
+  b.ambient.setRGB(0.12, 0.128, 0.145);
   b.sky = 0.25;
   b.shadow = 0.8;
   b.focus = 0.35;
@@ -1267,7 +1267,7 @@ const theatre: Make = (t, o) => {
   const red = '#5a1018';
   const velvet = '#6e1420';
   const gold = '#c9a24a';
-  b.ambient.setRGB(0.07, 0.035, 0.03);
+  b.ambient.setRGB(0.15, 0.085, 0.075);
   b.sky = 0.1;
   b.shadow = 0.85;
   b.focus = 0.35;

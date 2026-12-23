@@ -1,7 +1,7 @@
 import { Vector3, type ColorRepresentation, type MeshBasicMaterial } from 'three';
 import type { RoomBuilder, Side } from './builder';
 import { mix } from './brand';
-import { personDetail, seatedShape, standingShape, type PersonPart, type PersonShape } from './people';
+import { personDetail, seatedShape, standingShape, type PersonDetail, type PersonPart, type PersonShape } from './people';
 
 /** Pieces several rooms share: the shell, people, seating, table lamps, other tables, frames. */
 
@@ -95,7 +95,15 @@ const lookOf = (b: RoomBuilder, formal: boolean, legs: string[]): Record<PersonP
   skin: tone(b, pick(b, SKIN), 0.55),
   hair: tone(b, pick(b, HAIR), 0.5),
   shoes: tone(b, pick(b, SHOES), 0.5),
+  eyes: '#17120f',
+  mouth: '#6e332c',
 });
+
+/** The detail for a person at (x, y): the further from the table, the less of it there is to see. */
+function detailAt(b: RoomBuilder, x: number, y: number): PersonDetail {
+  const d = b.fromTable(x, y);
+  return Math.max(0, personDetail(b.detail) - (d > 7 ? 2 : d > 4 ? 1 : 0)) as PersonDetail;
+}
 
 /** A seated spectator at (x, y) on a seat at height z, facing `rot`. */
 export function seated(b: RoomBuilder, x: number, y: number, z: number, rot: number, formal = false): void {
@@ -105,7 +113,7 @@ export function seated(b: RoomBuilder, x: number, y: number, z: number, rot: num
   const lean = b.rng.range(-0.06, 0.06);
   const bald = b.rng.next() < 0.08;
   // The seat's centre is a little behind (x, y): the knees come forward of it.
-  person(b, seatedShape(personDetail(b.detail)), x - fx * 0.06, y - fy * 0.06, z, rot, look, lean, bald);
+  person(b, seatedShape(detailAt(b, x, y)), x - fx * 0.06, y - fy * 0.06, z, rot, look, lean, bald);
   // Now and then a phone held up, lit: a speck of light in a dark crowd.
   if (b.crowd.phones && b.rng.next() < b.crowd.phones)
     b.box(0.05, 0.012, 0.09, x + fx * 0.16, y + fy * 0.16, z + 0.5, { color: '#d8e6ff', glow: true, rot });
@@ -116,7 +124,7 @@ export function standing(b: RoomBuilder, x: number, y: number, rot: number, form
   const look = lookOf(b, formal, ['#1d1f24', '#2b2e36', '#23324a', '#3a3a3a']);
   person(
     b,
-    standingShape(personDetail(b.detail)),
+    standingShape(detailAt(b, x, y)),
     x,
     y,
     0,
