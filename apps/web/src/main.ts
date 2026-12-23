@@ -92,7 +92,7 @@ import { openStore } from './game/store';
 import { cuesFor, due, hasNets, soundSet, type SoundCue } from './audio/cues';
 import { DEFAULT_SOUND, Sound, type SoundSettings } from './audio/sound';
 import { addMatch, clearances, emptyStats, percent, visitTotals, whitewashes } from './game/stats';
-import { Crowd, endReaction, shotReactions, type Reaction } from './game/crowd';
+import { Crowd, endReaction, shotReactions, type CrowdPose, type Reaction } from './game/crowd';
 import { pressureKind, situation, stakes, type PressureInput } from './game/pressure';
 import { eligibility } from './game/season';
 import { isTourEvent } from './game/tour-events';
@@ -1318,12 +1318,13 @@ function withClearance(s: ShotInput): ShotInput {
 /** The room's spectators, and what they will do in the shot being played. */
 const crowd = new Crowd();
 let crowdCues: Reaction[] = [];
+const STILL: CrowdPose = { clap: 0, rise: 0, gasp: 0 };
 /** Games where the cue ball going in off another ball scores. */
 const IN_OFF_GAMES = new Set(['billiards', 'cowboy', 'slosh', 'pyramid']);
 
 /** Works out how the crowd takes the shot about to be played. They don't watch practice. */
 function crowdShot(result: ShotResult): Reaction[] {
-  if (calm || !last || lagging || tutorial || !(match || viewer || challenge || killer)) return [];
+  if (!last || lagging || tutorial || !(match || viewer || challenge || killer)) return [];
   // A replay is judged already; the match has moved on from it.
   const seen = replaying ? viewer?.reel.shots[viewer.i] : undefined;
   if (seen?.fouls.length) return [];
@@ -1343,7 +1344,6 @@ function crowdShot(result: ShotResult): Reaction[] {
 
 /** The crowd once a match shot is judged: the frame, the match, a big break. */
 function crowdAfter(m: Match, shooter: number, fouled: boolean): void {
-  if (calm) return;
   const run = visitTotals(m.record, shooter).at(-1) ?? 0;
   const scored = m.record.racks.flatMap((r) => r.shots).at(-1)?.scored ?? 0;
   const r = endReaction({
@@ -3945,12 +3945,18 @@ function frame(now: number): void {
   }
   if (phase !== 'aim' || !match) showCallGlow(null);
 
-  if (crowd.update(frozen ? 0 : dt) && room?.crowd) {
-    const { uTime, uClap, uRise, uGasp } = room.crowd;
-    uTime.value = crowd.time;
-    uClap.value = crowd.pose.clap;
-    uRise.value = crowd.pose.rise;
-    uGasp.value = crowd.pose.gasp;
+  sound.setCrowd(room?.people ?? 0);
+  if (crowd.update(frozen ? 0 : dt)) {
+    sound.crowd(crowd.pose);
+    // With reduced motion they are heard but stay in their seats.
+    const { clap, rise, gasp } = calm ? STILL : crowd.pose;
+    if (room?.crowd) {
+      const { uTime, uClap, uRise, uGasp } = room.crowd;
+      uTime.value = crowd.time;
+      uClap.value = clap;
+      uRise.value = rise;
+      uGasp.value = gasp;
+    }
     dirty = true;
   }
 
@@ -4156,6 +4162,9 @@ window.addEventListener('hashchange', () => void openShared());
   /** The crowd reacts (a test hook). */
   crowd: (clap: number, rise = 0, gasp = 0, hold = 4) => crowd.react({ t: 0, clap, rise, gasp, hold }),
   crowdPose: () => ({ ...crowd.pose }),
+  /** The share of the crowd seen to clap. */
+  crowdSeen: () => room?.crowd?.uClap.value ?? 0,
+  roomPeople: () => room?.people ?? 0,
   perf: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, tier }),
   state: () => ({
     phase,

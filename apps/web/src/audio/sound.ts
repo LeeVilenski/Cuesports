@@ -1,4 +1,6 @@
 import type { SoundCue, SoundKind, SoundSet } from './cues';
+import { crowdLevel, crowdSize, type CrowdSounds, type Stereo } from './crowd';
+import type { CrowdJob } from './crowd.worker';
 import { synth } from './synth';
 
 /** At most this many sounds at once; the quietest go first (a break has dozens of clicks). */
@@ -93,14 +95,21 @@ export const TRACKS = [
 /** Music sits under the table sounds: this is its gain at the top setting. */
 const MUSIC_LEVEL = 0.5;
 
+/** The crowd at its loudest, at the top setting: under the balls, which it must never drown. */
+const CROWD_LEVEL = 0.55;
+/** Samples a second in the crowd's sounds: nothing in them is above 16 kHz. */
+const CROWD_RATE = 32000;
+
 export interface SoundSettings {
   /** 0–1. */
   effects: number;
   music: number;
+  /** The spectators. */
+  crowd: number;
   muted: boolean;
 }
 
-export const DEFAULT_SOUND: SoundSettings = { effects: 0.8, music: 0.35, muted: false };
+export const DEFAULT_SOUND: SoundSettings = { effects: 0.8, music: 0.35, crowd: 0.65, muted: false };
 
 const asset = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
@@ -123,6 +132,13 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private fx: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private crowdGain: GainNode | null = null;
+  /** The crowd in the room: its size, its sounds, and the loops going now. */
+  private crowdOf = 0;
+  private crowdWorker: Worker | null = null;
+  private crowdMade: CrowdSounds | null = null;
+  private loops = new Map<'applause' | 'cheer', { src: AudioBufferSourceNode; gain: GainNode }>();
+  private gasping = false;
   /** Takes by `set/kind`, with the synthesised ones under `synth/kind`. */
   private buffers = new Map<string, Take[]>();
   private lastTake = new Map<string, Take>();
@@ -163,6 +179,8 @@ export class Sound {
     const ctx = this.ctx;
     this.fx = ctx.createGain();
     this.musicGain = ctx.createGain();
+    this.crowdGain = ctx.createGain();
+    this.crowdGain.connect(ctx.destination);
     this.fx.connect(ctx.destination);
     this.musicGain.connect(ctx.destination);
     for (const kind of [
@@ -241,10 +259,11 @@ export class Sound {
   }
 
   private apply(): void {
-    if (!this.fx || !this.musicGain || !this.ctx) return;
+    if (!this.fx || !this.musicGain || !this.crowdGain || !this.ctx) return;
     const on = this.settings.muted ? 0 : 1;
     this.fx.gain.setTargetAtTime(this.settings.effects * on, this.ctx.currentTime, 0.02);
     this.musicGain.gain.setTargetAtTime(this.settings.music * MUSIC_LEVEL * on, this.ctx.currentTime, 0.3);
+    this.crowdGain.gain.setTargetAtTime(this.settings.crowd * CROWD_LEVEL * on, this.ctx.currentTime, 0.05);
     this.syncMusic();
   }
 
@@ -300,6 +319,88 @@ export class Sound {
     out.connect(g).connect(this.fx);
     src.start(now);
     this.voices.push({ src, gain: cue.gain, end: now + buffer.duration / pitch });
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // The crowd
+
+  /**
+   * How many people are in the room. Their sounds take a moment to make (crowd.worker.ts), so they
+   * are made when the room changes or sound starts, not when the crowd first claps.
+   */
+  setCrowd(people: number): void {
+    const size = crowdSize(people);
+    if (!this.ctx || size === this.crowdOf) return;
+    this.crowdOf = size;
+    this.crowdMade = null;
+    this.stopCrowd();
+    if (!size) return;
+    if (!this.crowdWorker) {
+      try {
+        this.crowdWorker = new Worker(new URL('./crowd.worker.ts', import.meta.url), { type: 'module' });
+      } catch {
+        // No workers here: the crowd is seen and not heard.
+        return;
+      }
+      this.crowdWorker.onmessage = (e: MessageEvent<{ size: number; sounds: CrowdSounds }>) => {
+        // The room may have changed again meanwhile.
+        if (e.data.size === this.crowdOf) this.crowdMade = e.data.sounds;
+      };
+    }
+    this.crowdWorker.postMessage({ size, rate: CROWD_RATE } satisfies CrowdJob);
+  }
+
+  /** What the crowd is doing now (game/crowd.ts): called each frame while it does anything. */
+  crowd(pose: { clap: number; rise: number; gasp: number }): void {
+    // Half the crowd clapping is well over half as loud.
+    this.loop('applause', Math.sqrt(pose.clap) * Math.min(1, pose.clap * 4));
+    this.loop('cheer', pose.rise);
+    if (pose.gasp > 0 && !this.gasping) this.ooh();
+    this.gasping = pose.gasp > 0;
+  }
+
+  private crowdSource(sound: Stereo, level: number): { src: AudioBufferSourceNode; gain: GainNode } | null {
+    const ctx = this.ctx;
+    if (!ctx || !this.crowdGain || ctx.state !== 'running') return null;
+    const buffer = ctx.createBuffer(2, sound[0].length, CROWD_RATE);
+    sound.forEach((x, i) => buffer.copyToChannel(x as Float32Array<ArrayBuffer>, i));
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.value = level;
+    src.connect(gain).connect(this.crowdGain);
+    return { src, gain };
+  }
+
+  /** Sets a loop's loudness (0 … 1), starting it when it is first heard and stopping it at 0. */
+  private loop(kind: 'applause' | 'cheer', level: number): void {
+    const ctx = this.ctx;
+    const going = this.loops.get(kind);
+    if (!ctx) return;
+    if (going) {
+      going.gain.gain.setTargetAtTime(level * crowdLevel(this.crowdOf), ctx.currentTime, 0.05);
+      if (level <= 0) {
+        going.src.stop(ctx.currentTime + 0.4);
+        this.loops.delete(kind);
+      }
+      return;
+    }
+    const sound = this.crowdMade?.[kind];
+    if (level <= 0 || !sound) return;
+    const made = this.crowdSource(sound, 0);
+    if (!made) return;
+    made.src.loop = true;
+    // Not from the same clap every time.
+    made.src.start(0, Math.random() * (sound[0].length / CROWD_RATE));
+    this.loops.set(kind, made);
+  }
+
+  private ooh(): void {
+    if (this.crowdMade) this.crowdSource(this.crowdMade.ooh, crowdLevel(this.crowdOf))?.src.start();
+  }
+
+  private stopCrowd(): void {
+    for (const kind of [...this.loops.keys()]) this.loop(kind, 0);
   }
 
   // -------------------------------------------------------------------------------------------

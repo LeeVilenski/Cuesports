@@ -68,6 +68,8 @@ interface Part {
 
 export interface BuiltRoom {
   group: Group;
+  /** How many spectators there are. */
+  people: number;
   /** What moves the spectators, or null in a room without any. */
   crowd: CrowdUniforms | null;
   /** Shows or hides what hangs over the table for a camera at height `camZ` above the floor. */
@@ -482,6 +484,7 @@ export class RoomBuilder {
     const textures = this.textures;
     return {
       group,
+      people: this.persons,
       crowd: this.people?.uniforms ?? null,
       update(camZ: number, top: boolean): boolean {
         let changed = false;
