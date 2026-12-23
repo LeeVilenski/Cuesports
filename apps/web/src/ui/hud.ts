@@ -332,12 +332,24 @@ export class Hud {
     });
   }
 
+  /** Where the controls round the edges begin: under the board, left of the power bar, over the strip. */
+  edges(board: HTMLElement): { top: number; right: number; bottom: number } {
+    const b = appRect(board);
+    return {
+      top: b.height ? b.bottom + 4 : 8,
+      right: appRect(this.powerEl).left - 4,
+      bottom: Math.min(appRect(this.fineEl).top, appRect(this.spinMini).top) - 4,
+    };
+  }
+
   get power(): number {
     return this.lastPower;
   }
 
   setCamera(mode: CameraMode): void {
     this.camMode = mode;
+    // Messages keep off the balls, which are in a different place in each view (style.css).
+    document.documentElement.dataset.view = mode;
     this.camButton.dataset.mode = mode;
     this.camButton.ariaLabel = `Camera: ${CAMERA_NAMES[mode]}`;
     this.camButton.title =

@@ -393,7 +393,8 @@ export class Match {
     return text.replace(/\{p([01])\}/g, (_, i: string) => this.config.players[Number(i)]!);
   }
 
-  startRack(): void {
+  /** Racks the balls for the next rack, or again for this one (`again`: the break didn't count). */
+  startRack(again = false): void {
     this.rack++;
     this.rackResult = null;
     const f = this.ruleset.newFrame(this.options, this.rng, this.breaker);
@@ -417,7 +418,7 @@ export class Match {
             : `Rack ${this.rack}: ${this.config.players[this.breaker]} to break.`;
     // The first rack says who won the lag (or the toss) for the break.
     const lag =
-      this.rack === 1 && !this.config.drill && this.config.firstBreak !== undefined
+      !again && this.rack === 1 && !this.config.drill && this.config.firstBreak !== undefined
         ? `${this.config.players[this.breaker]} wins the ${lagWord(this.config.game)}. `
         : '';
     this.message = lag + what;
@@ -480,7 +481,7 @@ export class Match {
     const message = this.message;
     this.breaker = breaker;
     this.rack--;
-    this.startRack();
+    this.startRack(true);
     this.message = `${message} ${this.message}`;
     this.reracked = true;
   }

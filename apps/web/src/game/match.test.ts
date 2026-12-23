@@ -210,3 +210,12 @@ describe('Match snapshots', () => {
     expect(back.record.racks).toHaveLength(2);
   });
 });
+
+it('says who won the lag at the start, but not again when an illegal break is re-racked', () => {
+  const m = new Match({ ...DEFAULT_MATCH, game: 'english', players: ['Ann', 'Bo'], firstBreak: 0 }, 3);
+  expect(m.message).toMatch(/^Ann wins the lag/);
+  m.startRack();
+  m.rack = 0;
+  m.startRack(true);
+  expect(m.message).not.toMatch(/wins the lag/);
+});

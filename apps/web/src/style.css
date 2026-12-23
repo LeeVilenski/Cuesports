@@ -363,6 +363,7 @@ input {
   top: auto;
   bottom: calc(84px + var(--safe-b));
   height: 38%;
+  right: calc(4px + var(--safe-r));
 }
 
 :where(.o-portrait) .fine {
@@ -4266,6 +4267,16 @@ body.result-open .match-hud .xp-pop {
 .flash.show {
   animation: flash-in-out var(--flash-ms, 2.6s) ease both;
 }
+/* Off the balls: over the wall behind the table when aiming; from above, in the empty middle of the
+   table (the rack is at the far end). */
+:where([data-view='aim'], [data-view='free']) .flash {
+  top: calc(var(--safe-t) + var(--board-h, 40px) + 16px);
+  translate: -50% 0;
+}
+:where(.o-portrait[data-view='top']) .flash {
+  top: 52%;
+}
+
 @keyframes flash-in-out {
   0% {
     opacity: 0;

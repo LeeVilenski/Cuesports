@@ -55,7 +55,7 @@ import {
 } from './game/guide';
 import { SimClient } from './game/sim-client';
 import { BallsView } from './render/balls-view';
-import { CameraRig, type CameraMode } from './render/cameras';
+import { CameraRig, type CameraMode, type Insets } from './render/cameras';
 import { physicsGroup, toPhysics, toWorld } from './render/coords';
 import { buildRoom, type Room, type RoomMood } from './render/venue/rooms';
 import { fontsReady } from './render/venue/brand';
@@ -1500,7 +1500,6 @@ function maybeAiTurn(): void {
       seed: input.seed,
     });
     const label = t.decision.choices.find((c) => c.id === choice)?.label ?? choice;
-    matchHud.say(m.config.players[t.player]!, 2600, m.names(label));
     const decide = () => {
       if (stale()) return;
       // Wait for the player to finish watching their shot again.
@@ -1517,7 +1516,12 @@ function maybeAiTurn(): void {
       hud.setBusy(false);
       syncTurn();
     };
-    window.setTimeout(decide, 1100);
+    // The ruling that led to the decision (a foul, say) stays up long enough to read first.
+    window.setTimeout(() => {
+      if (stale()) return;
+      matchHud.say(m.config.players[t.player]!, 2600, m.names(label));
+      window.setTimeout(decide, 1100);
+    }, matchHud.reading);
     return;
   }
   if (aiConcedes(m)) {
@@ -3483,12 +3487,27 @@ const maxRatio = pixelRatio;
 let slowFrames = 0;
 let fastFrames = 0;
 
+/** What the scoreboard, the power bar and the bottom controls cover, for the top view to keep clear of. */
+function topInsets(): Insets {
+  const w = app.clientWidth;
+  const h = app.clientHeight;
+  const { top, right, bottom } = hud.edges(matchHud.board);
+  // On its side a phone has no height to spare: the table keeps it, under the see-through aim strip.
+  return { top, right: w - right, bottom: h > 500 ? h - bottom : 0, left: 0 };
+}
+
+/** The scoreboard came, went or changed height: fit the top view under it. */
+new ResizeObserver(() => {
+  rig.resize(app.clientWidth, app.clientHeight, topInsets());
+  dirty = true;
+}).observe(matchHud.board);
+
 function resize(): void {
   const w = app.clientWidth;
   const h = app.clientHeight;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(w, h);
-  rig.resize(w / h);
+  rig.resize(w, h, topInsets());
   framePreview();
   rig.snap();
   dirty = true;

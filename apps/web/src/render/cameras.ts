@@ -1,9 +1,18 @@
 import { MathUtils, OrthographicCamera, PerspectiveCamera, Vector3, type Camera } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { TableSpec, Vec2 } from '@cuesports/shared';
+import { tableTrim } from '@cuesports/physics';
 import { toWorld } from './coords';
 
 export type CameraMode = 'aim' | 'top' | 'free';
+
+/** The edges of the screen the controls take, in pixels: the top view keeps the table out of them. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
 
 const tmp = new Vector3();
 /** Highest cue elevation (degrees) the aim cam follows with the eye over the cue. */
@@ -34,6 +43,10 @@ export class CameraRig {
     cut: boolean;
   } | null = null;
   private aspect = 1;
+  /** Pixels per metre in the top view (before zooming). */
+  topScale = 1;
+  private size = { w: 1, h: 1 };
+  private insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private eye = new Vector3(0, 2, 2);
   private look = new Vector3();
   private snapNext = true;
@@ -60,7 +73,7 @@ export class CameraRig {
 
   setTable(table: TableSpec): void {
     this.table = table;
-    this.resize(this.aspect);
+    this.resize(this.size.w, this.size.h, this.insets);
     this.snapNext = true;
   }
 
@@ -80,21 +93,33 @@ export class CameraRig {
     this.snapNext = true;
   }
 
-  resize(aspect: number): void {
+  resize(w: number, h: number, insets: Insets = this.insets): void {
+    const aspect = w / h;
     this.aspect = aspect;
+    this.size = { w, h };
+    this.insets = insets;
     // In portrait a wider vertical field of view keeps the object ball and pocket in shot.
     this.persp.fov = aspect < 1 ? 62 : 42;
     this.persp.aspect = aspect;
     this.persp.updateProjectionMatrix();
-    const L = this.table.playfield.length + 0.4;
-    const W = this.table.playfield.width + 0.4;
+    const trim = tableTrim(this.table);
+    const edge = 2 * (trim.cushionWidth + trim.railWidth) + 0.05;
+    const L = this.table.playfield.length + edge;
+    const W = this.table.playfield.width + edge;
     // Portrait shows the table vertically.
     const [sw, sh] = aspect < 1 ? [W, L] : [L, W];
-    const half = Math.max(sh / 2, sw / 2 / aspect) * 1.02;
-    this.ortho.left = -half * aspect;
-    this.ortho.right = half * aspect;
-    this.ortho.top = half;
-    this.ortho.bottom = -half;
+    // The table fills what the controls leave free, in the middle of it across the screen and as
+    // near the top as it goes in portrait (the thumbs work at the bottom).
+    const freeW = Math.max(1, w - insets.left - insets.right);
+    const freeH = Math.max(1, h - insets.top - insets.bottom);
+    const scale = Math.min(freeW / sw, freeH / sh);
+    this.topScale = scale;
+    const cx = insets.left + freeW / 2;
+    const cy = insets.top + (aspect < 1 ? (sh * scale) / 2 : freeH / 2);
+    this.ortho.left = -cx / scale;
+    this.ortho.right = (w - cx) / scale;
+    this.ortho.top = cy / scale;
+    this.ortho.bottom = -(h - cy) / scale;
     this.ortho.position.set(0, 6, 0);
     this.ortho.up.copy(aspect < 1 ? new Vector3(1, 0, 0) : new Vector3(0, 0, -1));
     this.ortho.lookAt(0, 0, 0);
